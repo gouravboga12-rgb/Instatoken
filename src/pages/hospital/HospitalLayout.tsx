@@ -93,7 +93,7 @@ const isItemActive = (item: NavItem, pathname: string, search: string): boolean 
   return false;
 };
 
-const buildNav = (doctors: HospitalDoctor[], tokens: TokenRecord[]): { section: string; items: NavItem[] }[] => {
+const buildNav = (doctors: HospitalDoctor[], tokens: TokenRecord[], isMethod2: boolean): { section: string; items: NavItem[] }[] => {
   const activeDoctors = doctors.filter(d => d.active);
   const todayStr = new Date().toISOString().split('T')[0];
   const unvisitedCount = tokens.filter(t =>
@@ -101,10 +101,11 @@ const buildNav = (doctors: HospitalDoctor[], tokens: TokenRecord[]): { section: 
     t.status === 'unvisited' ||
     (['booked', 'waiting'].includes(t.status) && t.bookingDate && t.bookingDate < todayStr)
   ).length;
+  const pendingAssignCount = tokens.filter(t => t.status === 'pending_assignment').length;
 
   // Generate Doctor Screens dynamically based on active doctors
   const doctorScreenItems: NavItem[] = activeDoctors.map(doc => {
-    const docActiveQueue = tokens.filter(t => t.doctorId === doc.id && ['booked', 'waiting', 'checked-in'].includes(t.status)).length;
+    const docActiveQueue = tokens.filter(t => t.doctorId === doc.id && ['pending_assignment', 'booked', 'waiting', 'checked-in'].includes(t.status)).length;
     return {
       id: `doc-screen-${doc.id}`,
       label: doc.name,
@@ -115,6 +116,17 @@ const buildNav = (doctors: HospitalDoctor[], tokens: TokenRecord[]): { section: 
     };
   });
 
+  const tokenManagementItems: NavItem[] = [
+    { id: 'sessions', label: 'Sessions & Schedule', icon: <Sliders size={15} />, path: '/hospital/tokens/manage' },
+    ...(!isMethod2 ? [{ id: 'add-token', label: 'Add Token', icon: <Plus size={15} />, path: '/hospital/tokens/add' }] : []),
+    { id: 'all-tokens', label: 'All Tokens', icon: <List size={15} />, path: '/hospital/tokens/all', badge: isMethod2 && pendingAssignCount > 0 ? `${pendingAssignCount} Pending` : undefined },
+    { id: 'online-tokens', label: 'Online Tokens', icon: <Wifi size={15} />, path: '/hospital/tokens/online', badge: isMethod2 && pendingAssignCount > 0 ? `${pendingAssignCount}` : undefined },
+    ...(!isMethod2 ? [{ id: 'offline-tokens', label: 'Offline Tokens', icon: <WifiOff size={15} />, path: '/hospital/tokens/offline' }] : []),
+    { id: 'today-tokens', label: "Today's Tokens", icon: <Calendar size={15} />, path: '/hospital/tokens/today' },
+    { id: 'revisit-tokens', label: 'Revisit Tokens', icon: <RefreshCw size={15} />, path: '/hospital/tokens/revisit' },
+    { id: 'unvisited-tokens', label: 'Unvisited Tokens', icon: <UserX size={15} />, path: '/hospital/tokens/unvisited', badge: unvisitedCount > 0 ? `${unvisitedCount}` : undefined },
+  ];
+
   return [
     {
       section: '', items: [
@@ -123,16 +135,7 @@ const buildNav = (doctors: HospitalDoctor[], tokens: TokenRecord[]): { section: 
     },
     { section: `Doctor Token Screens (${activeDoctors.length})`, items: doctorScreenItems },
     {
-      section: 'Token Management', items: [
-        { id: 'sessions', label: 'Sessions & Schedule', icon: <Sliders size={15} />, path: '/hospital/tokens/manage' },
-        { id: 'add-token', label: 'Add Token', icon: <Plus size={15} />, path: '/hospital/tokens/add' },
-        { id: 'all-tokens', label: 'All Tokens', icon: <List size={15} />, path: '/hospital/tokens/all' },
-        { id: 'online-tokens', label: 'Online Tokens', icon: <Wifi size={15} />, path: '/hospital/tokens/online' },
-        { id: 'offline-tokens', label: 'Offline Tokens', icon: <WifiOff size={15} />, path: '/hospital/tokens/offline' },
-        { id: 'today-tokens', label: "Today's Tokens", icon: <Calendar size={15} />, path: '/hospital/tokens/today' },
-        { id: 'revisit-tokens', label: 'Revisit Tokens', icon: <RefreshCw size={15} />, path: '/hospital/tokens/revisit' },
-        { id: 'unvisited-tokens', label: 'Unvisited Tokens', icon: <UserX size={15} />, path: '/hospital/tokens/unvisited', badge: unvisitedCount > 0 ? `${unvisitedCount}` : undefined },
-      ]
+      section: 'Token Management', items: tokenManagementItems
     },
     {
       section: 'Revenue & Finance', items: [
@@ -188,7 +191,8 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onItemClick }) =
   const { hospitalUser, activeSection, setActiveSection, hospitalProfile, doctors, tokens } = useHospital();
   const navigate = useNavigate();
   const location = useLocation();
-  const nav = buildNav(doctors, tokens);
+  const isMethod2 = (hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2';
+  const nav = buildNav(doctors, tokens, isMethod2);
   const allowed = ROLE_SECTIONS[hospitalUser?.role || 'receptionist'] || [];
 
   // Keep activeSection synchronized with URL route

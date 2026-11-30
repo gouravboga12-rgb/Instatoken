@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams, useNavigate } from 'react-router-dom';
 import { useHospital } from '../../context/HospitalContext';
 import { useApp } from '../../context/AppContext';
 import type { TokenRecord, PatientRecord, HospitalDoctor } from '../../context/HospitalContext';
@@ -1842,7 +1842,10 @@ const TokenTable: React.FC<{
   isUnvisitedView,
   onIssueFollowUp
 }) => {
-  const { updateTokenStatus, callPatientToken, updateTokenPayment, cancelToken, markTokensUnvisited, departments, doctors, hospitalProfile, patients } = useHospital();
+  const { updateTokenStatus, callPatientToken, updateTokenPayment, cancelToken, markTokensUnvisited, assignManualTokenNumber, departments, doctors, hospitalProfile, patients } = useHospital();
+  const isMethod2 = (hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2';
+  const [manualInputs, setManualInputs] = useState<Record<string, string>>({});
+  const [assigningId, setAssigningId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [deptFilter, setDeptFilter] = useState('all');
@@ -1867,7 +1870,7 @@ const TokenTable: React.FC<{
       (t.patientName || '').toLowerCase().includes(search.toLowerCase()) ||
       (t.patientPhone || '').includes(search) ||
       (t.doctorName || '').toLowerCase().includes(search.toLowerCase()) ||
-      String(t.tokenNo).includes(search);
+      String(t.tokenNo ?? '').toLowerCase().includes(search.toLowerCase());
 
     const matchesStatus = statusFilter === 'all' || t.status === statusFilter;
     const matchesDept = deptFilter === 'all' || t.departmentId === deptFilter;
@@ -1885,13 +1888,15 @@ const TokenTable: React.FC<{
   const lateComingCount = filtered.filter(t => t.status === 'late-coming').length;
 
   const unvisitedTokensInView = filtered.filter(t => t.status !== 'completed' && t.status !== 'cancelled');
-  const handleRouteToUnvisited = () => {
+  const navigate = useNavigate();
+  const handleRouteToUnvisited = async () => {
     if (unvisitedTokensInView.length === 0) {
       alert('No unvisited or pending tokens found to route in this view.');
       return;
     }
     if (window.confirm(`Route all ${unvisitedTokensInView.length} absent tokens to the Unvisited Directory? This preserves full payment credit and patient history for future re-admission.`)) {
-      markTokensUnvisited(unvisitedTokensInView.map(t => t.id));
+      await markTokensUnvisited(unvisitedTokensInView.map(t => t.id));
+      navigate('/hospital/tokens/unvisited');
     }
   };
 
@@ -1932,12 +1937,14 @@ const TokenTable: React.FC<{
                 </button>
               )
             )}
-            <button
-              onClick={onAddClick}
-              className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl cursor-pointer border-none inline-flex items-center gap-1.5 shadow-sm shadow-blue-500/20"
-            >
-              <Plus size={14} /> Add Walk-in Token
-            </button>
+            {!isMethod2 && (
+              <button
+                onClick={onAddClick}
+                className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl cursor-pointer border-none inline-flex items-center gap-1.5 shadow-sm shadow-blue-500/20"
+              >
+                <Plus size={14} /> Add Walk-in Token
+              </button>
+            )}
           </div>
         </div>
 
@@ -2100,7 +2107,13 @@ const TokenTable: React.FC<{
               filtered.map(t => (
                 <tr key={t.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3 px-4">
-                    <span className="font-black text-slate-800 text-sm">#{t.tokenNo}</span>
+                    {t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
+                        Pending #
+                      </span>
+                    ) : (
+                      <span className="font-black text-slate-800 text-sm">#{t.tokenNo}</span>
+                    )}
                   </td>
                   <td className="py-3 px-4">
                     {t.type === 'online' ? (
@@ -2227,6 +2240,38 @@ const TokenTable: React.FC<{
                         >
                           <MessageSquare size={12} />
                         </a>
+                      )}
+
+                      {/* Method 2: Manual Token # Assignment */}
+                      {(t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined) && (
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="text"
+                            placeholder="Token #"
+                            value={manualInputs[t.id] ?? ''}
+                            onChange={e => setManualInputs(prev => ({ ...prev, [t.id]: e.target.value }))}
+                            className="w-20 px-2 py-1 border border-indigo-300 rounded-lg text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-indigo-600"
+                          />
+                          <button
+                            type="button"
+                            disabled={assigningId === t.id || !(manualInputs[t.id] || '').trim()}
+                            onClick={async () => {
+                              const val = (manualInputs[t.id] || '').trim();
+                              if (!val) return;
+                              setAssigningId(t.id);
+                              const res = await assignManualTokenNumber(t.id, val);
+                              setAssigningId(null);
+                              if (!res.success) {
+                                alert(res.message || 'Failed to assign token number');
+                              } else {
+                                setManualInputs(prev => ({ ...prev, [t.id]: '' }));
+                              }
+                            }}
+                            className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs"
+                          >
+                            {assigningId === t.id ? 'Saving...' : 'Assign #'}
+                          </button>
+                        </div>
                       )}
 
                       {/* Stage 1: Booked / Waiting -> Call Token or Mark Late */}
@@ -2587,8 +2632,9 @@ const WalkInModal: React.FC<{ initialPatient?: any; onClose: () => void; onReque
 // ─── Main TokenManagement Component ───────────────────────────────────────
 export const TokenManagement: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { tokens } = useHospital();
+  const { tokens, hospitalProfile } = useHospital();
   const [showWalkInModal, setShowWalkInModal] = useState(false);
   const [followUpPatient, setFollowUpPatient] = useState<any>(null);
   const [showCreateCustomerModal, setShowCreateCustomerModal] = useState(false);
@@ -2691,6 +2737,24 @@ export const TokenManagement: React.FC = () => {
 
   // "Add Token" page view
   if (!tokenSet) {
+    if ((hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2') {
+      return (
+        <div className="p-6 max-w-2xl mx-auto">
+          <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-6 text-center space-y-3">
+            <h2 className="text-lg font-black text-indigo-950">Offline / Walk-in Tokens Disabled in Method 2</h2>
+            <p className="text-xs text-indigo-700 font-medium leading-relaxed">
+              Your hospital is configured for <strong>Method 2 (Manual Token Assignment)</strong>. Patients book online and you manually assign token numbers from your existing system on the Online Tokens or Doctor Token Screens.
+            </p>
+            <button
+              onClick={() => navigate('/hospital/tokens/online')}
+              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black rounded-xl border-none cursor-pointer"
+            >
+              Go to Online Tokens →
+            </button>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="p-3.5 sm:p-6 space-y-4 sm:space-y-6 max-w-4xl mx-auto">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">

@@ -76,6 +76,7 @@ export const HospitalSettings: React.FC = () => {
 
   // ─── Payout / Payment Settings State ────────────────────────────────────────
   const [paymentMode, setPaymentMode] = useState<'token_only' | 'full_online'>('token_only');
+  const [tokenMode, setTokenMode] = useState<'method1' | 'method2'>((hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2' ? 'method2' : 'method1');
   const [bankForm, setBankForm] = useState({ bank_account_holder: '', bank_account_number: '', bank_account_confirm: '', bank_name: '', bank_ifsc: '', upi_id: '', upi_phone: '' });
   const [payoutSaving, setPayoutSaving] = useState(false);
   const [payoutSuccess, setPayoutSuccess] = useState('');
@@ -92,6 +93,9 @@ export const HospitalSettings: React.FC = () => {
         const data = await res.json();
         if (data.success) {
           setPaymentMode(data.payment_mode || 'token_only');
+          if (data.token_mode === 'method2' || data.token_mode === 'method1') {
+            setTokenMode(data.token_mode);
+          }
           setBankForm({
             bank_account_holder: data.bank_account_holder || '',
             bank_account_number: data.bank_account_number || '',
@@ -131,6 +135,7 @@ export const HospitalSettings: React.FC = () => {
         headers,
         body: JSON.stringify({
           payment_mode: paymentMode,
+          token_mode: tokenMode,
           bank_account_holder: bankForm.bank_account_holder,
           bank_account_number: bankForm.bank_account_number,
           bank_name: bankForm.bank_name,
@@ -141,14 +146,14 @@ export const HospitalSettings: React.FC = () => {
       });
       const data = await res.json();
       if (data.success) {
-        setPayoutSuccess('Payment settings saved successfully! Changes are live for new bookings.');
+        setPayoutSuccess('Payment & Token Mode settings saved successfully! Changes are live for new bookings.');
         if (hospitalProfile?.id) {
-          const updatedProf = { ...hospitalProfile, payment_mode: paymentMode, paymentMode };
+          const updatedProf = { ...hospitalProfile, payment_mode: paymentMode, paymentMode, token_mode: tokenMode, tokenMode };
           try {
             localStorage.setItem('insta_hospital_profile', JSON.stringify(updatedProf));
             localStorage.setItem(`insta_hospital_profile_${hospitalProfile.id}`, JSON.stringify(updatedProf));
           } catch (e) {}
-          broadcastGlobalSync('HOSPITAL_UPDATED', { hospitalId: hospitalProfile.id, payment_mode: paymentMode });
+          broadcastGlobalSync('HOSPITAL_UPDATED', { hospitalId: hospitalProfile.id, payment_mode: paymentMode, token_mode: tokenMode });
         }
       } else {
         setPayoutError(data.message || 'Failed to save payment settings.');
@@ -1067,6 +1072,51 @@ export const HospitalSettings: React.FC = () => {
             {/* ─── PAYOUT & ONLINE PAYMENTS TAB ─── */}
             {activeTab === 'payouts' && (
               <div className="space-y-6">
+                <div>
+                  <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">Token System Mode (Method 1 vs Method 2)</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">Choose whether InstaToken auto-generates token numbers or your reception assigns them manually from your existing system</p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pb-4 border-b border-slate-100">
+                  <div
+                    onClick={() => setTokenMode('method1')}
+                    className={`p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                      tokenMode === 'method1'
+                        ? 'border-blue-600 bg-blue-50/60 shadow-xs'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-black text-slate-900">Method 1 · Automated Queue</span>
+                      <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${tokenMode === 'method1' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'}`}>
+                        {tokenMode === 'method1' && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
+                      InstaToken automatically generates sequential token numbers for both online & walk-in patients. Best for hospitals without existing software.
+                    </p>
+                  </div>
+
+                  <div
+                    onClick={() => setTokenMode('method2')}
+                    className={`p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                      tokenMode === 'method2'
+                        ? 'border-indigo-600 bg-indigo-50/60 shadow-xs'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-black text-indigo-950">Method 2 · Manual Token Assignment</span>
+                      <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${tokenMode === 'method2' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'}`}>
+                        {tokenMode === 'method2' && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
+                      Token Partner mode: receive online bookings (including Full Online Payment) and manually assign token numbers from your existing hospital system. Offline token creation is disabled.
+                    </p>
+                  </div>
+                </div>
+
                 <div>
                   <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">Patient Payment Collection Mode</h3>
                   <p className="text-xs text-slate-500 mt-0.5">Select how doctor consultation fees should be collected from booking patients</p>

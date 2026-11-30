@@ -46,6 +46,11 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       console.log('📢 Queue Advanced:', data);
     });
 
+    s.on('token_number_assigned', (data: any) => {
+      console.log('🎫 Realtime Token Number Assigned:', data);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    });
+
     setSocket(s);
 
     return () => {

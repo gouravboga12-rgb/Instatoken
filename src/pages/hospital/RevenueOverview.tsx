@@ -130,7 +130,7 @@ export const RevenueOverview: React.FC = () => {
         return (
           t.patientName.toLowerCase().includes(q) ||
           t.patientPhone.includes(q) ||
-          t.tokenNo.toString().includes(q)
+          (t.tokenNo ?? '').toString().toLowerCase().includes(q)
         );
       }
       return true;

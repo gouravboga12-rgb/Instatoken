@@ -4,6 +4,7 @@ import { HOSPITALS, DEPARTMENTS, HEALTH_ARTICLES, MOCK_CUSTOMERS, DEFAULT_MEDICA
 import type { Hospital, Doctor, HealthArticle, CustomerAccount, MedicalRecord } from '../utils/mockData';
 import { broadcastGlobalSync, subscribeGlobalSync, formatTimeSlot, fetchCloudSync } from '../utils/syncBus';
 import { geocodeLocation, reverseGeocode, reverseGeocodeAddressDetails } from '../utils/googleMaps';
+import { INDIAN_STATES, getDistricts } from '../utils/geoHierarchy';
 import type { GeoLocationDetails, BannerRecord } from '../utils/geoHierarchy';
 import { verifyCustomerOtpClient } from '../utils/otpService';
 
@@ -40,7 +41,9 @@ export interface UserProfile {
 
 export interface Appointment {
   id: string;
-  tokenNumber: number;
+  tokenNumber: number | string | null;
+  tokenMode?: 'method1' | 'method2';
+  assignmentStatus?: 'pending_assignment' | 'assigned';
   patientName: string;
   age: number;
   gender: string;
@@ -62,8 +65,8 @@ export interface Appointment {
   gstFee?: number;
   totalFee?: number;
   collectionMode?: 'full_online' | 'token_only';
-  status: 'booked' | 'waiting' | 'calling' | 'checked-in' | 'in-cabin' | 'completed' | 'cancelled';
-  session?: 'morning' | 'afternoon' | 'evening';
+  status: 'pending_assignment' | 'booked' | 'waiting' | 'calling' | 'checked-in' | 'in-cabin' | 'completed' | 'cancelled';
+  session?: 'morning' | 'afternoon' | 'evening' | 'night';
   paymentId: string;
   paymentMethod: string;
   estimatedWaitTime: number; // in minutes
@@ -286,7 +289,9 @@ export const getHydratedHospitals = (): Hospital[] => {
         departments: (h.id === targetHospitalId && hospitalPanelDepts && hospitalPanelDepts.length > 0) ? hospitalPanelDepts : h.departments,
         doctors: (h.id === targetHospitalId && hospitalPanelDoctors && hospitalPanelDoctors.length > 0) ? hospitalPanelDoctors : h.doctors,
         payment_mode: prof.payment_mode || prof.paymentMode || h.payment_mode || 'token_only',
-        paymentMode: prof.payment_mode || prof.paymentMode || (h as any).paymentMode || 'token_only'
+        paymentMode: prof.payment_mode || prof.paymentMode || (h as any).paymentMode || 'token_only',
+        token_mode: prof.token_mode || prof.tokenMode || (h as any).token_mode || 'method1',
+        tokenMode: prof.token_mode || prof.tokenMode || (h as any).tokenMode || 'method1'
       };
     }
     return h;
@@ -539,7 +544,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [userGeoHierarchy?.district, userGeoHierarchy?.mandal, userGeoHierarchy?.village, userGeoHierarchy?.state]);
 
   const parseLocationToHierarchy = (locName: string): GeoLocationDetails => {
+    if (!locName) {
+      return {
+        country: 'India',
+        state: 'Telangana',
+        district: 'Hyderabad',
+        city: 'Hyderabad',
+        formattedAddress: ''
+      };
+    }
     const lower = locName.toLowerCase();
+
+    // 1. Kurnool / Karnool alias check
+    if (lower.includes('kurnool') || lower.includes('karnool')) {
+      return {
+        country: 'India',
+        state: 'Andhra Pradesh',
+        district: 'Kurnool',
+        mandal: 'Kurnool Urban',
+        city: 'Kurnool',
+        formattedAddress: locName
+      };
+    }
+
+    // 2. Specific town/suburb mappings
     if (lower.includes('choppadandi')) {
       return {
         country: 'India',
@@ -561,25 +589,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         formattedAddress: locName
       };
     }
-    if (lower.includes('warangal') || lower.includes('hanamkonda')) {
+    if (lower.includes('warangal') || lower.includes('hanamkonda') || lower.includes('hanumakonda')) {
       return {
         country: 'India',
         state: 'Telangana',
         district: 'Warangal',
-        mandal: lower.includes('hanamkonda') ? 'Hanamkonda' : 'Warangal Mandal',
+        mandal: lower.includes('hanamkonda') || lower.includes('hanumakonda') ? 'Hanumakonda' : 'Warangal Mandal',
         city: 'Warangal',
         village: lower.includes('hanamkonda') ? 'Hanamkonda Town' : 'Warangal City',
         formattedAddress: locName
       };
     }
-    if (lower.includes('gachibowli') || lower.includes('madhapur') || lower.includes('hyderabad')) {
+    if (lower.includes('gachibowli') || lower.includes('madhapur') || lower.includes('hyderabad') || lower.includes('secunderabad') || lower.includes('chaitanyapuri') || lower.includes('chaithanpuri')) {
       return {
         country: 'India',
         state: 'Telangana',
         district: 'Hyderabad',
-        mandal: 'Serilingampally',
+        mandal: lower.includes('gachibowli') ? 'Serilingampally' : 'Hyderabad',
         city: 'Hyderabad',
-        village: lower.includes('gachibowli') ? 'Gachibowli' : 'Madhapur',
+        village: lower.includes('gachibowli') ? 'Gachibowli' : lower.includes('chaithanpuri') || lower.includes('chaitanyapuri') ? 'Chaitanyapuri' : 'Hyderabad',
         formattedAddress: locName
       };
     }
@@ -603,6 +631,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         formattedAddress: locName
       };
     }
+    if (lower.includes('tirupati')) {
+      return {
+        country: 'India',
+        state: 'Andhra Pradesh',
+        district: 'Sri Balaji (Tirupati)',
+        city: 'Tirupati',
+        formattedAddress: locName
+      };
+    }
+
+    // 3. Dynamic scan across all Indian States and Districts from geoHierarchy
+    for (const stateName of INDIAN_STATES) {
+      const districts = getDistricts(stateName);
+      for (const dist of districts) {
+        const cleanDist = dist.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const cleanLoc = lower.replace(/[^a-z0-9]/g, '');
+        if (cleanLoc.includes(cleanDist) || cleanDist.includes(cleanLoc)) {
+          return {
+            country: 'India',
+            state: stateName,
+            district: dist,
+            city: dist,
+            formattedAddress: locName
+          };
+        }
+      }
+    }
+
     return {
       country: 'India',
       state: 'Karnataka',
@@ -1343,6 +1399,104 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           broadcastGlobalSync('TOKEN_READMITTED', { tokenId, token: readmittedTok });
         }
       });
+
+      // Method 2: Real-time Manual Token Number Assigned by Hospital
+      socket.on('token_number_assigned', (payload: any) => {
+        if (!payload || !payload.tokenId) return;
+        const targetPhone = String(payload.patientPhone || '').replace(/\D/g, '').slice(-10);
+        const matchesUser = !myPhone || !targetPhone || targetPhone === myPhone;
+        const newTokNo = payload.tokenNumber ?? payload.tokenNo;
+
+        setAppointments(prev => {
+          let changed = false;
+          const updated = prev.map(a => {
+            if (a.id === payload.tokenId || a.id === payload.appointmentId) {
+              changed = true;
+              return {
+                ...a,
+                tokenNumber: newTokNo,
+                status: (payload.status || 'booked') as any,
+                assignmentStatus: 'assigned' as const
+              };
+            }
+            return a;
+          });
+          if (changed) {
+            try {
+              localStorage.setItem('insta_appointments', JSON.stringify(updated));
+            } catch (e) {}
+          }
+          return updated;
+        });
+
+        if (matchesUser && newTokNo !== null && newTokNo !== undefined) {
+          const cleanDoc = (payload.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
+          const notifId = `notif-assign-${payload.tokenId}-${newTokNo}`;
+          const newNotif: AppNotification = {
+            id: notifId,
+            title: `🎫 Token #${newTokNo} Assigned!`,
+            message: `Dr. ${cleanDoc} at ${payload.hospitalName || 'Hospital'} confirmed your Token #${newTokNo} for ${payload.bookingDate || 'your visit'} (${(payload.session || 'OPD').toUpperCase()} Session).`,
+            type: 'success',
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            read: false
+          };
+
+          setNotifications(prev => {
+            const updated = [newNotif, ...prev.filter(n => n.id !== notifId)];
+            try {
+              localStorage.setItem('insta_notifications', JSON.stringify(updated));
+            } catch (e) {}
+            return updated;
+          });
+
+          try {
+            const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(587.33, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.15);
+            gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.35);
+          } catch (e) {}
+
+          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            try { navigator.vibrate([180, 80, 180]); } catch (e) {}
+          }
+
+          broadcastGlobalSync('APPOINTMENT_STATUS_UPDATED', { id: payload.tokenId, status: 'booked', tokenNumber: newTokNo });
+        }
+      });
+
+      // Method 1 & 2: Real-time Booking Confirmation Notification
+      socket.on('token_booked_confirmed', (payload: any) => {
+        if (!payload || !payload.tokenId) return;
+        const cleanDoc = (payload.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
+        const isPending = payload.tokenMode === 'method2' || payload.status === 'pending_assignment';
+        const notifId = `notif-booked-${payload.tokenId}`;
+        const newNotif: AppNotification = {
+          id: notifId,
+          title: isPending ? `✅ Booking Confirmed (Pending Token #)` : `✅ Token #${payload.tokenNumber} Confirmed!`,
+          message: isPending
+            ? `Your booking with Dr. ${cleanDoc} at ${payload.hospitalName || 'Hospital'} (${payload.bookingDate} • ${(payload.session || 'OPD').toUpperCase()}) is confirmed. Your token number will be assigned by the hospital shortly.`
+            : `Your Token #${payload.tokenNumber} with Dr. ${cleanDoc} at ${payload.hospitalName || 'Hospital'} (${payload.bookingDate} • ${(payload.session || 'OPD').toUpperCase()}) is confirmed.`,
+          type: 'success',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          read: false
+        };
+        setNotifications(prev => {
+          if (prev.some(n => n.id === notifId)) return prev;
+          const updated = [newNotif, ...prev];
+          try {
+            localStorage.setItem('insta_notifications', JSON.stringify(updated));
+          } catch (e) {}
+          return updated;
+        });
+      });
     } catch (e) {
       console.warn('AppContext socket initialization error:', e);
     }
@@ -1964,7 +2118,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       hospitalId
     };
 
-    // Save to local hospital tokens store
+    // Post appointment directly to backend store & AWS RDS
+    try {
+      const apptRes = await fetch('/api/appointments', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(newAppt)
+      });
+      if (apptRes.ok) {
+        const apptData = await apptRes.json();
+        const serverStatus = apptData?.token?.status || apptData?.appointment?.status;
+        const serverMode = apptData?.token?.tokenMode || apptData?.appointment?.tokenMode;
+        if (serverStatus === 'pending_assignment' || serverMode === 'method2') {
+          newAppt.tokenNumber = null;
+          newAppt.status = 'pending_assignment';
+          newAppt.tokenMode = 'method2';
+          newAppt.assignmentStatus = 'pending_assignment';
+          (newHospitalToken as any).tokenNo = null;
+          (newHospitalToken as any).tokenNumber = null;
+          (newHospitalToken as any).status = 'pending_assignment';
+          (newHospitalToken as any).tokenMode = 'method2';
+        } else {
+          const serverTokenNo = Number(apptData?.token?.tokenNo || apptData?.token?.tokenNumber || apptData?.appointment?.tokenNumber || 0);
+          if (serverTokenNo > 0) {
+            newAppt.tokenNumber = serverTokenNo;
+            newHospitalToken.tokenNo = serverTokenNo;
+            (newHospitalToken as any).tokenNumber = serverTokenNo;
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to post appointment to AWS:', e);
+    }
+
+    // Save to local hospital tokens store with authoritative token number
     let currentHospitalTokens = [];
     try {
       const savedToks = localStorage.getItem('insta_hospital_tokens');
@@ -1973,31 +2162,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const updatedHospitalTokens = [newHospitalToken, ...currentHospitalTokens.filter((t: any) => t.id !== newHospitalToken.id)];
     localStorage.setItem('insta_hospital_tokens', JSON.stringify(updatedHospitalTokens));
     localStorage.setItem(`insta_hospital_tokens_${hospitalId}`, JSON.stringify(updatedHospitalTokens));
-
-    // Post token to backend hospital endpoint
-    try {
-      await fetch(`/api/hospitals/${hospitalId}/tokens`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-hospital-token': `htok_${hospitalId}_default`
-        },
-        body: JSON.stringify(newHospitalToken)
-      });
-    } catch (e) {}
-
-    // Post appointment directly to AWS RDS
-    try {
-      await fetch('/api/appointments', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(newAppt)
-      });
-    } catch (e) {
-      console.warn('Failed to post appointment to AWS:', e);
-    }
 
     // Register patient in hospital patients store (Phase 20)
     try {
@@ -2083,7 +2247,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCustomers(prev => {
       const newBookingObj = {
         id: newAppt.id,
-        tokenNumber: newAppt.tokenNumber,
+        tokenNumber: typeof newAppt.tokenNumber === 'number' ? newAppt.tokenNumber : 0,
         hospitalId: newAppt.hospitalId,
         hospitalName: newAppt.hospitalName,
         doctorId: newAppt.doctorId,

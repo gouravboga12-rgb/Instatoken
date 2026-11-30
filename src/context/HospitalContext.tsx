@@ -59,7 +59,12 @@ export interface HospitalDoctor {
 
 export interface TokenRecord {
   id: string;
-  tokenNo: number;
+  tokenNo: number | string | null;
+  tokenNumber?: number | string | null;
+  assignmentStatus?: 'pending_assignment' | 'assigned';
+  manuallyAssigned?: boolean;
+  assignedAt?: string;
+  tokenMode?: 'method1' | 'method2';
   type: 'online' | 'offline';
   patientName: string;
   patientPhone: string;
@@ -69,10 +74,10 @@ export interface TokenRecord {
   doctorName: string;
   departmentId: string;
   departmentName: string;
-  session: 'morning' | 'afternoon' | 'evening';
+  session: 'morning' | 'afternoon' | 'evening' | 'night';
   time: string;
   bookingDate: string;
-  status: 'booked' | 'checked-in' | 'completed' | 'cancelled' | 'waiting' | 'skipped' | 'not-visited' | 'unvisited' | 'calling' | 'late-coming' | 'arrived' | 'in-consultation';
+  status: 'pending_assignment' | 'booked' | 'checked-in' | 'completed' | 'cancelled' | 'waiting' | 'skipped' | 'not-visited' | 'unvisited' | 'calling' | 'late-coming' | 'arrived' | 'in-consultation';
   queuePosition: number;
   estimatedWait: number; // minutes
   consultationFee: number;
@@ -226,6 +231,8 @@ export interface HospitalProfile {
   brandColor: string;
   payment_mode?: 'token_only' | 'full_online' | string;
   paymentMode?: 'token_only' | 'full_online' | string;
+  token_mode?: 'method1' | 'method2' | string;
+  tokenMode?: 'method1' | 'method2' | string;
   bank_account_holder?: string;
   bank_account_number?: string;
   bank_name?: string;
@@ -321,6 +328,7 @@ interface HospitalContextType {
   deleteToken: (id: string) => void;
   deleteTokens: (ids: string[]) => void;
   markTokensUnvisited: (tokenIds: string[]) => Promise<void>;
+  assignManualTokenNumber: (tokenId: string, tokenNumber: string | number) => Promise<{ success: boolean; message?: string; token?: TokenRecord }>;
   readmitToken: (
     tokenId: string, 
     targetDoctorId: string, 
@@ -599,6 +607,26 @@ const isDummyPatient = (p: any) =>
 // ─── Context ──────────────────────────────────────────────────────────────────
 
 const HospitalContext = createContext<HospitalContextType | undefined>(undefined);
+
+const playBookingAlertChime = () => {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    // Pleasant two-tone chime: E5 (659.25Hz) -> A5 (880Hz)
+    osc.frequency.setValueAtTime(659.25, ctx.currentTime);
+    osc.frequency.setValueAtTime(880.00, ctx.currentTime + 0.15);
+    gain.gain.setValueAtTime(0.2, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.7);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.7);
+  } catch (e) { }
+};
 
 export const useHospital = () => {
   const ctx = useContext(HospitalContext);
@@ -1027,6 +1055,12 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         console.log('📡 [Socket.io] Connected to InstaToken live server:', socket?.id);
         socket?.emit('join_hospital', { hospitalId: targetHospId });
         refreshHospitalData();
+        // Request browser external notification permission for hospital staff
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+          try {
+            Notification.requestPermission().catch(() => {});
+          } catch (e) {}
+        }
       });
 
       socket.on('reconnect', () => {
@@ -1039,6 +1073,54 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       socket.on('token_booked', (newTok: any) => {
         if (!newTok || isDummyToken(newTok)) return;
         console.log('🔔 [Socket.io] Live token_booked received:', newTok);
+
+        // A. Play pleasant sound chime
+        playBookingAlertChime();
+
+        // B. Add to hospital notifications list
+        const isPendingManual = newTok.status === 'pending_assignment' || newTok.tokenMode === 'method2' || newTok.tokenNo === null || newTok.tokenNo === undefined;
+        const tokNum = newTok.tokenNo ?? newTok.tokenNumber ?? 'Pending';
+        const docName = (newTok.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
+        const patName = newTok.patientName || 'Patient';
+        const sess = (newTok.session || 'Morning').toUpperCase();
+        const bDate = newTok.bookingDate || newTok.date || 'Today';
+        const payLabel = newTok.paymentStatus === 'paid' ? 'Paid Online' : 'Pay at Hospital';
+
+        const notifMessage = isPendingManual
+          ? `New Booking for Dr. ${docName} — Assign Token #! Patient: ${patName} (${bDate} • ${sess} Session • ${payLabel})`
+          : `New Token #${tokNum} for Dr. ${docName} booked by ${patName} (${bDate} • ${sess} Session • ${payLabel})`;
+
+        const notifItem: NotificationMessage = {
+          id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          type: 'inapp',
+          recipient: `Dr. ${docName} • OPD Desk`,
+          message: notifMessage,
+          sentAt: new Date().toISOString(),
+          status: 'sent'
+        };
+
+        setNotifications(prev => {
+          const updated = [notifItem, ...(prev || []).slice(0, 49)];
+          const curHospId = targetHospId || localStorage.getItem('insta_current_hospital_id') || 'hosp-apollo';
+          try {
+            localStorage.setItem(`insta_hospital_notifications_${curHospId}`, JSON.stringify(updated));
+          } catch (e) { }
+          return updated;
+        });
+
+        // C. Desktop external notification if permitted
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          try {
+            const notifTitle = isPendingManual
+              ? `New Booking for Dr. ${docName} — Assign Token #`
+              : `New Token #${tokNum} for Dr. ${docName}`;
+            new Notification(notifTitle, {
+              body: `${patName} • ${bDate} (${sess} Session) • ${payLabel}`,
+              icon: '/favicon.png'
+            });
+          } catch (e) { }
+        }
+
         setTokens(prev => {
           const exists = prev.some(t => t.id === newTok.id || ((t as any).appointmentId && (t as any).appointmentId === newTok.id) || (newTok.appointmentId && t.id === newTok.appointmentId));
           if (exists) {
@@ -1046,6 +1128,24 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
           return [newTok, ...prev];
         });
+      });
+
+      // 1b. Live Manual Token Number Assigned (Method 2 sync across hospital screens)
+      socket.on('token_number_assigned', (payload: any) => {
+        if (!payload || !payload.tokenId) return;
+        setTokens(prev => prev.map(t =>
+          (t.id === payload.tokenId || (t as any).appointmentId === payload.tokenId)
+            ? {
+                ...t,
+                tokenNo: payload.tokenNumber,
+                tokenNumber: payload.tokenNumber,
+                status: payload.status || 'booked',
+                assignmentStatus: 'assigned',
+                manuallyAssigned: true,
+                assignedAt: payload.assignedAt
+              }
+            : t
+        ));
       });
 
       // 2. Live Token Status Changed (Waiting -> In-Cabin -> Completed -> Paid)
@@ -2220,11 +2320,12 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     // Map hospital token status to customer appointment status
-    const apptStatus: 'booked' | 'in-cabin' | 'checked-in' | 'completed' | 'cancelled' =
+    const apptStatus: 'booked' | 'in-cabin' | 'checked-in' | 'completed' | 'cancelled' | 'not-visited' =
       status === 'completed' ? 'completed' :
-        ['cancelled', 'not-visited', 'skipped'].includes(status) ? 'cancelled' :
-          status === 'in-consultation' ? 'in-cabin' :
-            ['calling', 'checked-in'].includes(status) ? 'checked-in' : 'booked';
+        status === 'not-visited' ? 'not-visited' :
+          ['cancelled', 'skipped'].includes(status) ? 'cancelled' :
+            status === 'in-consultation' ? 'in-cabin' :
+              ['calling', 'checked-in'].includes(status) ? 'checked-in' : 'booked';
 
     // Synchronize customer appointment store
     try {
@@ -2560,6 +2661,32 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
+  const assignManualTokenNumber = async (
+    tokenId: string,
+    tokenNumber: string | number
+  ): Promise<{ success: boolean; message?: string; token?: TokenRecord }> => {
+    const activeHospId = hospitalProfile?.id || hospitalUser?.hospitalId || 'hosp-apollo';
+    try {
+      const headers: HeadersInit = { 'Content-Type': 'application/json' };
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+      const res = await fetch(`/api/hospitals/${activeHospId}/tokens/${tokenId}/assign-number`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ tokenNumber })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, message: data.message || 'Failed to assign token number.' };
+      }
+      if (data.token) {
+        setTokens(prev => prev.map(t => (t.id === tokenId || (t as any).appointmentId === tokenId) ? { ...t, ...data.token } : t));
+      }
+      return { success: true, token: data.token };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Network error assigning token number.' };
+    }
+  };
+
   const readmitToken = async (
     tokenId: string,
     targetDoctorId: string,
@@ -2602,7 +2729,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       isRevisit: true,
       revisitDetails: {
         originalBookingDate: targetToken.bookingDate,
-        originalTokenNo: targetToken.tokenNo,
+        originalTokenNo: Number(targetToken.tokenNo) || 0,
         originalDoctorId: targetToken.doctorId,
         originalDoctorName: targetToken.doctorName,
         originalFee: origFee,
@@ -3097,7 +3224,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       addDoctor, updateDoctor, deleteDoctor, toggleDoctorActive,
       addDepartment, updateDepartment, deleteDepartment, toggleDepartmentActive,
       addStaffMember, updateStaffMember, deleteStaffMember, markStaffAttendance,
-      generateWalkInToken, updateTokenStatus, updateTokenPayment, cancelToken, deleteToken, deleteTokens, markTokensUnvisited, readmitToken, callPatientToken, admitPatientToCabin, updateTokenSession,
+      generateWalkInToken, updateTokenStatus, updateTokenPayment, cancelToken, deleteToken, deleteTokens, markTokensUnvisited, assignManualTokenNumber, readmitToken, callPatientToken, admitPatientToCabin, updateTokenSession,
       addPatient, updatePatient, searchPatients, validateToken,
       updateScheduleConfig, updateSession,
       sendNotification, clearHospitalNotifications,

@@ -26,6 +26,7 @@ export const HospitalSignup: React.FC = () => {
 
   // Payment Collection & Payout details state
   const [paymentMode, setPaymentMode] = useState<'token_only' | 'full_online'>('token_only');
+  const [tokenMode, setTokenMode] = useState<'method1' | 'method2'>('method1');
   const [bankName, setBankName] = useState('');
   const [bankAccountHolder, setBankAccountHolder] = useState('');
   const [bankAccountNumber, setBankAccountNumber] = useState('');
@@ -86,6 +87,7 @@ export const HospitalSignup: React.FC = () => {
           category,
           registrationNumber: regNo || `KA/HOS/2026/${Math.floor(1000 + Math.random() * 9000)}`,
           payment_mode: paymentMode,
+          token_mode: tokenMode,
           bank_account_holder: bankAccountHolder,
           bank_account_number: bankAccountNumber,
           bank_name: bankName,
@@ -126,6 +128,8 @@ export const HospitalSignup: React.FC = () => {
         address,
         registrationNumber: regNo || `KA/HOS/2026/${Math.floor(1000 + Math.random() * 9000)}`,
         payment_mode: paymentMode,
+        token_mode: tokenMode,
+        tokenMode,
         bank_account_holder: bankAccountHolder,
         bank_account_number: bankAccountNumber,
         bank_name: bankName,
@@ -373,6 +377,51 @@ export const HospitalSignup: React.FC = () => {
                   required
                   className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none bg-slate-50"
                 />
+              </div>
+
+              {/* Token System Mode (Method 1 vs Method 2) */}
+              <div className="pt-2 border-t border-slate-100">
+                <label className="text-xs font-black text-slate-800 block mb-1 uppercase tracking-wider">
+                  Token System Mode
+                </label>
+                <p className="text-[10px] text-slate-500 mb-2">
+                  Choose whether InstaToken auto-generates token numbers or your reception assigns them manually from your existing system.
+                </p>
+                <div className="grid grid-cols-2 gap-2 mb-3">
+                  <div
+                    onClick={() => setTokenMode('method1')}
+                    className={`p-2.5 rounded-xl border-2 cursor-pointer transition-all text-left ${
+                      tokenMode === 'method1' ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-black text-slate-900">Method 1 · Auto</span>
+                      <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${tokenMode === 'method1' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'}`}>
+                        {tokenMode === 'method1' && <div className="w-1 h-1 bg-white rounded-full" />}
+                      </div>
+                    </div>
+                    <p className="text-[9.5px] text-slate-500 font-medium leading-tight">
+                      Full automated token & walk-in queue system. Best if you have no existing software.
+                    </p>
+                  </div>
+
+                  <div
+                    onClick={() => setTokenMode('method2')}
+                    className={`p-2.5 rounded-xl border-2 cursor-pointer transition-all text-left ${
+                      tokenMode === 'method2' ? 'border-indigo-600 bg-indigo-50/60' : 'border-slate-200 bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-black text-indigo-950">Method 2 · Manual</span>
+                      <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${tokenMode === 'method2' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'}`}>
+                        {tokenMode === 'method2' && <div className="w-1 h-1 bg-white rounded-full" />}
+                      </div>
+                    </div>
+                    <p className="text-[9.5px] text-slate-500 font-medium leading-tight">
+                      Token Partner mode: receive online bookings & manually enter token # from your own system.
+                    </p>
+                  </div>
+                </div>
               </div>
 
               {/* Patient Payment Collection Mode */}

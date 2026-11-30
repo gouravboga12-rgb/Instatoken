@@ -110,6 +110,94 @@ async function sendFcmCallingAlert(phone, tokenId, callPayload) {
   }
 }
 
+async function sendPatientFcmPush(phone, tokenId, title, body, dataPayload = {}) {
+  if (!firebaseApp) return;
+  try {
+    const admin = require('firebase-admin');
+    const cleanPhone = phone ? String(phone).replace(/\D/g, '').slice(-10) : '';
+    const cleanTokenId = tokenId ? String(tokenId) : '';
+    if (!cleanPhone && !cleanTokenId) return;
+
+    const tokens = new Set();
+    if (cleanPhone && fcmTokensStore[cleanPhone]) fcmTokensStore[cleanPhone].forEach(t => tokens.add(t));
+    if (cleanTokenId && fcmTokensStore[cleanTokenId]) fcmTokensStore[cleanTokenId].forEach(t => tokens.add(t));
+
+    if (isDbConnected) {
+      try {
+        const dbRes = await query(
+          `SELECT token FROM fcm_tokens WHERE (phone IS NOT NULL AND phone = $1) OR (token_id IS NOT NULL AND token_id = $2)`,
+          [cleanPhone || 'invalid_phone', cleanTokenId || 'invalid_token']
+        );
+        dbRes.rows.forEach(r => tokens.add(r.token));
+      } catch (e) {}
+    }
+
+    const tokenList = Array.from(tokens);
+    if (tokenList.length === 0) return;
+
+    const stringData = Object.fromEntries(
+      Object.entries(dataPayload || {}).map(([k, v]) => [k, String(v ?? '')])
+    );
+
+    const message = {
+      tokens: tokenList,
+      notification: { title, body },
+      data: stringData,
+      android: {
+        priority: 'high',
+        notification: { sound: 'default', priority: 'high', visibility: 'public' }
+      }
+    };
+
+    const response = await admin.messaging().sendEachForMulticast(message);
+    console.log(`📲 [FCM] Sent patient push "${title}" to ${response.successCount}/${tokenList.length} device(s)`);
+  } catch (err) {
+    console.warn('⚠️ [FCM] Patient push error:', err.message);
+  }
+}
+
+async function sendHospitalFcmPush(hospitalId, title, body, dataPayload = {}) {
+  if (!firebaseApp || !hospitalId) return;
+  try {
+    const admin = require('firebase-admin');
+    const tokens = new Set();
+    const memKey = `hosp_${hospitalId}`;
+    if (fcmTokensStore[memKey]) fcmTokensStore[memKey].forEach(t => tokens.add(t));
+
+    if (isDbConnected) {
+      try {
+        const dbRes = await query(
+          `SELECT token FROM fcm_tokens WHERE hospital_id = $1 AND role = 'hospital'`,
+          [hospitalId]
+        );
+        dbRes.rows.forEach(r => tokens.add(r.token));
+      } catch (e) {}
+    }
+
+    const tokenList = Array.from(tokens);
+    if (tokenList.length === 0) return;
+
+    const stringData = Object.fromEntries(
+      Object.entries(dataPayload || {}).map(([k, v]) => [k, String(v ?? '')])
+    );
+
+    const message = {
+      tokens: tokenList,
+      notification: { title, body },
+      data: { ...stringData, hospitalId: String(hospitalId) },
+      android: {
+        priority: 'high',
+        notification: { sound: 'default', priority: 'high', visibility: 'public' }
+      }
+    };
+
+    const response = await admin.messaging().sendEachForMulticast(message);
+    console.log(`📲 [FCM] Sent hospital push "${title}" to ${response.successCount}/${tokenList.length} device(s) for ${hospitalId}`);
+  } catch (err) {
+    console.warn('⚠️ [FCM] Hospital push error:', err.message);
+  }
+}
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -220,6 +308,7 @@ testConnection().then(async (connected) => {
       await query(`
         ALTER TABLE hospitals
           ADD COLUMN IF NOT EXISTS payment_mode VARCHAR(50) DEFAULT 'token_only',
+          ADD COLUMN IF NOT EXISTS token_mode VARCHAR(30) DEFAULT 'method1',
           ADD COLUMN IF NOT EXISTS bank_account_holder VARCHAR(255),
           ADD COLUMN IF NOT EXISTS bank_account_number VARCHAR(100),
           ADD COLUMN IF NOT EXISTS bank_name VARCHAR(255),
@@ -227,6 +316,7 @@ testConnection().then(async (connected) => {
           ADD COLUMN IF NOT EXISTS upi_id VARCHAR(100),
           ADD COLUMN IF NOT EXISTS upi_phone VARCHAR(50);
       `);
+      await query(`ALTER TABLE fcm_tokens ADD COLUMN IF NOT EXISTS hospital_id VARCHAR(100);`).catch(() => {});
     } catch (e) {
       console.warn('Could not auto-add payment columns to hospitals:', e.message);
     }
@@ -879,7 +969,7 @@ async function getUnifiedStore() {
 
         // Merge live hospitals and profiles from PostgreSQL
         try {
-          const hospRows = await query(`SELECT id, name, email, phone, city, state, payment_mode, data FROM hospitals`);
+          const hospRows = await query(`SELECT id, name, email, phone, city, state, payment_mode, token_mode, data FROM hospitals`);
           const activeDbHospitalIds = new Set(hospRows.rows.map(r => r.id));
           activeDbHospitalIds.add('hosp-apollo');
           store.hospitals = (store.hospitals || []).filter(h => activeDbHospitalIds.has(h.id) && !DUMMY_HOSPITAL_IDS.includes(h.id));
@@ -888,6 +978,7 @@ async function getUnifiedStore() {
             hospRows.rows.forEach(r => {
               if (DUMMY_HOSPITAL_IDS.includes(r.id)) return;
               const idx = store.hospitals.findIndex(h => h.id === r.id);
+              const resolvedTokenMode = r.token_mode || r.data?.token_mode || r.data?.tokenMode || 'method1';
               const merged = {
                 ...(r.data || {}),
                 id: r.id,
@@ -898,7 +989,9 @@ async function getUnifiedStore() {
                 city: r.city || r.data?.city || '',
                 state: r.state || r.data?.state || '',
                 payment_mode: r.payment_mode || r.data?.payment_mode || 'token_only',
-                paymentMode: r.payment_mode || r.data?.payment_mode || 'token_only'
+                paymentMode: r.payment_mode || r.data?.payment_mode || 'token_only',
+                token_mode: resolvedTokenMode,
+                tokenMode: resolvedTokenMode
               };
               if (idx === -1) store.hospitals.push(merged);
               else store.hospitals[idx] = { ...store.hospitals[idx], ...merged };
@@ -1021,7 +1114,9 @@ function syncProfileToHospitalsList(store, hospitalId, profile) {
     lat: profile.lat !== undefined ? Number(profile.lat) : undefined,
     lng: profile.lng !== undefined ? Number(profile.lng) : undefined,
     payment_mode: profile.payment_mode || profile.paymentMode,
-    paymentMode: profile.payment_mode || profile.paymentMode
+    paymentMode: profile.payment_mode || profile.paymentMode,
+    token_mode: profile.token_mode || profile.tokenMode || 'method1',
+    tokenMode: profile.token_mode || profile.tokenMode || 'method1'
   };
 
   Object.keys(updatedData).forEach(k => updatedData[k] === undefined && delete updatedData[k]);
@@ -1774,10 +1869,11 @@ app.post('/api/auth/hospital-login', async (req, res) => {
 
 // POST /api/auth/hospital-signup
 app.post('/api/auth/hospital-signup', async (req, res) => {
-  const { name, email, password, phone, city, address, category, registrationNumber, payment_mode, bank_account_holder, bank_account_number, bank_name, bank_ifsc, upi_id, upi_phone } = req.body;
+  const { name, email, password, phone, city, address, category, registrationNumber, payment_mode, token_mode, bank_account_holder, bank_account_number, bank_name, bank_ifsc, upi_id, upi_phone } = req.body;
   if (!name || !email || !password) {
     return res.status(400).json({ success: false, message: 'Name, email, and password are required' });
   }
+  const resolvedTokenMode = token_mode === 'method2' ? 'method2' : 'method1';
 
   const store = await getUnifiedStore();
   const newHospitalId = `hosp-${Date.now().toString(36)}`;
@@ -1834,6 +1930,8 @@ app.post('/api/auth/hospital-signup', async (req, res) => {
       { day: 'Sun', open: '10:00', close: '13:00' },
     ],
     payment_mode: payment_mode || 'token_only',
+    token_mode: resolvedTokenMode,
+    tokenMode: resolvedTokenMode,
     bank_account_holder: bank_account_holder || '',
     bank_account_number: bank_account_number || '',
     bank_name: bank_name || '',
@@ -1858,10 +1956,10 @@ app.post('/api/auth/hospital-signup', async (req, res) => {
   if (isDbConnected) {
     try {
       await query(
-        `INSERT INTO hospitals (id, name, email, phone, city, state, payment_mode, bank_account_holder, bank_account_number, bank_name, bank_ifsc, upi_id, upi_phone, data) 
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-         ON CONFLICT (id) DO UPDATE SET name = $2, email = $3, phone = $4, city = $5, state = $6, payment_mode=$7, bank_account_holder=$8, bank_account_number=$9, bank_name=$10, bank_ifsc=$11, upi_id=$12, upi_phone=$13, data = $14`,
-        [newHospitalId, name, email.trim().toLowerCase(), phone || '', city || '', '', payment_mode||'token_only', bank_account_holder||null, bank_account_number||null, bank_name||null, bank_ifsc||null, upi_id||null, upi_phone||null, JSON.stringify(newProfile)]
+        `INSERT INTO hospitals (id, name, email, phone, city, state, payment_mode, token_mode, bank_account_holder, bank_account_number, bank_name, bank_ifsc, upi_id, upi_phone, data) 
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+         ON CONFLICT (id) DO UPDATE SET name = $2, email = $3, phone = $4, city = $5, state = $6, payment_mode=$7, token_mode=$8, bank_account_holder=$9, bank_account_number=$10, bank_name=$11, bank_ifsc=$12, upi_id=$13, upi_phone=$14, data = $15`,
+        [newHospitalId, name, email.trim().toLowerCase(), phone || '', city || '', '', payment_mode||'token_only', resolvedTokenMode, bank_account_holder||null, bank_account_number||null, bank_name||null, bank_ifsc||null, upi_id||null, upi_phone||null, JSON.stringify(newProfile)]
       );
       await query(
         `INSERT INTO hospital_profiles (hospital_id, profile_data) 
@@ -3662,6 +3760,16 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
   const targetDate = tokenData.bookingDate || tokenData.tokenDate || getNowIST().dateStr;
   const targetSession = (tokenData.session || 'morning').toLowerCase();
 
+  const store = await getUnifiedStore();
+  const hospProfile = store.hospitalProfiles?.[hospitalId] || (store.hospitals || []).find(h => h.id === hospitalId);
+  const hospTokenMode = hospProfile?.token_mode || hospProfile?.tokenMode || 'method1';
+  if (hospTokenMode === 'method2') {
+    return res.status(403).json({
+      success: false,
+      message: 'Offline/walk-in token creation is disabled in Method 2 (Manual Token Assignment Mode).'
+    });
+  }
+
   // Validate session against real-world IST time
   if (isSessionExpiredInIST(targetSession, targetDate)) {
     return res.status(400).json({
@@ -3670,14 +3778,49 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
     });
   }
 
-  const store = await getUnifiedStore();
-
   store.tokens = store.tokens || [];
   const newToken = {
     ...tokenData,
     id: tokenData.id || `tok-${Date.now()}`,
     hospitalId
   };
+
+  // Ensure unique sequential token number for this doctor, date, and session
+  const docId = newToken.doctorId || '';
+  const apptDate = targetDate;
+  const apptSession = targetSession;
+  let assignedTokenNumber = Number(newToken.tokenNo || newToken.tokenNumber || 0);
+
+  const existingDocTokens = (store.tokens || []).filter(t =>
+    t.doctorId === docId &&
+    (t.bookingDate === apptDate || t.date === apptDate) &&
+    (t.session || 'morning').toLowerCase() === apptSession &&
+    t.status !== 'cancelled' &&
+    t.id !== newToken.id
+  );
+  const maxExisting = existingDocTokens.reduce((max, t) => Math.max(max, Number(t.tokenNo || t.tokenNumber || 0)), 0);
+  const isTaken = existingDocTokens.some(t => Number(t.tokenNo || t.tokenNumber) === assignedTokenNumber);
+
+  if (!assignedTokenNumber || assignedTokenNumber <= maxExisting || isTaken) {
+    assignedTokenNumber = maxExisting + 1;
+  }
+
+  if (isDbConnected) {
+    try {
+      const maxDbRes = await query(
+        `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
+        [docId, apptDate, apptSession, newToken.id]
+      );
+      if (maxDbRes.rows && maxDbRes.rows.length > 0 && Number(maxDbRes.rows[0].max_tok) >= assignedTokenNumber) {
+        assignedTokenNumber = Number(maxDbRes.rows[0].max_tok) + 1;
+      }
+    } catch (e) {
+      console.warn('Error querying max token from RDS in walk-in generator:', e.message);
+    }
+  }
+
+  newToken.tokenNo = assignedTokenNumber;
+  newToken.tokenNumber = assignedTokenNumber;
 
   store.tokens.unshift(newToken);
 
@@ -3721,6 +3864,186 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
   res.status(201).json({ success: true, hospitalId, token: newToken });
 });
 
+// ─── Method 2: Manual Token Number Assignment by Hospital ─────────────────────
+app.patch('/api/hospitals/:hospitalId/tokens/:tokenId/assign-number', requireHospitalAuth, async (req, res) => {
+  const { hospitalId, tokenId } = req.params;
+  const rawTokenNo = req.body?.tokenNumber ?? req.body?.tokenNo;
+  const assignedTokenStr = rawTokenNo !== undefined && rawTokenNo !== null ? String(rawTokenNo).trim() : '';
+
+  if (!assignedTokenStr) {
+    return res.status(400).json({ success: false, message: 'Please enter a valid token number.' });
+  }
+
+  const parsedNum = /^\d+$/.test(assignedTokenStr) ? parseInt(assignedTokenStr, 10) : assignedTokenStr;
+  const store = await getUnifiedStore();
+  store.tokens = store.tokens || [];
+  store.appointments = store.appointments || [];
+
+  let targetToken = store.tokens.find(t => t.id === tokenId || t.appointmentId === tokenId);
+  if (!targetToken && isDbConnected) {
+    try {
+      const dbTok = await query(`SELECT * FROM tokens WHERE id = $1 AND hospital_id = $2`, [tokenId, hospitalId]);
+      if (dbTok.rows.length > 0) {
+        const row = dbTok.rows[0];
+        const parsed = typeof row.data === 'string' ? JSON.parse(row.data) : (row.data || {});
+        targetToken = {
+          id: row.id,
+          hospitalId: row.hospital_id,
+          doctorId: row.doctor_id,
+          patientName: row.patient_name,
+          patientPhone: row.patient_phone,
+          session: row.session,
+          bookingDate: row.token_date ? new Date(row.token_date).toISOString().split('T')[0] : undefined,
+          ...parsed
+        };
+      }
+    } catch (e) {}
+  }
+
+  if (!targetToken) {
+    return res.status(404).json({ success: false, message: 'Booking / token record not found.' });
+  }
+
+  const docId = targetToken.doctorId || '';
+  const targetDate = targetToken.bookingDate || targetToken.date || getNowIST().dateStr;
+  const targetSession = (targetToken.session || 'morning').toLowerCase();
+
+  // Duplicate check across active tokens for the same doctor + date + session
+  const duplicateLocal = store.tokens.find(t =>
+    t.id !== targetToken.id &&
+    t.hospitalId === hospitalId &&
+    t.doctorId === docId &&
+    (t.bookingDate === targetDate || t.date === targetDate) &&
+    (t.session || 'morning').toLowerCase() === targetSession &&
+    t.status !== 'cancelled' &&
+    String(t.tokenNo ?? t.tokenNumber ?? '').trim().toLowerCase() === assignedTokenStr.toLowerCase()
+  );
+
+  if (duplicateLocal) {
+    return res.status(409).json({
+      success: false,
+      message: `Token #${assignedTokenStr} is already assigned to ${duplicateLocal.patientName || 'another patient'} for this doctor in the ${targetSession} session on ${targetDate}.`
+    });
+  }
+
+  if (isDbConnected) {
+    try {
+      const dupDb = await query(
+        `SELECT id, patient_name FROM tokens
+         WHERE hospital_id = $1 AND doctor_id = $2
+           AND (token_date::text = $3 OR data->>'bookingDate' = $3)
+           AND LOWER(session) = $4
+           AND status != 'cancelled'
+           AND id != $5
+           AND LOWER(TRIM(COALESCE(token_number, ''))) = $6
+         LIMIT 1`,
+        [hospitalId, docId, targetDate, targetSession, targetToken.id, assignedTokenStr.toLowerCase()]
+      );
+      if (dupDb.rows.length > 0) {
+        return res.status(409).json({
+          success: false,
+          message: `Token #${assignedTokenStr} is already assigned to ${dupDb.rows[0].patient_name || 'another patient'} for this session.`
+        });
+      }
+    } catch (e) {}
+  }
+
+  const nowIso = new Date().toISOString();
+  const updatedToken = {
+    ...targetToken,
+    tokenNo: parsedNum,
+    tokenNumber: parsedNum,
+    status: targetToken.status === 'pending_assignment' ? 'booked' : (targetToken.status || 'booked'),
+    assignmentStatus: 'assigned',
+    manuallyAssigned: true,
+    assignedAt: nowIso,
+    assignedBy: req.hospitalSession?.name || 'Hospital Desk'
+  };
+
+  store.tokens = [updatedToken, ...store.tokens.filter(t => t.id !== updatedToken.id)];
+  store.appointments = store.appointments.map(a =>
+    (a.id === updatedToken.id || a.id === updatedToken.appointmentId)
+      ? {
+          ...a,
+          tokenNumber: parsedNum,
+          tokenNo: parsedNum,
+          status: updatedToken.status,
+          assignmentStatus: 'assigned',
+          manuallyAssigned: true,
+          assignedAt: nowIso
+        }
+      : a
+  );
+
+  if (isDbConnected) {
+    try {
+      await query(
+        `UPDATE tokens
+         SET token_number = $1, status = $2, data = (COALESCE(data, '{}'::jsonb) || $3::jsonb), updated_at = NOW()
+         WHERE id = $4`,
+        [String(parsedNum), updatedToken.status, JSON.stringify(updatedToken), updatedToken.id]
+      );
+      await query(
+        `UPDATE appointments
+         SET status = $1, data = (COALESCE(data, '{}'::jsonb) || $2::jsonb), updated_at = NOW()
+         WHERE id = $3 OR (data->>'tokenId') = $3`,
+        [
+          updatedToken.status,
+          JSON.stringify({
+            tokenNumber: parsedNum,
+            tokenNo: parsedNum,
+            status: updatedToken.status,
+            assignmentStatus: 'assigned',
+            manuallyAssigned: true,
+            assignedAt: nowIso
+          }),
+          updatedToken.id
+        ]
+      );
+    } catch (dbErr) {
+      console.error('Error updating manual token assignment in RDS:', dbErr.message);
+    }
+  }
+
+  await saveUnifiedStore(store);
+
+  const cleanPhone = String(updatedToken.patientPhone || updatedToken.phone || '').replace(/\D/g, '').slice(-10);
+  const payload = {
+    tokenId: updatedToken.id,
+    appointmentId: updatedToken.appointmentId || updatedToken.id,
+    hospitalId,
+    hospitalName: updatedToken.hospitalName || 'Hospital',
+    doctorId: updatedToken.doctorId,
+    doctorName: updatedToken.doctorName || 'Doctor',
+    patientName: updatedToken.patientName || 'Patient',
+    patientPhone: cleanPhone,
+    bookingDate: targetDate,
+    session: targetSession,
+    tokenNumber: parsedNum,
+    tokenNo: parsedNum,
+    status: updatedToken.status,
+    assignmentStatus: 'assigned',
+    manuallyAssigned: true,
+    assignedAt: nowIso
+  };
+
+  io.to(`hospital_${hospitalId}`).emit('token_status_changed', updatedToken);
+  io.to(`hospital_${hospitalId}`).emit('token_number_assigned', payload);
+  if (cleanPhone) {
+    io.to(`patient_${cleanPhone}`).emit('token_number_assigned', payload);
+    const cleanDoc = (updatedToken.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
+    sendPatientFcmPush(
+      cleanPhone,
+      updatedToken.id,
+      `🎫 Token #${parsedNum} Assigned!`,
+      `Dr. ${cleanDoc} at ${payload.hospitalName} (${targetDate} • ${targetSession.toUpperCase()} Session) confirmed your Token #${parsedNum}.`,
+      { type: 'TOKEN_NUMBER_ASSIGNED', ...payload }
+    ).catch(() => {});
+  }
+
+  res.json({ success: true, token: updatedToken, payload });
+});
+
 app.patch('/api/hospitals/:hospitalId/tokens/:tokenId/status', requireHospitalAuth, async (req, res) => {
   const { hospitalId, tokenId } = req.params;
   const { status, paymentStatus, paymentMethod, session } = req.body;
@@ -3749,7 +4072,7 @@ app.patch('/api/hospitals/:hospitalId/tokens/:tokenId/status', requireHospitalAu
   });
 
   if (targetToken && (status || session)) {
-    const apptStatus = status === 'completed' ? 'completed' : ['cancelled', 'not-visited', 'skipped'].includes(status) ? 'cancelled' : 'booked';
+    const apptStatus = status === 'completed' ? 'completed' : status === 'not-visited' ? 'not-visited' : ['cancelled', 'skipped'].includes(status) ? 'cancelled' : 'booked';
     store.appointments = (store.appointments || []).map(a => {
       if (a.id === tokenId || (targetToken && a.hospitalId === targetToken.hospitalId && a.doctorId === targetToken.doctorId && (a.tokenNumber === targetToken.tokenNo || a.tokenNumber === targetToken.tokenNumber))) {
         return {
@@ -3765,8 +4088,8 @@ app.patch('/api/hospitals/:hospitalId/tokens/:tokenId/status', requireHospitalAu
   if (isDbConnected) {
     try {
       const apptStatus = targetToken
-        ? (targetToken.status === 'completed' ? 'completed' : ['cancelled', 'not-visited', 'skipped'].includes(targetToken.status) ? 'cancelled' : 'booked')
-        : (status === 'completed' ? 'completed' : ['cancelled', 'not-visited', 'skipped'].includes(status) ? 'cancelled' : 'booked');
+        ? (targetToken.status === 'completed' ? 'completed' : targetToken.status === 'not-visited' ? 'not-visited' : ['cancelled', 'skipped'].includes(targetToken.status) ? 'cancelled' : 'booked')
+        : (status === 'completed' ? 'completed' : status === 'not-visited' ? 'not-visited' : ['cancelled', 'skipped'].includes(status) ? 'cancelled' : 'booked');
 
       if (targetToken) {
         await query(
@@ -3961,12 +4284,13 @@ app.post('/api/hospitals/:hospitalId/tokens/:tokenId/call', requireHospitalAuth,
 
 // ─── Register FCM Push Token for Patient / Device ────────────────────────────
 app.post('/api/notifications/register-token', async (req, res) => {
-  const { phone, tokenId, fcmToken, platform = 'android', role = 'patient' } = req.body;
+  const { phone, tokenId, hospitalId, fcmToken, platform = 'android', role = 'patient' } = req.body;
   if (!fcmToken) {
     return res.status(400).json({ success: false, error: 'fcmToken is required' });
   }
 
   const cleanPhone = phone ? String(phone).replace(/\D/g, '').slice(-10) : '';
+  const cleanHospitalId = hospitalId ? String(hospitalId).trim() : '';
 
   // 1. Remove this device token from all existing entries in memory to prevent cross-account leakage
   for (const key of Object.keys(fcmTokensStore)) {
@@ -3975,7 +4299,7 @@ app.post('/api/notifications/register-token', async (req, res) => {
     }
   }
 
-  // 2. Only associate with phone if role is patient and valid phone provided
+  // 2. Associate with patient phone/tokenId OR hospitalId
   if (role === 'patient' && cleanPhone) {
     if (!fcmTokensStore[cleanPhone]) fcmTokensStore[cleanPhone] = new Set();
     fcmTokensStore[cleanPhone].add(fcmToken);
@@ -3983,6 +4307,11 @@ app.post('/api/notifications/register-token', async (req, res) => {
   if (role === 'patient' && tokenId) {
     if (!fcmTokensStore[tokenId]) fcmTokensStore[tokenId] = new Set();
     fcmTokensStore[tokenId].add(fcmToken);
+  }
+  if (role === 'hospital' && cleanHospitalId) {
+    const hospKey = `hosp_${cleanHospitalId}`;
+    if (!fcmTokensStore[hospKey]) fcmTokensStore[hospKey] = new Set();
+    fcmTokensStore[hospKey].add(fcmToken);
   }
 
   if (isDbConnected) {
@@ -3993,27 +4322,29 @@ app.post('/api/notifications/register-token', async (req, res) => {
           token TEXT UNIQUE NOT NULL,
           phone VARCHAR(20),
           token_id VARCHAR(100),
+          hospital_id VARCHAR(100),
           platform VARCHAR(20),
           role VARCHAR(20) DEFAULT 'patient',
           updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
         )
       `);
       await query(`
-        INSERT INTO fcm_tokens (token, phone, token_id, platform, role, updated_at)
-        VALUES ($1, $2, $3, $4, $5, NOW())
+        INSERT INTO fcm_tokens (token, phone, token_id, hospital_id, platform, role, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, NOW())
         ON CONFLICT (token) DO UPDATE SET
           phone = EXCLUDED.phone,
           token_id = EXCLUDED.token_id,
+          hospital_id = EXCLUDED.hospital_id,
           platform = EXCLUDED.platform,
           role = EXCLUDED.role,
           updated_at = NOW()
-      `, [fcmToken, (role === 'patient' ? cleanPhone : null) || null, (role === 'patient' ? tokenId : null) || null, platform, role]);
+      `, [fcmToken, (role === 'patient' ? cleanPhone : null) || null, (role === 'patient' ? tokenId : null) || null, (role === 'hospital' ? cleanHospitalId : null) || null, platform, role]);
     } catch (e) {
       console.warn('RDS FCM token save error:', e.message);
     }
   }
 
-  console.log(`📲 [FCM] Device token registered: role=${role}, phone=${cleanPhone || 'none'}, tokenId=${tokenId || 'none'}`);
+  console.log(`📲 [FCM] Device token registered: role=${role}, phone=${cleanPhone || 'none'}, hospitalId=${cleanHospitalId || 'none'}, tokenId=${tokenId || 'none'}`);
   res.json({ success: true, message: 'FCM Token registered successfully' });
 });
 
@@ -4858,7 +5189,25 @@ app.post('/api/appointments', async (req, res) => {
   appt.collectionMode = isFullOnlineBooking ? 'full_online' : 'token_only';
 
   const apptDate = appt.date || new Date().toISOString().split('T')[0];
-  const apptSession = (appt.session || ((appt.time && parseInt(appt.time.split(':')[0], 10) >= 12 && parseInt(appt.time.split(':')[0], 10) < 17) ? 'afternoon' : (appt.time && parseInt(appt.time.split(':')[0], 10) >= 17) ? 'evening' : 'morning')).toLowerCase();
+  const parsedHour = appt.time ? parseInt(appt.time.split(':')[0], 10) : NaN;
+  const apptSession = (appt.session || (
+    !isNaN(parsedHour)
+      ? (parsedHour >= 20 ? 'night' : parsedHour >= 17 ? 'evening' : parsedHour >= 12 ? 'afternoon' : 'morning')
+      : 'morning'
+  )).toLowerCase();
+
+  // Determine hospital token_mode ('method1' automated vs 'method2' manual assignment)
+  const targetHospProfile = store.hospitalProfiles?.[appt.hospitalId] || (store.hospitals || []).find(h => h.id === appt.hospitalId);
+  let hospTokenMode = targetHospProfile?.token_mode || targetHospProfile?.tokenMode || 'method1';
+  if (isDbConnected && appt.hospitalId && !targetHospProfile?.token_mode) {
+    try {
+      const tmRes = await query(`SELECT token_mode FROM hospitals WHERE id = $1`, [appt.hospitalId]);
+      if (tmRes.rows.length > 0 && tmRes.rows[0].token_mode) {
+        hospTokenMode = tmRes.rows[0].token_mode;
+      }
+    } catch (e) {}
+  }
+  const isMethod2 = hospTokenMode === 'method2';
 
   // Enforce Online Session Hard-Cap
   const isOnline = appt.type !== 'offline' && (appt.type === 'online' || isFullOnlineBooking);
@@ -4892,36 +5241,46 @@ app.post('/api/appointments', async (req, res) => {
     }
   }
 
-  // Find max existing token number for this doctor on this date & session
-  let assignedTokenNumber = Number(appt.tokenNumber || 0);
-  const existingDocTokens = (store.tokens || []).filter(t =>
-    t.doctorId === appt.doctorId &&
-    (t.bookingDate === apptDate || t.date === apptDate) &&
-    (t.session || 'morning').toLowerCase() === apptSession &&
-    t.status !== 'cancelled' &&
-    t.id !== appt.id
-  );
-  const maxExisting = existingDocTokens.reduce((max, t) => Math.max(max, Number(t.tokenNo || t.tokenNumber || 0)), 0);
+  let assignedTokenNumber = null;
+  if (!isMethod2) {
+    // Method 1: Find max existing token number for this doctor on this date & session
+    assignedTokenNumber = Number(appt.tokenNumber || 0);
+    const existingDocTokens = (store.tokens || []).filter(t =>
+      t.doctorId === appt.doctorId &&
+      (t.bookingDate === apptDate || t.date === apptDate) &&
+      (t.session || 'morning').toLowerCase() === apptSession &&
+      t.status !== 'cancelled' &&
+      t.id !== appt.id
+    );
+    const maxExisting = existingDocTokens.reduce((max, t) => Math.max(max, Number(t.tokenNo || t.tokenNumber || 0)), 0);
+    const isTaken = existingDocTokens.some(t => Number(t.tokenNo || t.tokenNumber) === assignedTokenNumber);
 
-  if (!assignedTokenNumber || assignedTokenNumber <= maxExisting) {
-    assignedTokenNumber = maxExisting + 1;
-  }
+    if (!assignedTokenNumber || assignedTokenNumber <= maxExisting || isTaken) {
+      assignedTokenNumber = maxExisting + 1;
+    }
 
-  if (isDbConnected) {
-    try {
-      const maxDbRes = await query(
-        `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
-        [appt.doctorId, apptDate, apptSession, appt.id]
-      );
-      if (maxDbRes.rows && maxDbRes.rows.length > 0 && Number(maxDbRes.rows[0].max_tok) >= assignedTokenNumber) {
-        assignedTokenNumber = Number(maxDbRes.rows[0].max_tok) + 1;
+    if (isDbConnected) {
+      try {
+        const maxDbRes = await query(
+          `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
+          [appt.doctorId, apptDate, apptSession, appt.id]
+        );
+        if (maxDbRes.rows && maxDbRes.rows.length > 0 && Number(maxDbRes.rows[0].max_tok) >= assignedTokenNumber) {
+          assignedTokenNumber = Number(maxDbRes.rows[0].max_tok) + 1;
+        }
+      } catch (e) {
+        console.warn('Error querying max token from RDS:', e.message);
       }
-    } catch (e) {
-      console.warn('Error querying max token from RDS:', e.message);
     }
   }
 
   appt.tokenNumber = assignedTokenNumber;
+  appt.tokenMode = hospTokenMode;
+  appt.assignmentStatus = isMethod2 ? 'pending_assignment' : 'assigned';
+  appt.manuallyAssigned = false;
+  if (isMethod2) {
+    appt.status = 'pending_assignment';
+  }
 
   store.appointments = [appt, ...store.appointments.filter(a => a.id !== appt.id)];
 
@@ -4929,6 +5288,9 @@ app.post('/api/appointments', async (req, res) => {
     id: appt.id,
     tokenNo: appt.tokenNumber,
     tokenNumber: appt.tokenNumber,
+    tokenMode: hospTokenMode,
+    assignmentStatus: appt.assignmentStatus,
+    manuallyAssigned: false,
     type: appt.type || 'online',
     patientName: appt.patientName,
     patientPhone: appt.phone,
@@ -4943,7 +5305,7 @@ app.post('/api/appointments', async (req, res) => {
     session: apptSession,
     time: appt.time,
     bookingDate: appt.date || new Date().toISOString().split('T')[0],
-    status: appt.status || 'booked',
+    status: isMethod2 ? 'pending_assignment' : (appt.status || 'booked'),
     estimatedWait: appt.estimatedWaitTime || 15,
     consultationFee: docConsultationFee,
     tokenFee: baseTokenFee,
@@ -5000,7 +5362,7 @@ app.post('/api/appointments', async (req, res) => {
           tokenRecord.id,
           tokenRecord.hospitalId,
           tokenRecord.doctorId,
-          String(tokenRecord.tokenNo || tokenRecord.tokenNumber),
+          tokenRecord.tokenNo !== null && tokenRecord.tokenNo !== undefined ? String(tokenRecord.tokenNo) : '',
           tokenRecord.patientName,
           tokenRecord.patientPhone,
           tokenRecord.status,
@@ -5016,10 +5378,57 @@ app.post('/api/appointments', async (req, res) => {
   }
 
   await saveUnifiedStore(store);
+  const cleanDocTitle = (tokenRecord.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
+  const payBadge = isFullOnlineBooking ? 'Paid Online' : 'Pay at Hospital';
+  const sessionLabel = `${apptSession.charAt(0).toUpperCase()}${apptSession.slice(1)} Session`;
+
   if (tokenRecord && tokenRecord.hospitalId) {
     io.to(`hospital_${tokenRecord.hospitalId}`).emit('token_booked', tokenRecord);
-    console.log(`📡 [Socket.io] Emitted online token_booked to hospital_${tokenRecord.hospitalId} for token #${tokenRecord.tokenNo || tokenRecord.tokenNumber}`);
+    console.log(`📡 [Socket.io] Emitted online token_booked to hospital_${tokenRecord.hospitalId} (${hospTokenMode})`);
+
+    // External FCM Push to Hospital Staff Devices (both Method 1 and Method 2)
+    const hospPushTitle = isMethod2
+      ? `New Booking for Dr. ${cleanDocTitle} — Assign Token #`
+      : `New Token #${tokenRecord.tokenNo} for Dr. ${cleanDocTitle}`;
+    const hospPushBody = isMethod2
+      ? `${tokenRecord.patientName} booked ${tokenRecord.bookingDate} (${sessionLabel}) • ${payBadge}. Tap to assign token number.`
+      : `${tokenRecord.patientName} booked Token #${tokenRecord.tokenNo} on ${tokenRecord.bookingDate} (${sessionLabel}) • ${payBadge}.`;
+
+    sendHospitalFcmPush(tokenRecord.hospitalId, hospPushTitle, hospPushBody, {
+      type: 'NEW_TOKEN_BOOKED',
+      tokenId: tokenRecord.id,
+      doctorId: tokenRecord.doctorId,
+      doctorName: cleanDocTitle,
+      tokenMode: hospTokenMode
+    }).catch(() => {});
   }
+
+  // Real-time Socket + External FCM Push confirmation to Patient
+  if (cleanPhone) {
+    const patPayload = {
+      tokenId: tokenRecord.id,
+      hospitalId: tokenRecord.hospitalId,
+      hospitalName: tokenRecord.hospitalName || 'Hospital',
+      doctorName: cleanDocTitle,
+      tokenNumber: tokenRecord.tokenNo,
+      bookingDate: tokenRecord.bookingDate,
+      session: apptSession,
+      tokenMode: hospTokenMode,
+      status: tokenRecord.status
+    };
+    io.to(`patient_${cleanPhone}`).emit('token_booked_confirmed', patPayload);
+
+    if (!isMethod2 && tokenRecord.tokenNo) {
+      sendPatientFcmPush(
+        cleanPhone,
+        tokenRecord.id,
+        `✅ Token #${tokenRecord.tokenNo} Confirmed!`,
+        `Your appointment with Dr. ${cleanDocTitle} at ${patPayload.hospitalName} (${tokenRecord.bookingDate} • ${sessionLabel}) is confirmed.`,
+        { type: 'TOKEN_BOOKED_CONFIRMED', ...patPayload }
+      ).catch(() => {});
+    }
+  }
+
   res.status(201).json({ success: true, appointment: appt, token: tokenRecord });
 });
 
@@ -5862,6 +6271,7 @@ app.put('/api/hospitals/:hospitalId/payment-settings', requireHospitalAuth, asyn
   const { hospitalId } = req.params;
   const {
     payment_mode,
+    token_mode,
     bank_account_holder,
     bank_account_number,
     bank_name,
@@ -5878,9 +6288,19 @@ app.put('/api/hospitals/:hospitalId/payment-settings', requireHospitalAuth, asyn
       return res.status(400).json({ success: false, message: 'Bank details are required for Full Online Payment mode.' });
     }
   }
+  const resolvedTokenMode = token_mode === 'method2' ? 'method2' : (token_mode === 'method1' ? 'method1' : undefined);
 
   const store = await getUnifiedStore();
-  const paymentSettings = { payment_mode, bank_account_holder, bank_account_number, bank_name, bank_ifsc, upi_id, upi_phone };
+  const paymentSettings = {
+    payment_mode,
+    bank_account_holder,
+    bank_account_number,
+    bank_name,
+    bank_ifsc,
+    upi_id,
+    upi_phone,
+    ...(resolvedTokenMode ? { token_mode: resolvedTokenMode, tokenMode: resolvedTokenMode } : {})
+  };
 
   // Update in-memory store
   if (store.hospitalProfiles && store.hospitalProfiles[hospitalId]) {
@@ -5898,9 +6318,9 @@ app.put('/api/hospitals/:hospitalId/payment-settings', requireHospitalAuth, asyn
   if (isDbConnected) {
     try {
       await query(
-        `UPDATE hospitals SET payment_mode=$1, bank_account_holder=$2, bank_account_number=$3, bank_name=$4, bank_ifsc=$5, upi_id=$6, upi_phone=$7, updated_at=NOW()
-         WHERE id=$8`,
-        [payment_mode, bank_account_holder||null, bank_account_number||null, bank_name||null, bank_ifsc||null, upi_id||null, upi_phone||null, hospitalId]
+        `UPDATE hospitals SET payment_mode=$1, token_mode=COALESCE($2, token_mode), bank_account_holder=$3, bank_account_number=$4, bank_name=$5, bank_ifsc=$6, upi_id=$7, upi_phone=$8, updated_at=NOW()
+         WHERE id=$9`,
+        [payment_mode, resolvedTokenMode || null, bank_account_holder||null, bank_account_number||null, bank_name||null, bank_ifsc||null, upi_id||null, upi_phone||null, hospitalId]
       );
       // Also keep the profile_data JSONB in sync
       if (store.hospitalProfiles && store.hospitalProfiles[hospitalId]) {
@@ -5920,8 +6340,8 @@ app.put('/api/hospitals/:hospitalId/payment-settings', requireHospitalAuth, asyn
   // Broadcast to all active clients (e.g. patients viewing the booking page)
   try {
     if (typeof io !== 'undefined' && io) {
-      io.emit('HOSPITAL_UPDATED', { hospitalId, payment_mode });
-      io.emit('HOSPITAL_PAYMENT_SETTINGS_CHANGED', { hospitalId, payment_mode });
+      io.emit('HOSPITAL_UPDATED', { hospitalId, payment_mode, ...(resolvedTokenMode ? { token_mode: resolvedTokenMode } : {}) });
+      io.emit('HOSPITAL_PAYMENT_SETTINGS_CHANGED', { hospitalId, payment_mode, ...(resolvedTokenMode ? { token_mode: resolvedTokenMode } : {}) });
     }
   } catch (ioErr) {}
 
@@ -5932,11 +6352,13 @@ app.put('/api/hospitals/:hospitalId/payment-settings', requireHospitalAuth, asyn
 app.get('/api/hospitals/:hospitalId/public-payment-settings', async (req, res) => {
   const { hospitalId } = req.params;
   let payment_mode = 'token_only';
+  let token_mode = 'method1';
   if (isDbConnected) {
     try {
-      const r = await query('SELECT payment_mode FROM hospitals WHERE id=$1', [hospitalId]);
-      if (r.rows.length > 0 && r.rows[0].payment_mode) {
-        payment_mode = r.rows[0].payment_mode;
+      const r = await query('SELECT payment_mode, token_mode FROM hospitals WHERE id=$1', [hospitalId]);
+      if (r.rows.length > 0) {
+        if (r.rows[0].payment_mode) payment_mode = r.rows[0].payment_mode;
+        if (r.rows[0].token_mode) token_mode = r.rows[0].token_mode;
       }
     } catch (e) {
       console.warn('Error fetching public payment mode from RDS:', e.message);
@@ -5945,25 +6367,27 @@ app.get('/api/hospitals/:hospitalId/public-payment-settings', async (req, res) =
     const store = await getUnifiedStore();
     const hosp = (store.hospitals || []).find(h => h.id === hospitalId);
     if (hosp?.payment_mode) payment_mode = hosp.payment_mode;
+    if (hosp?.token_mode || hosp?.tokenMode) token_mode = hosp.token_mode || hosp.tokenMode;
   }
-  res.json({ success: true, hospitalId, payment_mode });
+  res.json({ success: true, hospitalId, payment_mode, token_mode });
 });
 
 // GET /api/hospitals/:hospitalId/payment-settings
 app.get('/api/hospitals/:hospitalId/payment-settings', requireHospitalAuth, async (req, res) => {
   const { hospitalId } = req.params;
-  let settings = { payment_mode: 'token_only', bank_account_holder: '', bank_account_number: '', bank_name: '', bank_ifsc: '', upi_id: '', upi_phone: '' };
+  let settings = { payment_mode: 'token_only', token_mode: 'method1', bank_account_holder: '', bank_account_number: '', bank_name: '', bank_ifsc: '', upi_id: '', upi_phone: '' };
 
   if (isDbConnected) {
     try {
       const r = await query(
-        `SELECT payment_mode, bank_account_holder, bank_account_number, bank_name, bank_ifsc, upi_id, upi_phone FROM hospitals WHERE id=$1`,
+        `SELECT payment_mode, token_mode, bank_account_holder, bank_account_number, bank_name, bank_ifsc, upi_id, upi_phone FROM hospitals WHERE id=$1`,
         [hospitalId]
       );
       if (r.rows.length > 0) {
         const row = r.rows[0];
         settings = {
           payment_mode: row.payment_mode || 'token_only',
+          token_mode: row.token_mode || 'method1',
           bank_account_holder: row.bank_account_holder || '',
           bank_account_number: row.bank_account_number || '',
           bank_name: row.bank_name || '',
@@ -6843,11 +7267,19 @@ async function resolveBannerImage(imageSource) {
 
 function normalizeGeo(str) {
   if (!str) return '';
-  return str
+  let cleaned = str
     .toLowerCase()
-    .replace(/\b(district|dist|mandal|town|city|village)\b/gi, '')
+    .replace(/\b(district|dist|mandal|town|city|village|urban|rural)\b/gi, '')
     .replace(/[^a-z0-9]/gi, '')
     .trim();
+
+  // Common Indian geographic aliases
+  if (cleaned === 'karnool' || cleaned === 'kurnol') cleaned = 'kurnool';
+  if (cleaned === 'vizag' || cleaned === 'waltair') cleaned = 'visakhapatnam';
+  if (cleaned === 'hyd' || cleaned === 'secunderabad' || cleaned === 'cyberabad') cleaned = 'hyderabad';
+  if (cleaned === 'bengaluru' || cleaned === 'bangalore') cleaned = 'bengaluru';
+  if (cleaned === 'chaitanyapuri' || cleaned === 'chaithanpuri') cleaned = 'hyderabad';
+  return cleaned;
 }
 
 function matchBannerLocation(banner, userLoc) {
@@ -7071,6 +7503,8 @@ app.post('/api/banners', async (req, res) => {
     store.locationBanners.unshift(newBanner);
     await saveUnifiedStore(store);
 
+    io.emit('banners_updated', { action: 'create', banner: newBanner });
+
     res.status(201).json({ success: true, message: 'Banner created successfully', banner: newBanner, id: newBanner.id });
   } catch (err) {
     console.error('Error creating banner:', err);
@@ -7112,6 +7546,7 @@ app.put('/api/banners/:id', async (req, res) => {
 
     store.lastUpdated = Date.now();
     await saveUnifiedStore(store);
+    io.emit('banners_updated', { action: 'update', banner: store.locationBanners[idx] });
     res.json({ success: true, message: 'Banner updated successfully', banner: store.locationBanners[idx], ...store.locationBanners[idx] });
   } catch (err) {
     console.error('Error updating banner:', err);
@@ -7164,6 +7599,8 @@ app.delete('/api/banners/:id', async (req, res) => {
 
   store.lastUpdated = Date.now();
   await saveUnifiedStore(store);
+
+  io.emit('banners_updated', { action: 'delete', id });
 
   res.json({ success: true, message: 'Banner and associated inquiries deleted successfully', deletedId: id });
 });

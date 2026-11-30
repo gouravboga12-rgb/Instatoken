@@ -103,8 +103,6 @@ export const TokenConfirmation: React.FC = () => {
   const inMemoryAppointment = appointments.find(a => a.id === appointmentId) || (appointmentId ? null : appointments[0]);
   const appointment = inMemoryAppointment || savedLocalAppointment || fetchedAppointment;
 
-  const hasHospitalSession = Boolean(localStorage.getItem('insta_hospital_user') || localStorage.getItem('insta_hospital_auth_token'));
-
   useEffect(() => {
     if (inMemoryAppointment || savedLocalAppointment) {
       setIsLoading(false);
@@ -207,6 +205,8 @@ export const TokenConfirmation: React.FC = () => {
 
   const fee = Number(appointment.fee) || 250;
   const totalPaid = Number(appointment.totalFee || 0);
+  const isPendingAssignment = appointment?.status === 'pending_assignment' || appointment?.tokenNumber === null || appointment?.tokenNumber === undefined;
+
   const pc = (appointment as any)?.paymentCollection;
   const isFullOnlineBooking = (appointment as any)?.collectionMode === 'full_online' ||
     (pc && pc.mode === 'full_online') ||
@@ -572,25 +572,6 @@ export const TokenConfirmation: React.FC = () => {
 
   return (
     <div className="pb-24 bg-slate-50 min-h-screen md:min-h-0 md:pb-6 max-w-5xl mx-auto px-4 sm:px-6 pt-4">
-      
-      {/* Hospital Panel Quick Return Banner */}
-      {hasHospitalSession && (
-        <div className="mb-4 bg-slate-900 text-white px-4 py-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-md border border-slate-800 animate-fadeIn">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded-lg bg-blue-600 text-white text-[10px] font-black uppercase tracking-wider">Hospital Panel</span>
-            <span className="text-xs font-bold text-slate-200">
-              Customer Token #{appointment?.tokenNumber || 1} generated successfully
-            </span>
-          </div>
-          <button
-            onClick={() => navigate('/hospital/tokens/all')}
-            className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl border-none cursor-pointer flex items-center gap-1.5 transition-all self-start sm:self-auto shadow-sm"
-          >
-            <span>← Return to Hospital Panel</span>
-          </button>
-        </div>
-      )}
-
       {/* Deep Link to App Banner when opened from mobile web (WhatsApp / SMS) */}
       {!((window as any).__IS_INSTATOKEN_NATIVE_APP__) && (
         <div className="mb-4 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white p-3.5 rounded-2xl flex items-center justify-between shadow-md">
@@ -630,10 +611,18 @@ export const TokenConfirmation: React.FC = () => {
         </div>
 
         <h2 className="text-xl font-black text-emerald-800 tracking-tight font-heading">
-          {appointment?.isRevisit ? "Token Re-Admitted to Active Queue!" : "Token Booked Successfully!"}
+          {appointment?.isRevisit
+            ? "Token Re-Admitted to Active Queue!"
+            : isPendingAssignment
+              ? "Booking Confirmed · Token # Pending"
+              : "Token Booked Successfully!"}
         </h2>
         <p className="text-xs text-slate-500 font-semibold mt-0.5">
-          {appointment?.isRevisit ? "Your consultation has been re-admitted into today's live queue." : "Your OPD Token has been confirmed."}
+          {appointment?.isRevisit
+            ? "Your consultation has been re-admitted into today's live queue."
+            : isPendingAssignment
+              ? "Your appointment is confirmed. The hospital reception will assign your official token number shortly and update you live here."
+              : "Your OPD Token has been confirmed."}
         </p>
       </div>
 
@@ -661,8 +650,8 @@ export const TokenConfirmation: React.FC = () => {
             </div>
 
             {/* Confirmed / Re-Admitted Pill Badge */}
-            <span className={`${appointment?.isRevisit ? 'bg-amber-500' : 'bg-emerald-500'} text-white text-[10px] font-black uppercase px-3 py-1 rounded-full flex items-center gap-1 shadow-sm shrink-0`}>
-              {appointment?.isRevisit ? 'RE-ADMITTED TOKEN' : 'TOKEN CONFIRMED'} <CheckCircle2 size={10} className="stroke-[3]" />
+            <span className={`${appointment?.isRevisit ? 'bg-amber-500' : isPendingAssignment ? 'bg-indigo-500' : 'bg-emerald-500'} text-white text-[10px] font-black uppercase px-3 py-1 rounded-full flex items-center gap-1 shadow-sm shrink-0`}>
+              {appointment?.isRevisit ? 'RE-ADMITTED TOKEN' : isPendingAssignment ? 'BOOKING CONFIRMED' : 'TOKEN CONFIRMED'} <CheckCircle2 size={10} className="stroke-[3]" />
             </span>
           </div>
 
@@ -673,16 +662,29 @@ export const TokenConfirmation: React.FC = () => {
             <div className="bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-50/50 border border-blue-100 rounded-3xl p-4 sm:p-5 shadow-2xs relative overflow-hidden flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="text-center sm:text-left flex-1 min-w-0">
                 <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest block">
-                  YOUR TOKEN NUMBER
+                  {isPendingAssignment ? 'OFFICIAL TOKEN NUMBER' : 'YOUR TOKEN NUMBER'}
                 </span>
                 
-                <div className="text-4xl sm:text-5xl font-black text-blue-700 tracking-tight my-0.5 font-heading">
-                  #{appointment.tokenNumber || 1} <span className="text-slate-300 font-light">·</span> <span className="text-slate-900 text-2xl sm:text-3xl font-extrabold">{appointment.doctorName}</span>
-                </div>
+                {isPendingAssignment ? (
+                  <div className="my-1.5 space-y-2">
+                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-amber-100 border border-amber-300 text-amber-900 font-black text-sm">
+                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+                      ⏳ Pending Token # from Hospital
+                    </div>
+                    <div className="text-slate-900 text-xl sm:text-2xl font-extrabold">{appointment.doctorName}</div>
+                    <p className="text-[11px] text-slate-600 font-medium leading-relaxed">
+                      Connected live — as soon as the hospital desk enters your token number, this screen updates automatically with a notification.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="text-4xl sm:text-5xl font-black text-blue-700 tracking-tight my-0.5 font-heading">
+                    #{appointment.tokenNumber || 1} <span className="text-slate-300 font-light">·</span> <span className="text-slate-900 text-2xl sm:text-3xl font-extrabold">{appointment.doctorName}</span>
+                  </div>
+                )}
 
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 mt-1">
                   <Clock size={13} className="text-blue-600 shrink-0" />
-                  <span>{appointment.time || 'Morning OPD'}</span>
+                  <span>{appointment.time || `${appointment.session || 'Morning'} OPD`}</span>
                   <span>·</span>
                   <span>{appointment.departmentName}</span>
                 </div>
@@ -694,11 +696,27 @@ export const TokenConfirmation: React.FC = () => {
               {/* Verified Cabin Pass Badge */}
               <div className="flex flex-col items-center justify-center shrink-0 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs text-center min-w-[140px]">
                 <ShieldCheck size={26} className="text-emerald-600 mb-1" />
-                <span className="text-xs font-black text-slate-800 block">Verified Pass</span>
-                <span className="text-[9.5px] font-bold text-blue-600 block mt-0.5">Cabin Consultation</span>
-                <span className="text-[8px] font-semibold text-slate-400 mt-1 block">Present at OPD Desk</span>
+                <span className="text-xs font-black text-slate-800 block">{isPendingAssignment ? 'Verified Booking' : 'Verified Pass'}</span>
+                <span className="text-[9.5px] font-bold text-blue-600 block mt-0.5">Ref: {appointment.id.slice(-8).toUpperCase()}</span>
+                <span className="text-[8px] font-semibold text-slate-400 mt-1 block">{isPendingAssignment ? 'Awaiting Desk Token #' : 'Present at OPD Desk'}</span>
               </div>
             </div>
+
+            {isPendingAssignment && (
+              <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3.5">
+                <div className="grid grid-cols-3 gap-2 text-center text-[10px] font-bold">
+                  <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
+                    1. Booking Confirmed ✓
+                  </div>
+                  <div className="p-2 rounded-xl bg-indigo-100 border border-indigo-300 text-indigo-900">
+                    2. Sent to Hospital Desk ●
+                  </div>
+                  <div className="p-2 rounded-xl bg-white border border-slate-200 text-slate-500">
+                    3. Token # & Live Queue
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* 2. Doctor & Patient Details Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -746,7 +764,8 @@ export const TokenConfirmation: React.FC = () => {
               </div>
             </div>
 
-            {/* 3. Doctor Consultation Fee Card */}
+            {/* 3. Doctor Consultation Fee Card (Hidden while Method 2 token is pending assignment) */}
+            {!isPendingAssignment && (
             <div className="space-y-3">
               <div className={`border rounded-2xl p-4 flex items-center justify-between shadow-2xs ${
                 isFullOnlineBooking 
@@ -812,6 +831,7 @@ export const TokenConfirmation: React.FC = () => {
                     </div>
                   </div>
                 </div>
+            )}
 
             {/* 4. Consultation Validity Dates Banner */}
             <div className="bg-emerald-50 border border-emerald-200/80 rounded-2xl p-3 flex items-center justify-between">

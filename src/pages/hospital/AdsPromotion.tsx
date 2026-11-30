@@ -57,22 +57,20 @@ export const AdsPromotion: React.FC = () => {
   const [campaignTitle, setCampaignTitle] = useState('');
   const [campaignDescription, setCampaignDescription] = useState('');
   const [hospitalLink, setHospitalLink] = useState('');
-  const [targetLevel, setTargetLevel] = useState<'country' | 'state' | 'district' | 'mandal'>('state');
-  const [selectedState, setSelectedState] = useState(hospitalProfile?.state || 'Telangana');
-  const [selectedDistrict, setSelectedDistrict] = useState(hospitalProfile?.city || hospitalProfile?.area || 'Hyderabad');
-  const [mandal, setMandal] = useState('');
-  const [pincode, setPincode] = useState(hospitalProfile?.pinCode || '');
-  const [stateSearchQ, setStateSearchQ] = useState('');
-  const [districtSearchQ, setDistrictSearchQ] = useState('');
-  const [stateDropOpen, setStateDropOpen] = useState(false);
-  const [districtDropOpen, setDistrictDropOpen] = useState(false);
-  const [ctaText, setCtaText] = useState('Book OPD Token');
-  const [durationDays, setDurationDays] = useState(30);
-  const [notes, setNotes] = useState('');
-
-  // Image upload / URL
   const [bannerImage, setBannerImage] = useState('');
   const [imageInputMode, setImageInputMode] = useState<'upload' | 'url'>('upload');
+  const [targetLevel, setTargetLevel] = useState<'country' | 'state' | 'district' | 'mandal' | 'village'>('district');
+  const [selectedState, setSelectedState] = useState(hospitalProfile?.state || 'Andhra Pradesh');
+  const [selectedDistrict, setSelectedDistrict] = useState(hospitalProfile?.city || 'Kurnool');
+  const [mandal, setMandal] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [ctaText, setCtaText] = useState('Book Token');
+  const [durationDays, setDurationDays] = useState(30);
+  const [notes, setNotes] = useState('');
+  const [stateDropOpen, setStateDropOpen] = useState(false);
+  const [districtDropOpen, setDistrictDropOpen] = useState(false);
+  const [stateSearchQ, setStateSearchQ] = useState('');
+  const [districtSearchQ, setDistrictSearchQ] = useState('');
 
   // Submission State
   const [submitting, setSubmitting] = useState(false);
@@ -197,8 +195,8 @@ export const AdsPromotion: React.FC = () => {
       link: hospitalLink.trim() || `/hospitals/${selectedHospitalId}`,
       imageUrl: bannerImage,
       targetLevel,
-      state: targetLevel !== 'country' ? selectedState : '',
-      district: (targetLevel === 'district' || targetLevel === 'mandal') ? selectedDistrict : '',
+      state: targetLevel !== 'country' ? selectedState : (hospitalProfile?.state || 'Telangana'),
+      district: selectedDistrict || hospitalProfile?.city || hospitalProfile?.area || '',
       mandal: mandal.trim(),
       pincode: pincode.trim(),
       ctaText: ctaText.trim() || 'Book Token',

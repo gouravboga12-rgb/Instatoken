@@ -32,19 +32,22 @@ export const LiveTokenStatus: React.FC = () => {
   // Calculate remaining queue metrics
   const currentToken = doctor.currentQueue;
   const userToken = appointment.tokenNumber;
-  const patientsAhead = Math.max(0, userToken - currentToken - 1);
+  const userTokenNum = typeof userToken === 'number' ? userToken : (userToken ? parseInt(String(userToken), 10) || 0 : 0);
+  const patientsAhead = userTokenNum > 0 ? Math.max(0, userTokenNum - currentToken - 1) : 0;
   const remainingWaitTime = patientsAhead * doctor.estimatedWaitPerPatient;
 
   // Determine current status step
   let step = 1; // 1: Checked In, 2: In Waiting Area, 3: Next Up, 4: In Consultation / Served
-  if (currentToken === userToken) {
-    step = 4;
-  } else if (currentToken === userToken - 1) {
-    step = 3;
-  } else if (currentToken < userToken - 1 && currentToken > 0) {
-    step = 2;
-  } else if (currentToken >= userToken) {
-    step = 4; // Already served
+  if (userTokenNum > 0) {
+    if (currentToken === userTokenNum) {
+      step = 4;
+    } else if (currentToken === userTokenNum - 1) {
+      step = 3;
+    } else if (currentToken < userTokenNum - 1 && currentToken > 0) {
+      step = 2;
+    } else if (currentToken >= userTokenNum) {
+      step = 4; // Already served
+    }
   }
 
   const stepsList = [
@@ -114,8 +117,12 @@ export const LiveTokenStatus: React.FC = () => {
                 
                 <div>
                   <span className="text-[9px] font-bold text-slate-400 uppercase block tracking-wider">Your Token</span>
-                  <span className="text-2xl font-black text-blue-600 font-heading block mt-0.5">{userToken}</span>
-                  <span className="text-[8px] text-slate-400">Assigned OPD slot</span>
+                  <span className="text-2xl font-black text-blue-600 font-heading block mt-0.5">
+                    {userToken !== null && userToken !== undefined ? `#${userToken}` : 'Pending #'}
+                  </span>
+                  <span className="text-[8px] text-slate-400">
+                    {userToken !== null && userToken !== undefined ? 'Assigned OPD slot' : 'Awaiting hospital assignment'}
+                  </span>
                 </div>
               </div>
             </Card>
@@ -202,7 +209,7 @@ export const LiveTokenStatus: React.FC = () => {
             </a>
 
             <button 
-              onClick={() => navigate(`/hospital/${hospital.id}`)}
+              onClick={() => navigate(`/hospital-details/${hospital.id}`)}
               className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 py-2.5 px-3 border border-slate-200 hover:border-slate-300 rounded-2xl bg-white text-slate-700 text-xs font-extrabold hover:bg-slate-50 transition-all cursor-pointer shadow-2xs min-w-0"
             >
               <Building2 size={14} className="text-blue-600 shrink-0" />

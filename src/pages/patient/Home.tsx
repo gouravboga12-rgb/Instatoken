@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { triggerManualSync } from '../../utils/syncBus';
+import { INDIAN_STATES, getDistricts } from '../../utils/geoHierarchy';
 
 interface HomeProps {
   onSearchSelect: (filterType?: string) => void;
@@ -84,15 +85,66 @@ export const Home: React.FC<HomeProps> = ({
     setTouchStartY(0);
   };
 
-  const locations = [
-    "Chennai, Tamil Nadu",
-    "Karimnagar, Telangana",
-    "Choppadandi, Karimnagar",
-    "Warangal, Telangana",
-    "Gachibowli, Hyderabad",
-    "Vijayawada, Andhra Pradesh",
-    "Koramangala, Bengaluru"
+  const [locationSearchQuery, setLocationSearchQuery] = useState('');
+
+  const POPULAR_CITIES = [
+    { name: 'Hyderabad, Telangana', city: 'Hyderabad', state: 'Telangana' },
+    { name: 'Kurnool, Andhra Pradesh', city: 'Kurnool', state: 'Andhra Pradesh' },
+    { name: 'Bengaluru, Karnataka', city: 'Bengaluru', state: 'Karnataka' },
+    { name: 'Karimnagar, Telangana', city: 'Karimnagar', state: 'Telangana' },
+    { name: 'Vijayawada, Andhra Pradesh', city: 'Vijayawada', state: 'Andhra Pradesh' },
+    { name: 'Warangal, Telangana', city: 'Warangal', state: 'Telangana' },
+    { name: 'Visakhapatnam, Andhra Pradesh', city: 'Visakhapatnam', state: 'Andhra Pradesh' },
+    { name: 'Gachibowli, Hyderabad', city: 'Hyderabad', state: 'Telangana' },
+    { name: 'Choppadandi, Karimnagar', city: 'Karimnagar', state: 'Telangana' },
+    { name: 'Chennai, Tamil Nadu', city: 'Chennai', state: 'Tamil Nadu' },
+    { name: 'Mumbai, Maharashtra', city: 'Mumbai', state: 'Maharashtra' },
+    { name: 'Delhi NCR', city: 'Delhi', state: 'Delhi' },
   ];
+
+  const filteredLocationSuggestions = useMemo(() => {
+    const q = locationSearchQuery.trim().toLowerCase();
+    if (!q) return [];
+
+    const results: Array<{ label: string; city: string; state: string }> = [];
+    const seen = new Set<string>();
+
+    // Check specific aliases
+    if (q.includes('karnool') || q.includes('kurnol') || q.includes('kurnool')) {
+      results.push({ label: 'Kurnool, Andhra Pradesh', city: 'Kurnool', state: 'Andhra Pradesh' });
+      seen.add('Kurnool, Andhra Pradesh');
+    }
+    if (q.includes('chaithanpuri') || q.includes('chaitanyapuri')) {
+      results.push({ label: 'Chaitanyapuri, Hyderabad, Telangana', city: 'Hyderabad', state: 'Telangana' });
+      seen.add('Chaitanyapuri, Hyderabad, Telangana');
+    }
+
+    // Scan Indian states and districts from geoHierarchy
+    for (const state of INDIAN_STATES) {
+      const districts = getDistricts(state);
+      for (const dist of districts) {
+        if (dist.toLowerCase().includes(q) || state.toLowerCase().includes(q)) {
+          const item = `${dist}, ${state}`;
+          if (!seen.has(item)) {
+            seen.add(item);
+            results.push({ label: item, city: dist, state });
+          }
+        }
+        if (results.length >= 30) break;
+      }
+      if (results.length >= 30) break;
+    }
+
+    if (results.length === 0 && q.length >= 2) {
+      results.push({
+        label: `${locationSearchQuery.trim()}, India`,
+        city: locationSearchQuery.trim(),
+        state: 'India'
+      });
+    }
+
+    return results;
+  }, [locationSearchQuery]);
 
   // Featured hospital banners for home carousel dynamically mapped from active live hospitals
   const featuredBanners = useMemo(() => {
@@ -164,7 +216,7 @@ export const Home: React.FC<HomeProps> = ({
       isLocationTargeted: false,
       targetLevel: 'district' as const,
       description: 'Instant token booking & live OPD queue tracking.',
-      linkUrl: `/hospital/${b.id}`
+      linkUrl: `/hospital-details/${b.id}`
     }));
   }, [activeBanners, featuredBanners]);
 
@@ -185,7 +237,7 @@ export const Home: React.FC<HomeProps> = ({
       onHospitalSelect(b.hospitalId);
       return;
     }
-    const target = b.linkUrl || (b.isLocationTargeted ? '/search' : `/hospital/${b.id}`);
+    const target = b.linkUrl || (b.isLocationTargeted ? '/search' : `/hospital-details/${b.id}`);
     if (target.startsWith('http://') || target.startsWith('https://')) {
       window.open(target, '_blank', 'noopener,noreferrer');
     } else {
@@ -254,46 +306,6 @@ export const Home: React.FC<HomeProps> = ({
             </button>
           </div>
         </div>
-
-        {/* Location Dropdown Modal/Popover */}
-        {showLocationSelect && (
-          <div className="bg-white border-b border-slate-200 px-5 py-3 shadow-lg animate-in fade-in duration-150">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Select Your City / Area</p>
-            
-            <button
-              onClick={() => {
-                setLocating(true);
-                detectAndSetLocation();
-                setTimeout(() => {
-                  setLocating(false);
-                  setShowLocationSelect(false);
-                }, 3000);
-              }}
-              disabled={locating}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold bg-blue-50 text-blue-600 hover:bg-blue-100 transition-all cursor-pointer mb-2 disabled:opacity-60"
-            >
-              {locating ? <Loader2 size={14} className="animate-spin" /> : <MapPin size={14} />}
-              <span>{locating ? 'Detecting GPS Location...' : 'Use Current GPS Location'}</span>
-            </button>
-
-            <div className="grid grid-cols-2 gap-2">
-              {locations.map((loc) => (
-                <button
-                  key={loc}
-                  onClick={() => {
-                    setCurrentLocation(loc);
-                    setShowLocationSelect(false);
-                  }}
-                  className={`text-left px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    currentLocation === loc ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  {loc}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
 
         <div className="max-w-2xl mx-auto px-5 pt-6 space-y-6">
 
@@ -534,45 +546,6 @@ export const Home: React.FC<HomeProps> = ({
             </button>
           </div>
         </div>
-
-        {/* Location Dropdown Modal */}
-        {showLocationSelect && (
-          <div className="absolute left-5 top-24 bg-white rounded-2xl shadow-xl border border-slate-100 p-2 w-64 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 py-1.5 border-b border-slate-50">Select City Area</p>
-            
-            <button
-              onClick={() => {
-                setLocating(true);
-                detectAndSetLocation();
-                setTimeout(() => {
-                  setLocating(false);
-                  setShowLocationSelect(false);
-                }, 3000);
-              }}
-              disabled={locating}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold bg-blue-50 text-blue-600 hover:bg-blue-100 transition-all cursor-pointer border-none mt-1 mb-1 disabled:opacity-60"
-            >
-              {locating ? <Loader2 size={12} className="animate-spin" /> : <MapPin size={12} />}
-              <span>{locating ? 'Detecting location...' : 'Use GPS Location'}</span>
-            </button>
-
-            <div className="border-t border-slate-100 my-1" />
-
-            {locations.map((loc) => (
-              <button
-                key={loc}
-                onClick={() => {
-                  setCurrentLocation(loc);
-                  setShowLocationSelect(false);
-                }}
-                className={`w-full text-left px-3 py-2 text-xs rounded-xl hover:bg-slate-50 transition-colors font-semibold flex items-center justify-between cursor-pointer ${currentLocation === loc ? 'text-blue-600 bg-blue-50' : 'text-slate-600'}`}
-              >
-                {loc}
-                {currentLocation === loc && <span className="w-1.5 h-1.5 bg-blue-600 rounded-full" />}
-              </button>
-            ))}
-          </div>
-        )}
 
         {/* Right Side Icons: Manual Refresh & Notification Bell */}
         <div className="flex items-center gap-1.5">
@@ -1097,6 +1070,150 @@ export const Home: React.FC<HomeProps> = ({
               <p className="text-[9px] text-slate-400 font-semibold text-center">InstaToken OPD App v2.4 • 24/7 Support</p>
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {/* ─── Dynamic Location Selection Modal ─── */}
+      {showLocationSelect && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-slate-100">
+            
+            {/* Modal Header */}
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                  <MapPin size={17} />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-black text-slate-900">Select Your Location</h3>
+                  <p className="text-[10px] text-slate-400 font-semibold">Browse nearby hospitals & OPD token slots</p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setShowLocationSelect(false);
+                  setLocationSearchQuery('');
+                }}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer border-none bg-transparent"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+              {/* Search Input Box */}
+              <div className="relative">
+                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <input
+                  type="text"
+                  value={locationSearchQuery}
+                  onChange={e => setLocationSearchQuery(e.target.value)}
+                  placeholder="Search city, district, town, or pin code..."
+                  autoFocus
+                  className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-bold outline-none transition-all placeholder:text-slate-400"
+                />
+                {locationSearchQuery && (
+                  <button
+                    onClick={() => setLocationSearchQuery('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer border-none bg-transparent"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
+              {/* GPS Location Button */}
+              <button
+                onClick={() => {
+                  setLocating(true);
+                  detectAndSetLocation();
+                  setTimeout(() => {
+                    setLocating(false);
+                    setShowLocationSelect(false);
+                    setLocationSearchQuery('');
+                  }, 2500);
+                }}
+                disabled={locating}
+                className="w-full p-3 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border border-blue-200/80 text-blue-700 flex items-center justify-between cursor-pointer transition-all disabled:opacity-60 text-left"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    {locating ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
+                  </div>
+                  <div>
+                    <p className="text-xs font-extrabold text-blue-900 leading-tight">
+                      {locating ? 'Detecting exact GPS location...' : 'Use Current Device Location'}
+                    </p>
+                    <p className="text-[10px] text-blue-600/80 font-semibold">Enable GPS for exact distance to OPD clinics</p>
+                  </div>
+                </div>
+                <span className="text-xs font-black text-blue-600">GPS →</span>
+              </button>
+
+              {/* Dynamic Suggestions or Popular Cities */}
+              {locationSearchQuery.trim() ? (
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Search Results</p>
+                  <div className="max-h-60 overflow-y-auto space-y-1">
+                    {filteredLocationSuggestions.map((item, idx) => {
+                      const isSel = currentLocation.toLowerCase().includes(item.city.toLowerCase());
+                      return (
+                        <button
+                          key={idx}
+                          onClick={() => {
+                            setCurrentLocation(item.label);
+                            setShowLocationSelect(false);
+                            setLocationSearchQuery('');
+                          }}
+                          className={`w-full text-left p-2.5 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer border transition-colors ${
+                            isSel
+                              ? 'bg-blue-50 border-blue-200 text-blue-700'
+                              : 'bg-white hover:bg-slate-50 border-slate-100 text-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 truncate">
+                            <MapPin size={13} className="text-blue-600 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </div>
+                          {isSel && (
+                            <span className="text-[10px] font-black text-blue-600 bg-blue-100/60 px-2 py-0.5 rounded-full shrink-0">Selected</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Popular Cities & Districts</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {POPULAR_CITIES.map(cityItem => {
+                      const isSelected = currentLocation.toLowerCase().includes(cityItem.city.toLowerCase());
+                      return (
+                        <button
+                          key={cityItem.name}
+                          onClick={() => {
+                            setCurrentLocation(cityItem.name);
+                            setShowLocationSelect(false);
+                          }}
+                          className={`text-left p-2.5 rounded-xl text-xs font-bold cursor-pointer transition-all border flex items-center justify-between ${
+                            isSelected
+                              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                              : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200/60'
+                          }`}
+                        >
+                          <span className="truncate">{cityItem.name}</span>
+                          {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0 ml-1" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+            </div>
           </div>
         </div>
       )}

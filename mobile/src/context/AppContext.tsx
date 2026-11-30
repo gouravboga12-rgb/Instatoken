@@ -105,11 +105,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await apiClient.post('/appointments', bookingData);
       if (res.data && (res.data.success || res.data.appointment)) {
-        const appt: Appointment = res.data.appointment || {
+        const rawAppt = res.data.appointment || {
           ...bookingData,
           id: res.data.id || `apt-${Date.now()}`,
-          tokenNumber: res.data.tokenNumber || Math.floor(Math.random() * 30) + 1,
-          status: 'booked',
+          tokenNumber: res.data.tokenNumber ?? null,
+          status: res.data.status || 'booked',
+        };
+        const isPendingMethod2 = rawAppt.status === 'pending_assignment' || rawAppt.tokenMode === 'method2';
+        const appt: Appointment = {
+          ...rawAppt,
+          tokenNumber: isPendingMethod2 ? (rawAppt.tokenNumber ?? null) : (rawAppt.tokenNumber || Math.floor(Math.random() * 30) + 1),
         };
 
         const updated = [appt, ...myBookings];

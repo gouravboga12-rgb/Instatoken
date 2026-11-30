@@ -15,8 +15,11 @@ import { isSessionExpiredInIST } from '../../utils/timeZone';
 export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorIdProp }) => {
   const params = useParams<{ doctorId: string }>();
   const doctorId = doctorIdProp || params.doctorId;
-  const { doctors, tokens, updateTokenStatus, callPatientToken, admitPatientToCabin, markTokensUnvisited, updateTokenPayment, updateTokenSession, hospitalProfile } = useHospital();
+  const { doctors, tokens, updateTokenStatus, callPatientToken, admitPatientToCabin, markTokensUnvisited, assignManualTokenNumber, updateTokenPayment, updateTokenSession, hospitalProfile } = useHospital();
   const navigate = useNavigate();
+  const isMethod2 = (hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2';
+  const [manualTokenInputs, setManualTokenInputs] = useState<Record<string, string>>({});
+  const [assigningId, setAssigningId] = useState<string | null>(null);
 
   const doctor = doctors.find(d => d.id === doctorId) || doctors[0];
 
@@ -94,7 +97,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
       }
 
       // 1. Status Tab
-      if (statusTab === 'active' && !['booked', 'waiting', 'checked-in', 'calling', 'in-consultation', 'arrived'].includes(t.status)) return false;
+      if (statusTab === 'active' && !['pending_assignment', 'booked', 'waiting', 'checked-in', 'calling', 'in-consultation', 'arrived'].includes(t.status)) return false;
       if (statusTab === 'completed' && t.status !== 'completed') return false;
       if (statusTab === 'not-visited' && !['skipped', 'late-coming'].includes(t.status)) return false;
       if (statusTab === 'cancelled' && t.status !== 'cancelled') return false;
@@ -117,7 +120,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
-          t.tokenNo.toString().includes(q) ||
+          (t.tokenNo ?? '').toString().toLowerCase().includes(q) ||
           t.patientName.toLowerCase().includes(q) ||
           t.patientPhone.includes(q) ||
           t.id.toLowerCase().includes(q)
@@ -327,6 +330,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
     const tokLabel = tok ? `Token #${tok.tokenNo} (${tok.patientName})` : 'this token';
     if (window.confirm(`Mark ${tokLabel} as Unvisited? It will be moved to the Unvisited Directory and cleared from this doctor's screen.`)) {
       await markTokensUnvisited([id]);
+      navigate('/hospital/tokens/unvisited');
     }
   };
 
@@ -349,6 +353,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
     const dateLabel = dateFilter === 'today' ? "today's" : dateFilter === 'all' ? 'all' : dateFilter;
     if (window.confirm(`Route all ${count} remaining absent / on-hold tokens for ${doctor?.name || 'this doctor'} (${dateLabel}) to the Unvisited Directory? Patients will be safely archived for smart re-admission without deleting their medical or payment records.`)) {
       await markTokensUnvisited(unroutedDoctorTokens.map(t => t.id));
+      navigate('/hospital/tokens/unvisited');
     }
   };
 
@@ -490,12 +495,14 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
           >
             <Volume2 size={14} /> Call Next Patient
           </button>
-          <button
-            onClick={() => navigate(`/hospital/tokens/add?doctorId=${doctor.id}&departmentId=${doctor.departmentId || ''}`)}
-            className="flex-1 sm:flex-initial justify-center px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-extrabold text-xs cursor-pointer border-none shadow-xs flex items-center gap-1.5"
-          >
-            + Add Walk-in
-          </button>
+          {!isMethod2 && (
+            <button
+              onClick={() => navigate(`/hospital/tokens/add?doctorId=${doctor.id}&departmentId=${doctor.departmentId || ''}`)}
+              className="flex-1 sm:flex-initial justify-center px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-extrabold text-xs cursor-pointer border-none shadow-xs flex items-center gap-1.5"
+            >
+              + Add Walk-in
+            </button>
+          )}
         </div>
       </div>
 
@@ -803,16 +810,22 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                         }`}
                     >
                       <td className="py-3.5 px-4">
-                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-xl font-black text-sm ${isCurrent
-                            ? 'bg-blue-600 text-white shadow-xs'
-                            : isCompleted
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : isOnHold
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-slate-100 text-slate-800'
-                          }`}>
-                          #{tok.tokenNo}
-                        </span>
+                        {tok.status === 'pending_assignment' || tok.tokenNo === null || tok.tokenNo === undefined ? (
+                          <span className="inline-flex items-center justify-center px-2 py-1 rounded-xl font-black text-[10px] bg-amber-100 text-amber-800 border border-amber-300">
+                            Pending #
+                          </span>
+                        ) : (
+                          <span className={`inline-flex items-center justify-center w-8 h-8 rounded-xl font-black text-sm ${isCurrent
+                              ? 'bg-blue-600 text-white shadow-xs'
+                              : isCompleted
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : isOnHold
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-slate-100 text-slate-800'
+                            }`}>
+                            #{tok.tokenNo}
+                          </span>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4">
@@ -931,6 +944,38 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
 
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                          {(tok.status === 'pending_assignment' || tok.tokenNo === null || tok.tokenNo === undefined) && (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                placeholder="Token #"
+                                value={manualTokenInputs[tok.id] ?? ''}
+                                onChange={e => {
+                                  setManualTokenInputs(prev => ({ ...prev, [tok.id]: e.target.value }));
+                                }}
+                                className="w-20 px-2 py-1 border border-indigo-300 rounded-lg text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-indigo-600"
+                              />
+                              <button
+                                type="button"
+                                disabled={assigningId === tok.id || !(manualTokenInputs[tok.id] || '').trim()}
+                                onClick={async () => {
+                                  const val = (manualTokenInputs[tok.id] || '').trim();
+                                  if (!val) return;
+                                  setAssigningId(tok.id);
+                                  const res = await assignManualTokenNumber(tok.id, val);
+                                  setAssigningId(null);
+                                  if (!res.success) {
+                                    alert(res.message || 'Failed to assign token number');
+                                  } else {
+                                    setManualTokenInputs(prev => ({ ...prev, [tok.id]: '' }));
+                                  }
+                                }}
+                                className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-black cursor-pointer border-none shadow-xs"
+                              >
+                                {assigningId === tok.id ? 'Saving...' : 'Assign #'}
+                              </button>
+                            </div>
+                          )}
                           {['booked', 'waiting', 'arrived'].includes(tok.status) && (
                             <button
                               onClick={() => handleCallPatient(tok.id)}

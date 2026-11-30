@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS hospitals (
     phone VARCHAR(50),
     city VARCHAR(100),
     state VARCHAR(100),
+    payment_mode VARCHAR(50) DEFAULT 'token_only',
+    token_mode VARCHAR(30) DEFAULT 'method1',
     data JSONB,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
