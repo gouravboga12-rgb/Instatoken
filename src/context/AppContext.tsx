@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import io from 'socket.io-client';
 import { HOSPITALS, DEPARTMENTS, HEALTH_ARTICLES, MOCK_CUSTOMERS, DEFAULT_MEDICAL_RECORDS } from '../utils/mockData';
 import type { Hospital, Doctor, HealthArticle, CustomerAccount, MedicalRecord } from '../utils/mockData';
@@ -505,6 +505,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [activeBanners, setActiveBanners] = useState<BannerRecord[]>([]);
+  const userGeoHierarchyRef = useRef<GeoLocationDetails | null>(userGeoHierarchy);
+  useEffect(() => {
+    userGeoHierarchyRef.current = userGeoHierarchy;
+  }, [userGeoHierarchy]);
 
   const fetchActiveBanners = async (geo?: GeoLocationDetails): Promise<BannerRecord[]> => {
     const targetGeo = geo || userGeoHierarchy || {
@@ -541,7 +545,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     fetchActiveBanners(userGeoHierarchy || undefined);
-  }, [userGeoHierarchy?.district, userGeoHierarchy?.mandal, userGeoHierarchy?.village, userGeoHierarchy?.state]);
+  }, [userGeoHierarchy?.district, userGeoHierarchy?.mandal, userGeoHierarchy?.village, userGeoHierarchy?.state, userGeoHierarchy?.city]);
 
   const parseLocationToHierarchy = (locName: string): GeoLocationDetails => {
     if (!locName) {
@@ -642,19 +646,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     // 3. Dynamic scan across all Indian States and Districts from geoHierarchy
-    for (const stateName of INDIAN_STATES) {
-      const districts = getDistricts(stateName);
-      for (const dist of districts) {
-        const cleanDist = dist.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const cleanLoc = lower.replace(/[^a-z0-9]/g, '');
-        if (cleanLoc.includes(cleanDist) || cleanDist.includes(cleanLoc)) {
-          return {
-            country: 'India',
-            state: stateName,
-            district: dist,
-            city: dist,
-            formattedAddress: locName
-          };
+    const cleanLoc = lower.replace(/[^a-z0-9]/g, '');
+    if (cleanLoc.length >= 3) {
+      for (const stateName of INDIAN_STATES) {
+        const districts = getDistricts('India', stateName);
+        for (const dist of districts) {
+          const cleanDist = dist.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (cleanDist.length >= 3 && (cleanLoc.includes(cleanDist) || cleanDist.includes(cleanLoc))) {
+            return {
+              country: 'India',
+              state: stateName,
+              district: dist,
+              city: dist,
+              formattedAddress: locName
+            };
+          }
         }
       }
     }
@@ -1496,6 +1502,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           } catch (e) {}
           return updated;
         });
+      });
+
+      // Live Location Banners sync on Admin publish / update / toggle / delete
+      socket.on('banners_updated', () => {
+        fetchActiveBanners(userGeoHierarchyRef.current || undefined);
       });
     } catch (e) {
       console.warn('AppContext socket initialization error:', e);

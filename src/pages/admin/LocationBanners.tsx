@@ -160,34 +160,44 @@ export const LocationBanners: React.FC = () => {
     }));
   };
 
-  // Helper to resize/compress image file to max 1200x600 JPEG (~80KB)
-  const compressImageFile = (file: File): Promise<string> => {
-    return new Promise((resolve) => {
+  // Helper to resize/compress image file to max 1200x1200 JPEG and return dataUrl + Blob
+  const compressImageFile = (file: File): Promise<{ dataUrl: string; blob: Blob | null }> => {
+    return new Promise((resolve, reject) => {
       const img = new Image();
       const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read selected image file.'));
+      img.onerror = () => reject(new Error('Unsupported or corrupted image format. Please use JPG, PNG, or WEBP.'));
       reader.onload = (e) => {
         img.onload = () => {
-          const canvas = document.createElement('canvas');
-          let { width, height } = img;
-          const maxDim = 1200;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
+          try {
+            const canvas = document.createElement('canvas');
+            let { width, height } = img;
+            const maxDim = 1200;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
             }
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0, width, height);
-            const compressed = canvas.toDataURL('image/jpeg', 0.85);
-            resolve(compressed);
-          } else {
-            resolve(e.target?.result as string);
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(img, 0, 0, width, height);
+              const compressed = canvas.toDataURL('image/jpeg', 0.85);
+              canvas.toBlob(
+                (blob) => resolve({ dataUrl: compressed, blob }),
+                'image/jpeg',
+                0.85
+              );
+            } else {
+              resolve({ dataUrl: e.target?.result as string, blob: null });
+            }
+          } catch (err) {
+            reject(err);
           }
         };
         img.src = e.target?.result as string;
@@ -200,10 +210,12 @@ export const LocationBanners: React.FC = () => {
   const handleVideoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 200 * 1024 * 1024) {
-      alert('Please select a video file under 200MB.');
+    if (file.size > 50 * 1024 * 1024) {
+      setFormError('Please select a video file under 50MB.');
+      e.target.value = '';
       return;
     }
+    setFormError(null);
     setIsUploadingImage(true);
     try {
       const uploadData = new FormData();
@@ -216,37 +228,52 @@ export const LocationBanners: React.FC = () => {
           return;
         }
       }
-      // Fallback: local object URL preview (won't persist across refresh but works for preview)
-      const objectUrl = URL.createObjectURL(file);
-      setFormData(prev => ({ ...prev, image: objectUrl, mediaType: 'video' }));
-    } catch (err) {
-      console.warn('Video upload error, using object URL:', err);
-      const objectUrl = URL.createObjectURL(file);
-      setFormData(prev => ({ ...prev, image: objectUrl, mediaType: 'video' }));
+      const errTxt = await res.text().catch(() => '');
+      let errMsg = `Video upload failed (${res.status}).`;
+      try {
+        const errJson = JSON.parse(errTxt);
+        if (errJson?.message) errMsg = errJson.message;
+      } catch {
+        if (res.status === 413) {
+          errMsg = 'Video file is too large for proxy upload (limit 4.5MB on preview domain or 50MB on main domain). Please use a direct Video URL or upload from instatoken.in.';
+        }
+      }
+      setFormError(errMsg);
+    } catch (err: any) {
+      console.warn('Video upload error:', err);
+      setFormError(`Video upload failed: ${err?.message || 'Network error'}. Please try again or paste a direct video URL.`);
     } finally {
       setIsUploadingImage(false);
       e.target.value = '';
     }
   };
 
-  // Handle Image File Upload (compresses instantly and uploads to S3 / server)
+  // Handle Image File Upload (compresses to small JPEG blob first, then uploads to S3 / server)
   const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 15 * 1024 * 1024) {
-      alert("Please select an image file under 15MB.");
+      setFormError('Please select an image file under 15MB.');
+      e.target.value = '';
       return;
     }
 
+    setFormError(null);
     setIsUploadingImage(true);
     try {
-      // 1. Instant client-side compression for responsive preview and reliable fallback
-      const compressedDataUrl = await compressImageFile(file);
-      setFormData(prev => ({ ...prev, image: compressedDataUrl }));
+      // 1. Compress client-side first so upload stays ~80-200KB (passes Vercel 4.5MB & S3 reliably)
+      const { dataUrl: compressedDataUrl, blob: compressedBlob } = await compressImageFile(file);
+      setFormData(prev => ({ ...prev, image: compressedDataUrl, mediaType: 'image' }));
 
-      // 2. Upload to S3/server
+      // 2. Upload compressed JPEG (or original file if blob conversion unavailable) to S3/server
       const uploadData = new FormData();
-      uploadData.append('file', file);
+      if (compressedBlob) {
+        const baseName = file.name.replace(/\.[^.]+$/, '') || 'banner';
+        uploadData.append('file', compressedBlob, `${baseName}.jpg`);
+      } else {
+        uploadData.append('file', file);
+      }
+
       const res = await fetch('/api/upload', {
         method: 'POST',
         body: uploadData,
@@ -256,12 +283,19 @@ export const LocationBanners: React.FC = () => {
         const data = await res.json();
         if (data.success && data.url) {
           setFormData(prev => ({ ...prev, image: data.url, mediaType: 'image' }));
+        } else {
+          setFormError(data?.message || 'Image uploaded using compressed inline fallback (cloud URL missing).');
         }
+      } else {
+        const errJson = await res.json().catch(() => null);
+        console.warn('Upload endpoint failed, keeping compressed fallback:', res.status, errJson);
       }
-    } catch (err) {
-      console.warn("Upload endpoint fallback to compressed data URL:", err);
+    } catch (err: any) {
+      console.warn('Image compression/upload error:', err);
+      setFormError(err?.message || 'Failed to process selected image. Please try another JPG/PNG image or URL.');
     } finally {
       setIsUploadingImage(false);
+      e.target.value = '';
     }
   };
 
@@ -370,6 +404,7 @@ export const LocationBanners: React.FC = () => {
   // Save Banner (Create or Edit)
   const handleSubmitForm = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isSubmitting || isUploadingImage) return;
     setFormError(null);
 
     const titleTrimmed = (formData.title || '').trim();
@@ -392,12 +427,18 @@ export const LocationBanners: React.FC = () => {
       }
       return;
     }
+    if (imageTrimmed.startsWith('blob:')) {
+      setFormError('Media upload did not finish properly. Please upload the file again or provide a valid URL.');
+      return;
+    }
 
     const resolvedLink = formData.hospitalId 
       ? `/hospital-details/${formData.hospitalId}` 
       : (formData.linkUrl.trim() || '/search');
 
     const isVid = formData.mediaType === 'video' || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(imageTrimmed);
+    const hasMandal = (formData.targetLevel === 'district' || formData.targetLevel === 'mandal') && Boolean(formData.mandal.trim());
+    const resolvedTargetLevel = hasMandal ? 'mandal' : (formData.targetLevel || 'country');
 
     const payload = {
       title: titleTrimmed,
@@ -410,11 +451,11 @@ export const LocationBanners: React.FC = () => {
       destinationType: formData.hospitalId ? 'hospital' : formData.destinationType,
       linkUrl: resolvedLink,
       status: formData.status,
-      targetLevel: formData.targetLevel || 'country',
+      targetLevel: resolvedTargetLevel,
       country: 'India',
-      state: formData.targetLevel !== 'country' ? formData.state : null,
-      district: (formData.targetLevel === 'district' || formData.targetLevel === 'mandal') ? formData.district : null,
-      mandal: formData.targetLevel === 'mandal' ? (formData.mandal.trim() || null) : null,
+      state: resolvedTargetLevel !== 'country' ? formData.state : null,
+      district: (resolvedTargetLevel === 'district' || resolvedTargetLevel === 'mandal') ? formData.district : null,
+      mandal: hasMandal ? formData.mandal.trim() : null,
       village: null,
       displayPanels: formData.displayPanels || ['customer', 'hospital'],
       priority: 1
@@ -1077,7 +1118,7 @@ export const LocationBanners: React.FC = () => {
                           🎬
                         </div>
                         <p className="text-xs font-black text-slate-800 group-hover:text-purple-600 transition-colors">Click to Browse or Drag & Drop Banner Video</p>
-                        <p className="text-[10px] font-semibold text-slate-400 mt-0.5">Supports MP4, WEBM, OGG (Max 200MB · Auto-loop on banner)</p>
+                        <p className="text-[10px] font-semibold text-slate-400 mt-0.5">Supports MP4, WEBM, OGG (Max 50MB · Auto-loop on banner)</p>
                       </label>
                     ) : (
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-3">
@@ -1583,7 +1624,6 @@ export const LocationBanners: React.FC = () => {
 
                 <button
                   type="submit"
-                  onClick={() => handleSubmitForm()}
                   disabled={isSubmitting || isUploadingImage}
                   className="px-6 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-md shadow-blue-500/20 cursor-pointer transition-all hover:scale-102 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 >

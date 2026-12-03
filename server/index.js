@@ -317,6 +317,7 @@ testConnection().then(async (connected) => {
           ADD COLUMN IF NOT EXISTS upi_phone VARCHAR(50);
       `);
       await query(`ALTER TABLE fcm_tokens ADD COLUMN IF NOT EXISTS hospital_id VARCHAR(100);`).catch(() => {});
+      await query(`ALTER TABLE fcm_tokens ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'patient';`).catch(() => {});
     } catch (e) {
       console.warn('Could not auto-add payment columns to hospitals:', e.message);
     }
@@ -7310,14 +7311,21 @@ function matchBannerLocation(banner, userLoc) {
     return bState === uState;
   }
 
+  const geoIncludes = (a, b) => Boolean(a && b && (a === b || (a.length >= 3 && b.length >= 3 && (a.includes(b) || b.includes(a)))));
+
   const bDist = normalizeGeo(banner.district);
   const uDist = normalizeGeo(userLoc.district);
   const uCity = normalizeGeo(userLoc.city);
+  const uMandal = normalizeGeo(userLoc.mandal);
+  const uVill = normalizeGeo(userLoc.village);
+  const uAddr = normalizeGeo(userLoc.address || userLoc.formattedAddress);
 
   const distMatches = Boolean(
     bDist && (
-      (uDist && (bDist === uDist || uDist.includes(bDist) || bDist.includes(uDist))) ||
-      (uCity && (bDist === uCity || uCity.includes(bDist) || bDist.includes(uCity)))
+      geoIncludes(bDist, uDist) ||
+      geoIncludes(bDist, uCity) ||
+      geoIncludes(bDist, uMandal) ||
+      (uAddr && bDist.length >= 3 && uAddr.includes(bDist))
     )
   );
 
@@ -7331,12 +7339,13 @@ function matchBannerLocation(banner, userLoc) {
   }
 
   const bMandal = normalizeGeo(banner.mandal);
-  const uMandal = normalizeGeo(userLoc.mandal);
   const mandalMatches = Boolean(
-    bMandal && uMandal && (
-      bMandal === uMandal ||
-      uMandal.includes(bMandal) ||
-      bMandal.includes(uMandal)
+    bMandal && (
+      geoIncludes(bMandal, uMandal) ||
+      geoIncludes(bMandal, uDist) ||
+      geoIncludes(bMandal, uCity) ||
+      geoIncludes(bMandal, uVill) ||
+      (uAddr && bMandal.length >= 3 && uAddr.includes(bMandal))
     )
   );
 
@@ -7352,12 +7361,10 @@ function matchBannerLocation(banner, userLoc) {
   // 5. Village level
   if (banner.targetLevel === 'village') {
     const bVill = normalizeGeo(banner.village);
-    const uVill = normalizeGeo(userLoc.village);
-    const uAddr = normalizeGeo(userLoc.address || userLoc.formattedAddress);
     return Boolean(
       bVill && (
-        (uVill && (bVill === uVill || uVill.includes(bVill) || bVill.includes(uVill))) ||
-        (uAddr && uAddr.includes(bVill))
+        geoIncludes(bVill, uVill) ||
+        (uAddr && bVill.length >= 3 && uAddr.includes(bVill))
       )
     );
   }
@@ -7573,6 +7580,7 @@ app.patch('/api/banners/:id/status', async (req, res) => {
 
   store.lastUpdated = Date.now();
   await saveUnifiedStore(store);
+  io.emit('banners_updated', { action: 'status', id, status: nextStatus, banner: store.locationBanners[idx] });
   res.json({ success: true, message: `Banner status set to ${nextStatus}`, banner: store.locationBanners[idx], active: store.locationBanners[idx].active, status: nextStatus });
 });
 
@@ -7653,6 +7661,9 @@ app.delete('/api/ads-inquiries/:id', async (req, res) => {
 
     store.lastUpdated = Date.now();
     await saveUnifiedStore(store);
+    if (deletedBannerId) {
+      io.emit('banners_updated', { action: 'delete', id: deletedBannerId });
+    }
 
     res.json({
       success: true,
@@ -7838,6 +7849,7 @@ app.post('/api/ads-inquiries/:id/approve', async (req, res) => {
 
     store.lastUpdated = Date.now();
     await saveUnifiedStore(store);
+    io.emit('banners_updated', { action: 'approve', banner: newBanner });
 
     res.json({
       success: true,

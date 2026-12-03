@@ -502,15 +502,16 @@ const ALL_DISTRICTS_BY_STATE: Record<string, string[]> = {
   ]
 };
 
-export function getDistricts(_country: string = 'India', state?: string): string[] {
-  if (!state) return [];
+export function getDistricts(countryOrState: string = 'India', state?: string): string[] {
+  const resolvedState = state || (countryOrState && countryOrState !== 'India' ? countryOrState : undefined);
+  if (!resolvedState) return [];
   // 1. Use the full official districts map first
-  if (ALL_DISTRICTS_BY_STATE[state]) return ALL_DISTRICTS_BY_STATE[state];
+  if (ALL_DISTRICTS_BY_STATE[resolvedState]) return ALL_DISTRICTS_BY_STATE[resolvedState];
   // 2. Fall back to GEO_HIERARCHY keys (Telangana, AP, Karnataka etc already fully covered above)
-  const stateData = GEO_HIERARCHY[state];
+  const stateData = GEO_HIERARCHY[resolvedState];
   if (stateData) return Object.keys(stateData);
   // 3. Generic fallback
-  return [`Central ${state}`, `North ${state}`, `South ${state}`, `East ${state}`, `West ${state}`];
+  return [`Central ${resolvedState}`, `North ${resolvedState}`, `South ${resolvedState}`, `East ${resolvedState}`, `West ${resolvedState}`];
 }
 
 export function getMandals(_country: string = 'India', state?: string, district?: string): string[] {

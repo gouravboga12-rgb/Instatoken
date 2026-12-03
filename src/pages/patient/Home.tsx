@@ -121,7 +121,7 @@ export const Home: React.FC<HomeProps> = ({
 
     // Scan Indian states and districts from geoHierarchy
     for (const state of INDIAN_STATES) {
-      const districts = getDistricts(state);
+      const districts = getDistricts('India', state);
       for (const dist of districts) {
         if (dist.toLowerCase().includes(q) || state.toLowerCase().includes(q)) {
           const item = `${dist}, ${state}`;
