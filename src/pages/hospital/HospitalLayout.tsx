@@ -340,7 +340,9 @@ const TopHeader: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => 
           </span>
         </div>
         <p className="text-[10px] sm:text-[11px] text-slate-400 font-semibold mt-0.5 truncate flex items-center gap-1.5">
-          <span className="truncate">Welcome, {hospitalUser?.name || 'Administrator'}</span>
+          <span className="truncate">
+            Welcome, {(hospitalProfile?.name || hospitalUser?.hospitalName || (hospitalUser?.name?.includes('Boga') ? '' : hospitalUser?.name) || 'Administrator').trim()}
+          </span>
           <span className="hidden sm:inline text-slate-300">·</span>
           <span className="hidden sm:inline">Hospital Administration Portal</span>
         </p>
@@ -454,11 +456,25 @@ const TopHeader: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => 
 
         {/* Profile */}
         <div className="flex items-center gap-1.5 sm:gap-2">
-          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-xs font-black shrink-0">
-            {hospitalUser?.name?.charAt(0) || 'H'}
-          </div>
-          <div className="hidden lg:block">
-            <p className="text-xs font-bold text-slate-800 leading-none">{hospitalUser?.name?.split(' ').slice(-1)[0]}</p>
+          {hospitalProfile?.logo ? (
+            <img
+              src={hospitalProfile.logo}
+              alt={hospitalProfile.name || 'Hospital'}
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl object-cover border border-slate-200 shrink-0"
+            />
+          ) : (
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-xs font-black shrink-0">
+              {(hospitalProfile?.name || hospitalUser?.hospitalName || (hospitalUser?.name?.includes('Boga') ? '' : hospitalUser?.name) || 'H')
+                .replace(/^Dr\.?\s*/i, '')
+                .trim()
+                .charAt(0)
+                .toUpperCase()}
+            </div>
+          )}
+          <div className="hidden lg:block max-w-[140px]">
+            <p className="text-xs font-bold text-slate-800 leading-none truncate">
+              {(hospitalProfile?.name || hospitalUser?.hospitalName || (hospitalUser?.name?.includes('Boga') ? '' : hospitalUser?.name) || 'Hospital').trim()}
+            </p>
             <div className="flex items-center gap-1 mt-0.5">
               <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full" />
               <span className="text-[9px] font-semibold text-slate-400">Online</span>

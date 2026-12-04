@@ -187,17 +187,17 @@ export const TokenManage: React.FC = () => {
   // Keep state in sync whenever selectedDoctor changes
   useEffect(() => {
     if (selectedDoctor) {
-      setOpdDays(selectedDoctor.opdDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+      setOpdDays(selectedDoctor.opdDays && selectedDoctor.opdDays.length > 0 ? selectedDoctor.opdDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
       setOnlineConsult(selectedDoctor.onlineConsult ?? true);
       setOfflineConsult(selectedDoctor.offlineConsult ?? true);
       setIsDoctorAvailable(selectedDoctor.active !== false);
     }
-  }, [selectedDoctor?.id, selectedDoctor?.active, selectedDoctor?.onlineConsult, selectedDoctor?.offlineConsult]);
+  }, [selectedDoctor?.id, selectedDoctor?.active, selectedDoctor?.onlineConsult, selectedDoctor?.offlineConsult, JSON.stringify(selectedDoctor?.opdDays || [])]);
 
   // Sync state when switching doctor
   const handleSelectDoctor = (doc: HospitalDoctor) => {
     setSelectedDoctorId(doc.id);
-    setOpdDays(doc.opdDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+    setOpdDays(doc.opdDays && doc.opdDays.length > 0 ? doc.opdDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
     setOnlineConsult(doc.onlineConsult ?? true);
     setOfflineConsult(doc.offlineConsult ?? true);
     setIsDoctorAvailable(doc.active !== false);
@@ -209,18 +209,22 @@ export const TokenManage: React.FC = () => {
     const nextActive = !isDoctorAvailable;
     setIsDoctorAvailable(nextActive);
     updateDoctor(selectedDoctor.id, { active: nextActive });
-    showSuccessNotice(`Dr. ${selectedDoctor.name} marked as ${nextActive ? 'Available' : 'Unavailable (Off-Duty)'}!`);
+    showSuccessNotice(`Okay, changes updated — Dr. ${selectedDoctor.name} marked as ${nextActive ? 'Available' : 'Unavailable (Off-Duty)'}.`);
   };
 
   const handleDayToggle = (day: string) => {
-    const updated = opdDays.includes(day)
+    const isCurrentlyActive = opdDays.includes(day);
+    if (isCurrentlyActive && opdDays.length <= 1) {
+      showSuccessNotice('At least 1 working day must remain active for this doctor.');
+      return;
+    }
+    const updated = isCurrentlyActive
       ? opdDays.filter(d => d !== day)
       : [...opdDays, day];
-    const finalDays = updated.length > 0 ? updated : [day];
-    setOpdDays(finalDays);
+    setOpdDays(updated);
     if (selectedDoctor) {
-      updateDoctor(selectedDoctor.id, { opdDays: finalDays });
-      showSuccessNotice('Working days updated successfully!');
+      updateDoctor(selectedDoctor.id, { opdDays: updated });
+      showSuccessNotice(`Okay, changes updated — Working days saved for ${selectedDoctor.name}.`);
     }
   };
 
@@ -234,7 +238,7 @@ export const TokenManage: React.FC = () => {
       setOfflineConsult(next);
       if (selectedDoctor) updateDoctor(selectedDoctor.id, { offlineConsult: next });
     }
-    showSuccessNotice('Consultation modes updated!');
+    showSuccessNotice('Okay, changes updated — Consultation modes saved.');
   };
 
   // Session Editing State
@@ -269,10 +273,12 @@ export const TokenManage: React.FC = () => {
   });
 
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const successTimerRef = React.useRef<any>(null);
 
   const showSuccessNotice = (msg: string) => {
     setSuccessMessage(msg);
-    setTimeout(() => setSuccessMessage(null), 2500);
+    if (successTimerRef.current) clearTimeout(successTimerRef.current);
+    successTimerRef.current = setTimeout(() => setSuccessMessage(null), 3500);
   };
 
   const startEditSession = (sess: SessionConfig) => {
@@ -410,7 +416,14 @@ export const TokenManage: React.FC = () => {
         </button>
       </div>
 
-      {/* Success Notification Alert */}
+      {/* Sticky Floating Success Toast (always visible even when scrolled down) + Top Header Alert */}
+      {successMessage && (
+        <div className="fixed bottom-5 right-5 z-50 bg-emerald-600 text-white px-4 py-3 rounded-2xl text-xs font-black flex items-center gap-2 shadow-xl shadow-emerald-600/30 animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <CheckCircle size={16} className="text-white shrink-0" />
+          <span>{successMessage}</span>
+        </div>
+      )}
+
       {successMessage && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-3 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-xs animate-fadeIn">
           <CheckCircle size={16} className="text-emerald-600 shrink-0" />
@@ -497,6 +510,11 @@ export const TokenManage: React.FC = () => {
                   }`}>
                     {isDoctorAvailable ? '● Available' : '⛔ Unavailable'}
                   </span>
+                  {successMessage && (
+                    <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-600 text-white shadow-xs flex items-center gap-1 animate-fadeIn">
+                      <CheckCircle size={11} /> Okay, changes updated
+                    </span>
+                  )}
                 </div>
                 <p className="text-[10px] text-slate-400 font-semibold">
                   {isDoctorAvailable

@@ -1872,31 +1872,26 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Doctors
   const addDoctor = (doc: Omit<HospitalDoctor, 'id' | 'totalPatients' | 'rating'>) => {
-    let updatedDocsList: HospitalDoctor[] = [];
+    const newDocId = `doc-${Date.now()}`;
+    const sessions = doc.sessions && doc.sessions.length > 0 ? doc.sessions : [
+      { id: `sess-${newDocId}-1`, name: 'Morning', startTime: doc.opdStartTime || '09:00 AM', endTime: doc.opdEndTime || '01:00 PM', maxTokens: Math.round(((Number(doc.maxTokensPerDay) || 50) * 0.6)) || 30, consultationDuration: Number(doc.consultationDuration) || 15, breakTime: 5, active: true },
+      { id: `sess-${newDocId}-2`, name: 'Evening', startTime: '05:00 PM', endTime: '09:00 PM', maxTokens: Math.round(((Number(doc.maxTokensPerDay) || 50) * 0.4)) || 20, consultationDuration: Number(doc.consultationDuration) || 15, breakTime: 5, active: true }
+    ];
+    const newDoc: HospitalDoctor = {
+      ...doc,
+      id: newDocId,
+      totalPatients: 0,
+      rating: 5.0,
+      sessions
+    };
     setDoctors(prev => {
-      const newDocId = `doc-${Date.now()}`;
-      const sessions = doc.sessions && doc.sessions.length > 0 ? doc.sessions : [
-        { id: `sess-${newDocId}-1`, name: 'Morning', startTime: doc.opdStartTime || '09:00 AM', endTime: doc.opdEndTime || '01:00 PM', maxTokens: Math.round(((Number(doc.maxTokensPerDay) || 50) * 0.6)) || 30, consultationDuration: Number(doc.consultationDuration) || 15, breakTime: 5, active: true },
-        { id: `sess-${newDocId}-2`, name: 'Evening', startTime: '05:00 PM', endTime: '09:00 PM', maxTokens: Math.round(((Number(doc.maxTokensPerDay) || 50) * 0.4)) || 20, consultationDuration: Number(doc.consultationDuration) || 15, breakTime: 5, active: true }
-      ];
-      const newDoc: HospitalDoctor = {
-        ...doc,
-        id: newDocId,
-        totalPatients: 0,
-        rating: 5.0,
-        sessions
-      };
       const updated = [...prev, newDoc];
-      updatedDocsList = updated;
+      syncDoctorsGlobally(updated);
       return updated;
     });
-    if (updatedDocsList.length > 0) {
-      syncDoctorsGlobally(updatedDocsList);
-    }
   };
 
   const updateDoctor = (id: string, updates: Partial<HospitalDoctor>) => {
-    let updatedDocsList: HospitalDoctor[] = [];
     setDoctors(prev => {
       const updated = prev.map(d => {
         if (d.id !== id) return d;
@@ -1909,24 +1904,17 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
         return merged;
       });
-      updatedDocsList = updated;
+      syncDoctorsGlobally(updated);
       return updated;
     });
-    if (updatedDocsList.length > 0) {
-      syncDoctorsGlobally(updatedDocsList);
-    }
   };
 
   const deleteDoctor = (id: string) => {
-    let updatedDocsList: HospitalDoctor[] = [];
     setDoctors(prev => {
       const updated = prev.filter(d => d.id !== id);
-      updatedDocsList = updated;
+      syncDoctorsGlobally(updated);
       return updated;
     });
-    if (updatedDocsList.length >= 0) {
-      syncDoctorsGlobally(updatedDocsList);
-    }
     const hospId = targetHospId || hospitalUser?.hospitalId || localStorage.getItem('insta_current_hospital_id') || 'hosp-apollo';
     const token = authToken || localStorage.getItem('insta_hospital_auth_token') || `htok_${hospId}_default`;
     fetch(`/api/hospitals/${hospId}/doctors/${id}`, {
@@ -1938,52 +1926,36 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const toggleDoctorActive = (id: string) => {
-    let updatedDocsList: HospitalDoctor[] = [];
     setDoctors(prev => {
       const updated = prev.map(d => d.id === id ? { ...d, active: !d.active } : d);
-      updatedDocsList = updated;
+      syncDoctorsGlobally(updated);
       return updated;
     });
-    if (updatedDocsList.length > 0) {
-      syncDoctorsGlobally(updatedDocsList);
-    }
   };
 
   // Departments
   const addDepartment = (dept: Omit<HospitalDepartment, 'id'>) => {
-    let updatedDeptsList: HospitalDepartment[] = [];
     setDepartments(prev => {
       const updated = [...prev, { ...dept, id: `dept-${Date.now()}` }];
-      updatedDeptsList = updated;
+      syncDepartmentsGlobally(updated);
       return updated;
     });
-    if (updatedDeptsList.length > 0) {
-      syncDepartmentsGlobally(updatedDeptsList);
-    }
   };
 
   const updateDepartment = (id: string, updates: Partial<HospitalDepartment>) => {
-    let updatedDeptsList: HospitalDepartment[] = [];
     setDepartments(prev => {
       const updated = prev.map(d => d.id === id ? { ...d, ...updates } : d);
-      updatedDeptsList = updated;
+      syncDepartmentsGlobally(updated);
       return updated;
     });
-    if (updatedDeptsList.length > 0) {
-      syncDepartmentsGlobally(updatedDeptsList);
-    }
   };
 
   const deleteDepartment = (id: string) => {
-    let updatedDeptsList: HospitalDepartment[] = [];
     setDepartments(prev => {
       const updated = prev.filter(d => d.id !== id);
-      updatedDeptsList = updated;
+      syncDepartmentsGlobally(updated);
       return updated;
     });
-    if (updatedDeptsList.length >= 0) {
-      syncDepartmentsGlobally(updatedDeptsList);
-    }
     const hospId = targetHospId || hospitalUser?.hospitalId || localStorage.getItem('insta_current_hospital_id') || 'hosp-apollo';
     const token = authToken || localStorage.getItem('insta_hospital_auth_token') || `htok_${hospId}_default`;
     fetch(`/api/hospitals/${hospId}/departments/${id}`, {
@@ -1995,15 +1967,11 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const toggleDepartmentActive = (id: string) => {
-    let updatedDeptsList: HospitalDepartment[] = [];
     setDepartments(prev => {
       const updated = prev.map(d => d.id === id ? { ...d, active: !d.active } : d);
-      updatedDeptsList = updated;
+      syncDepartmentsGlobally(updated);
       return updated;
     });
-    if (updatedDeptsList.length > 0) {
-      syncDepartmentsGlobally(updatedDeptsList);
-    }
   };
 
   // Staff & Employees
