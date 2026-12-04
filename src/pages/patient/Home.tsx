@@ -11,7 +11,7 @@ import {
   Menu, BellRing, ShieldCheck,
   Zap, ChevronDown, Building2, Share2,
   Users, ArrowRight, Navigation,
-  X, Home as HomeIcon, LogOut, RotateCw
+  X, Home as HomeIcon, LogOut, RotateCw, CheckCircle2
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { triggerManualSync } from '../../utils/syncBus';
@@ -37,7 +37,15 @@ export const Home: React.FC<HomeProps> = ({
   const [locating, setLocating] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showLocationSelect, setShowLocationSelect] = useState(false);
-  const [notified, setNotified] = useState(false);
+  const [notified, setNotified] = useState<boolean>(() => {
+    try {
+      const key = `insta_waitlist_${(currentLocation || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30)}`;
+      return localStorage.getItem(key) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [notifyingLoading, setNotifyingLoading] = useState(false);
   const [recommended, setRecommended] = useState(false);
 
   // FAQ accordion state
@@ -310,12 +318,193 @@ export const Home: React.FC<HomeProps> = ({
     }
   };
 
-  const handleNotifyMe = () => {
-    setNotified(true);
-    addNotification("Notification Registered!", `We will alert you as soon as InstaToken launches in ${currentLocation}.`, "success");
+  useEffect(() => {
+    try {
+      const key = `insta_waitlist_${(currentLocation || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30)}`;
+      setNotified(localStorage.getItem(key) === '1');
+    } catch {}
+  }, [currentLocation]);
+
+  const handleNotifyMe = async () => {
+    if (notifyingLoading) return;
+    setNotifyingLoading(true);
+    try {
+      const cityLabel = userGeoHierarchy?.city || userGeoHierarchy?.district || currentLocation.split(',')[0]?.trim() || currentLocation;
+      await fetch('/api/launch-waitlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: user?.name || 'Patient',
+          phone: user?.phone || '',
+          email: user?.email || '',
+          city: cityLabel,
+          location: currentLocation
+        })
+      }).catch(() => {});
+
+      try {
+        const key = `insta_waitlist_${(currentLocation || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30)}`;
+        localStorage.setItem(key, '1');
+      } catch {}
+
+      setNotified(true);
+      addNotification(
+        "Launch Alert Registered!",
+        `We saved your request and will notify you via push & in-app alert as soon as InstaToken launches in ${cityLabel}.`,
+        "success"
+      );
+    } finally {
+      setNotifyingLoading(false);
+    }
   };
 
   const unreadNotifs = notifications.filter(n => !n.read).length;
+
+  const locationSelectModal = showLocationSelect ? (
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+      <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-slate-100">
+
+        {/* Modal Header */}
+        <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+              <MapPin size={17} />
+            </div>
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-slate-900">Select Your Location</h3>
+              <p className="text-[10px] text-slate-400 font-semibold">Browse nearby hospitals & OPD token slots</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowLocationSelect(false);
+              setLocationSearchQuery('');
+            }}
+            className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer border-none bg-transparent"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Modal Body */}
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+          {/* Search Input Box */}
+          <div className="relative">
+            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              value={locationSearchQuery}
+              onChange={e => setLocationSearchQuery(e.target.value)}
+              placeholder="Search city, district, town, or pin code..."
+              autoFocus
+              className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-bold outline-none transition-all placeholder:text-slate-400"
+            />
+            {locationSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setLocationSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer border-none bg-transparent"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {/* GPS Location Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setLocating(true);
+              detectAndSetLocation();
+              setTimeout(() => {
+                setLocating(false);
+                setShowLocationSelect(false);
+                setLocationSearchQuery('');
+              }, 2500);
+            }}
+            disabled={locating}
+            className="w-full p-3 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border border-blue-200/80 text-blue-700 flex items-center justify-between cursor-pointer transition-all disabled:opacity-60 text-left"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                {locating ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
+              </div>
+              <div>
+                <p className="text-xs font-extrabold text-blue-900 leading-tight">
+                  {locating ? 'Detecting exact GPS location...' : 'Use Current Device Location'}
+                </p>
+                <p className="text-[10px] text-blue-600/80 font-semibold">Enable GPS for exact distance to OPD clinics</p>
+              </div>
+            </div>
+            <span className="text-xs font-black text-blue-600">GPS →</span>
+          </button>
+
+          {/* Dynamic Suggestions or Popular Cities */}
+          {locationSearchQuery.trim() ? (
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Search Results</p>
+              <div className="max-h-60 overflow-y-auto space-y-1">
+                {filteredLocationSuggestions.map((item, idx) => {
+                  const isSel = currentLocation.toLowerCase().includes(item.city.toLowerCase());
+                  return (
+                    <button
+                      type="button"
+                      key={idx}
+                      onClick={() => {
+                        setCurrentLocation(item.label);
+                        setShowLocationSelect(false);
+                        setLocationSearchQuery('');
+                      }}
+                      className={`w-full text-left p-2.5 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer border transition-colors ${isSel
+                        ? 'bg-blue-50 border-blue-200 text-blue-700'
+                        : 'bg-white hover:bg-slate-50 border-slate-100 text-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 truncate">
+                        <MapPin size={13} className="text-blue-600 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </div>
+                      {isSel && (
+                        <span className="text-[10px] font-black text-blue-600 bg-blue-100/60 px-2 py-0.5 rounded-full shrink-0">Selected</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Popular Cities & Districts</p>
+              <div className="grid grid-cols-2 gap-2">
+                {POPULAR_CITIES.map(cityItem => {
+                  const isSelected = currentLocation.toLowerCase().includes(cityItem.city.toLowerCase());
+                  return (
+                    <button
+                      type="button"
+                      key={cityItem.name}
+                      onClick={() => {
+                        setCurrentLocation(cityItem.name);
+                        setShowLocationSelect(false);
+                      }}
+                      className={`text-left p-2.5 rounded-xl text-xs font-bold cursor-pointer transition-all border flex items-center justify-between ${isSelected
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200/60'
+                      }`}
+                    >
+                      <span className="truncate">{cityItem.name}</span>
+                      {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0 ml-1" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   // ─────────────────────────────────────────────────────────────────────────────
   // RENDER 1: "WE'RE COMING SOON!" PAGE (Matching Image 2)
@@ -324,23 +513,24 @@ export const Home: React.FC<HomeProps> = ({
     return (
       <div className="pb-24 bg-slate-50 min-h-screen md:min-h-0 md:pb-6">
 
-        {/* Top Location & Notification Header (Image 2 style - visible on mobile) */}
-        <div className="md:hidden bg-blue-600 text-white px-5 pt-9 pb-4 flex items-center justify-between shadow-md">
-          <div>
-            <div className="flex items-center gap-1.5 cursor-pointer" onClick={() => setShowLocationSelect(!showLocationSelect)}>
-              <MapPin size={16} className="text-white shrink-0" />
-              <span className="font-extrabold text-sm tracking-tight">{currentLocation}</span>
-              <ChevronDown size={14} className="text-white/80" />
+        {/* Top Location & Notification Header (Compact mobile padding + clean clamping) */}
+        <div className="md:hidden bg-blue-600 text-white px-4 pt-3.5 pb-3 flex items-center justify-between gap-3 shadow-md">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 cursor-pointer" onClick={() => setShowLocationSelect(true)}>
+              <MapPin size={15} className="text-white shrink-0" />
+              <span className="font-extrabold text-xs sm:text-sm tracking-tight line-clamp-1">{currentLocation}</span>
+              <ChevronDown size={14} className="text-white/80 shrink-0" />
             </div>
             <button
-              onClick={() => setShowLocationSelect(!showLocationSelect)}
-              className="text-[10px] text-blue-100 underline hover:text-white mt-0.5 font-medium block cursor-pointer"
+              type="button"
+              onClick={() => setShowLocationSelect(true)}
+              className="text-[10px] text-blue-100 underline hover:text-white mt-0.5 font-semibold block cursor-pointer bg-transparent border-none p-0"
             >
               Change Location
             </button>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               onClick={onOpenNotifications}
               className="relative w-9 h-9 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center transition-all cursor-pointer"
@@ -417,12 +607,19 @@ export const Home: React.FC<HomeProps> = ({
                 variant="primary"
                 size="lg"
                 fullWidth
+                disabled={notifyingLoading}
                 onClick={handleNotifyMe}
-                className="bg-blue-600 hover:bg-blue-700 py-3 text-xs font-extrabold flex items-center justify-center gap-2 rounded-2xl shadow-md shadow-blue-500/20 cursor-pointer"
+                className={`${notified ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/20' : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20'} py-3 text-xs font-extrabold flex items-center justify-center gap-2 rounded-2xl shadow-md cursor-pointer transition-colors`}
               >
-                <Bell size={16} />
-                <span>{notified ? "You'll be notified! ✓" : "Notify Me"}</span>
+                {notified ? <CheckCircle2 size={16} /> : <Bell size={16} />}
+                <span>{notifyingLoading ? 'Registering...' : notified ? "You'll be notified! ✓" : "Notify Me"}</span>
               </Button>
+
+              {notified && (
+                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                  ✓ Request saved! You'll get an instant push & in-app alert as soon as our first hospital launches here.
+                </div>
+              )}
 
               <Button
                 variant="secondary"
@@ -458,15 +655,20 @@ export const Home: React.FC<HomeProps> = ({
             </div>
           </div>
 
-          {/* "Launching Soon In" Chips */}
+          {/* "Launching Soon In" / Available Cities Chips */}
           <div>
-            <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider mb-2.5">Launching Soon In</h3>
+            <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider mb-2.5">Available & Launching Cities</h3>
             <div className="flex gap-2 overflow-x-auto no-scrollbar py-1">
-              {["Hyderabad", "Bengaluru", "Tirupati", "Kurnool", "Vizag", "Nellore"].map((city) => (
-                <div key={city} className="bg-white border border-slate-200 px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-bold text-slate-700 shrink-0 shadow-2xs">
+              {["Hyderabad", "Adoni", "Kurnool", "Bengaluru", "Tirupati", "Vizag"].map((city) => (
+                <button
+                  type="button"
+                  key={city}
+                  onClick={() => setCurrentLocation(city)}
+                  className="bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-bold text-slate-700 shrink-0 shadow-2xs cursor-pointer transition-colors"
+                >
                   <div className="w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center text-white text-[9px] font-black">✓</div>
                   <span>{city}</span>
-                </div>
+                </button>
               ))}
             </div>
           </div>
@@ -555,6 +757,8 @@ export const Home: React.FC<HomeProps> = ({
 
         </div>
 
+        {locationSelectModal}
+
       </div>
     );
   }
@@ -570,8 +774,8 @@ export const Home: React.FC<HomeProps> = ({
       className="pb-24 bg-slate-50 min-h-screen md:bg-transparent md:min-h-0 md:pb-6 relative"
     >
 
-      {/* 1. Header Bar (Image 5 style: Menu, InstaToken, Location dropdown, Bell badge, Cart - visible on mobile) */}
-      <div className="md:hidden sticky top-0 bg-white/95 backdrop-blur-md px-5 pt-11 pb-3 flex items-center justify-between border-b border-slate-100 z-30">
+      {/* 1. Header Bar (Compact mobile padding) */}
+      <div className="md:hidden sticky top-0 bg-white/95 backdrop-blur-md px-4 pt-3.5 pb-2.5 flex items-center justify-between border-b border-slate-100 z-30">
 
         {/* Left Side: Hamburger & Logo with Location */}
         <div className="flex items-center gap-3">
@@ -1147,146 +1351,7 @@ export const Home: React.FC<HomeProps> = ({
       )}
 
       {/* ─── Dynamic Location Selection Modal ─── */}
-      {showLocationSelect && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-slate-100">
-
-            {/* Modal Header */}
-            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <MapPin size={17} />
-                </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900">Select Your Location</h3>
-                  <p className="text-[10px] text-slate-400 font-semibold">Browse nearby hospitals & OPD token slots</p>
-                </div>
-              </div>
-              <button
-                onClick={() => {
-                  setShowLocationSelect(false);
-                  setLocationSearchQuery('');
-                }}
-                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer border-none bg-transparent"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
-              {/* Search Input Box */}
-              <div className="relative">
-                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                <input
-                  type="text"
-                  value={locationSearchQuery}
-                  onChange={e => setLocationSearchQuery(e.target.value)}
-                  placeholder="Search city, district, town, or pin code..."
-                  autoFocus
-                  className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-bold outline-none transition-all placeholder:text-slate-400"
-                />
-                {locationSearchQuery && (
-                  <button
-                    onClick={() => setLocationSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer border-none bg-transparent"
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
-
-              {/* GPS Location Button */}
-              <button
-                onClick={() => {
-                  setLocating(true);
-                  detectAndSetLocation();
-                  setTimeout(() => {
-                    setLocating(false);
-                    setShowLocationSelect(false);
-                    setLocationSearchQuery('');
-                  }, 2500);
-                }}
-                disabled={locating}
-                className="w-full p-3 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border border-blue-200/80 text-blue-700 flex items-center justify-between cursor-pointer transition-all disabled:opacity-60 text-left"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-                    {locating ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
-                  </div>
-                  <div>
-                    <p className="text-xs font-extrabold text-blue-900 leading-tight">
-                      {locating ? 'Detecting exact GPS location...' : 'Use Current Device Location'}
-                    </p>
-                    <p className="text-[10px] text-blue-600/80 font-semibold">Enable GPS for exact distance to OPD clinics</p>
-                  </div>
-                </div>
-                <span className="text-xs font-black text-blue-600">GPS →</span>
-              </button>
-
-              {/* Dynamic Suggestions or Popular Cities */}
-              {locationSearchQuery.trim() ? (
-                <div className="space-y-1.5">
-                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Search Results</p>
-                  <div className="max-h-60 overflow-y-auto space-y-1">
-                    {filteredLocationSuggestions.map((item, idx) => {
-                      const isSel = currentLocation.toLowerCase().includes(item.city.toLowerCase());
-                      return (
-                        <button
-                          key={idx}
-                          onClick={() => {
-                            setCurrentLocation(item.label);
-                            setShowLocationSelect(false);
-                            setLocationSearchQuery('');
-                          }}
-                          className={`w-full text-left p-2.5 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer border transition-colors ${isSel
-                              ? 'bg-blue-50 border-blue-200 text-blue-700'
-                              : 'bg-white hover:bg-slate-50 border-slate-100 text-slate-700'
-                            }`}
-                        >
-                          <div className="flex items-center gap-2 truncate">
-                            <MapPin size={13} className="text-blue-600 shrink-0" />
-                            <span className="truncate">{item.label}</span>
-                          </div>
-                          {isSel && (
-                            <span className="text-[10px] font-black text-blue-600 bg-blue-100/60 px-2 py-0.5 rounded-full shrink-0">Selected</span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Popular Cities & Districts</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {POPULAR_CITIES.map(cityItem => {
-                      const isSelected = currentLocation.toLowerCase().includes(cityItem.city.toLowerCase());
-                      return (
-                        <button
-                          key={cityItem.name}
-                          onClick={() => {
-                            setCurrentLocation(cityItem.name);
-                            setShowLocationSelect(false);
-                          }}
-                          className={`text-left p-2.5 rounded-xl text-xs font-bold cursor-pointer transition-all border flex items-center justify-between ${isSelected
-                              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                              : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200/60'
-                            }`}
-                        >
-                          <span className="truncate">{cityItem.name}</span>
-                          {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0 ml-1" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-            </div>
-          </div>
-        </div>
-      )}
+      {locationSelectModal}
 
     </div>
   );

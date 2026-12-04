@@ -1508,6 +1508,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       socket.on('banners_updated', () => {
         fetchActiveBanners(userGeoHierarchyRef.current || undefined);
       });
+
+      // Live City Launch Waitlist Alert when a hospital joins the patient's city
+      socket.on('launch_city_live', (payload: any) => {
+        if (!payload?.city) return;
+        const notifId = `notif-launch-${payload.city}-${payload.hospitalName || ''}`;
+        const newNotif: AppNotification = {
+          id: notifId,
+          title: `🎉 InstaToken is Live in ${payload.city}!`,
+          message: `${payload.hospitalName || 'A new partner hospital'} has joined InstaToken in ${payload.city}. You can now book OPD tokens online!`,
+          type: 'success',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          read: false
+        };
+        setNotifications(prev => {
+          if (prev.some(n => n.id === notifId)) return prev;
+          const updated = [newNotif, ...prev];
+          try {
+            localStorage.setItem('insta_notifications', JSON.stringify(updated));
+          } catch {}
+          return updated;
+        });
+      });
     } catch (e) {
       console.warn('AppContext socket initialization error:', e);
     }

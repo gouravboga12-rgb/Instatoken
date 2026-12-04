@@ -318,6 +318,17 @@ testConnection().then(async (connected) => {
       `);
       await query(`ALTER TABLE fcm_tokens ADD COLUMN IF NOT EXISTS hospital_id VARCHAR(100);`).catch(() => {});
       await query(`ALTER TABLE fcm_tokens ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'patient';`).catch(() => {});
+      await query(`
+        CREATE TABLE IF NOT EXISTS launch_waitlist (
+          id VARCHAR(100) PRIMARY KEY,
+          name VARCHAR(255),
+          phone VARCHAR(30),
+          email VARCHAR(255),
+          city VARCHAR(255),
+          location TEXT,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+      `).catch(() => {});
     } catch (e) {
       console.warn('Could not auto-add payment columns to hospitals:', e.message);
     }
@@ -1995,6 +2006,11 @@ app.post('/api/auth/hospital-signup', async (req, res) => {
   }
 
   await saveUnifiedStore(store);
+
+  // Auto-notify any patients on the city launch waitlist when a hospital registers in their city
+  if (city) {
+    notifyCityLaunchWaitlist(city, name).catch(() => {});
+  }
 
   const session = generateSessionToken(newCred);
   res.json({
@@ -7456,6 +7472,103 @@ function matchBannerLocation(banner, userLoc) {
 
   return false;
 }
+
+// ─── City Launch Waitlist API ("Notify Me" on Coming Soon Cities) ─────────────
+async function notifyCityLaunchWaitlist(city, hospitalName) {
+  if (!city) return;
+  const targetNorm = normalizeGeo(city);
+  if (!targetNorm || targetNorm.length < 3) return;
+
+  const matchedPhones = new Set();
+  const store = await getUnifiedStore();
+  const memList = store.launchWaitlist || [];
+  memList.forEach(item => {
+    const cNorm = normalizeGeo(item.city || item.location);
+    if (cNorm && (cNorm.includes(targetNorm) || targetNorm.includes(cNorm))) {
+      const p = String(item.phone || '').replace(/\D/g, '').slice(-10);
+      if (p.length === 10) matchedPhones.add(p);
+    }
+  });
+
+  if (isDbConnected) {
+    try {
+      const dbRes = await query(`SELECT phone, city, location FROM launch_waitlist`);
+      dbRes.rows.forEach(r => {
+        const cNorm = normalizeGeo(r.city || r.location);
+        if (cNorm && (cNorm.includes(targetNorm) || targetNorm.includes(cNorm))) {
+          const p = String(r.phone || '').replace(/\D/g, '').slice(-10);
+          if (p.length === 10) matchedPhones.add(p);
+        }
+      });
+    } catch (e) {}
+  }
+
+  for (const phone of matchedPhones) {
+    io.to(`patient_${phone}`).emit('launch_city_live', { city, hospitalName });
+    sendPatientFcmPush(
+      phone,
+      null,
+      `🎉 InstaToken is Live in ${city}!`,
+      `${hospitalName || 'A new partner hospital'} has joined InstaToken in ${city}. Book OPD tokens online now!`,
+      { type: 'LAUNCH_CITY_LIVE', city, hospitalName: hospitalName || '' }
+    ).catch(() => {});
+  }
+}
+
+app.post('/api/launch-waitlist', async (req, res) => {
+  try {
+    const { name, phone, email, city, location } = req.body || {};
+    const entry = {
+      id: `wait-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`,
+      name: (name || 'Patient').trim(),
+      phone: String(phone || '').trim(),
+      email: String(email || '').trim().toLowerCase(),
+      city: String(city || location || '').trim(),
+      location: String(location || city || '').trim(),
+      createdAt: new Date().toISOString()
+    };
+
+    const store = await getUnifiedStore();
+    store.launchWaitlist = store.launchWaitlist || [];
+    const cleanPhone = entry.phone.replace(/\D/g, '').slice(-10);
+    const cleanCity = normalizeGeo(entry.city);
+    const alreadyExists = store.launchWaitlist.some(w =>
+      normalizeGeo(w.city) === cleanCity &&
+      ((cleanPhone && String(w.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone) ||
+       (entry.email && w.email === entry.email))
+    );
+
+    if (!alreadyExists) {
+      store.launchWaitlist.unshift(entry);
+      await saveUnifiedStore(store);
+
+      if (isDbConnected) {
+        await query(
+          `INSERT INTO launch_waitlist (id, name, phone, email, city, location, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, NOW())
+           ON CONFLICT (id) DO NOTHING`,
+          [entry.id, entry.name, entry.phone, entry.email, entry.city, entry.location]
+        ).catch(() => {});
+      }
+    }
+
+    res.status(201).json({ success: true, message: 'Registered for launch alert', entry });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to save launch alert' });
+  }
+});
+
+app.get('/api/launch-waitlist', async (req, res) => {
+  const store = await getUnifiedStore();
+  let list = store.launchWaitlist || [];
+  if (isDbConnected) {
+    try {
+      const dbRes = await query(`SELECT * FROM launch_waitlist ORDER BY created_at DESC LIMIT 500`);
+      if (dbRes.rows.length > 0) list = dbRes.rows;
+    } catch (e) {}
+  }
+  res.json({ success: true, total: list.length, waitlist: list });
+});
 
 // GET /api/banners - List all banners (for Admin)
 app.get('/api/banners', async (req, res) => {
