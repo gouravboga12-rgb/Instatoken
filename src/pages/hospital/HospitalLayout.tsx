@@ -3,6 +3,7 @@ import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-
 import { useHospital } from '../../context/HospitalContext';
 import type { HospitalDoctor, TokenRecord } from '../../context/HospitalContext';
 import { triggerManualSync } from '../../utils/syncBus';
+import { getISTDateOffset, normalizeDateToIST, formatISTShortDate } from '../../utils/timeZone';
 import { ErrorBoundary } from '../../components/common/ErrorBoundary';
 import { HospitalDashboard } from './HospitalDashboard';
 import { TokenManagement } from './TokenManagement';
@@ -95,11 +96,11 @@ const isItemActive = (item: NavItem, pathname: string, search: string): boolean 
 
 const buildNav = (doctors: HospitalDoctor[], tokens: TokenRecord[], isMethod2: boolean): { section: string; items: NavItem[] }[] => {
   const activeDoctors = doctors.filter(d => d.active);
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getISTDateOffset(0);
   const unvisitedCount = tokens.filter(t =>
     t.status === 'not-visited' ||
     t.status === 'unvisited' ||
-    (['booked', 'waiting'].includes(t.status) && t.bookingDate && t.bookingDate < todayStr)
+    (['booked', 'waiting'].includes(t.status) && t.bookingDate && normalizeDateToIST(t.bookingDate) < todayStr)
   ).length;
   const pendingAssignCount = tokens.filter(t => t.status === 'pending_assignment').length;
 
@@ -283,11 +284,13 @@ const TopHeader: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => 
   const { hospitalUser, hospitalLogout, tokens, hospitalProfile, notifications, refreshHospitalData, isRefreshingData } = useHospital();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
-  const todayStr = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+  const todayStr = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
   const todayTokens = tokens.filter(t => ['booked', 'waiting', 'checked-in'].includes(t.status)).length;
+  const isMethod2 = (hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2';
+  const pendingAssignList = tokens.filter(t => t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showNotificationsDropdown, setShowNotificationsDropdown] = useState(false);
-  const notifsCount = (notifications || []).length;
+  const notifsCount = (notifications || []).length + (isMethod2 ? pendingAssignList.length : 0);
 
   const handleManualRefresh = async () => {
     if (isRefreshing || isRefreshingData) return;
@@ -418,7 +421,32 @@ const TopHeader: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => 
                 </button>
               </div>
 
-              <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+              <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                {isMethod2 && pendingAssignList.length > 0 && (
+                  <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 space-y-1.5">
+                    <p className="text-[10px] font-black text-indigo-800 uppercase tracking-wider">
+                      Awaiting Token # ({pendingAssignList.length})
+                    </p>
+                    {pendingAssignList.slice(0, 4).map(pt => (
+                      <div key={pt.id} className="flex items-center justify-between gap-2 bg-white px-2 py-1.5 rounded-lg border border-indigo-100">
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-extrabold text-slate-800 truncate">{pt.patientName}</p>
+                          <p className="text-[9.5px] text-slate-500 truncate">{pt.doctorName} · {formatISTShortDate(normalizeDateToIST(pt.bookingDate, getISTDateOffset(0)))}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowNotificationsDropdown(false);
+                            navigate(pt.doctorId ? `/hospital/tokens/doctor/${pt.doctorId}` : '/hospital/tokens/online');
+                          }}
+                          className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black rounded-lg border-none cursor-pointer shrink-0"
+                        >
+                          Assign →
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {notifications.length > 0 ? (
                   notifications.slice(0, 5).map(n => (
                     <div key={n.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
@@ -495,11 +523,24 @@ const TopHeader: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => 
 
 // ─── Layout Shell ─────────────────────────────────────────────────────────────
 export const HospitalLayout: React.FC = () => {
-  const { hospitalUser } = useHospital();
+  const { hospitalUser, hospitalProfile, tokens, assignManualTokenNumber } = useHospital();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [quickAssignInputs, setQuickAssignInputs] = useState<Record<string, string>>({});
+  const [quickAssigningId, setQuickAssigningId] = useState<string | null>(null);
+  const [quickDockMinimized, setQuickDockMinimized] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+
+  const isMethod2 = (hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2';
+  const pendingAssignTokens = tokens.filter(t => t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined);
+  const showFloatingPendingDock =
+    isMethod2 &&
+    pendingAssignTokens.length > 0 &&
+    !location.pathname.includes('/hospital/tokens/doctor/') &&
+    !location.pathname.includes('/hospital/tokens/all') &&
+    !location.pathname.includes('/hospital/tokens/online') &&
+    !location.pathname.includes('/hospital/tokens/today');
 
   useEffect(() => {
     (window as any).__openHospitalMenu = () => setMobileSidebarOpen(true);
@@ -622,6 +663,82 @@ export const HospitalLayout: React.FC = () => {
           </button>
         </nav>
       </div>
+
+      {/* Floating Method 2 Quick-Assign Dock (when on Dashboard, Settings, Revenue, etc.) */}
+      {showFloatingPendingDock && (
+        <div className="fixed bottom-16 md:bottom-5 right-3 sm:right-5 z-40 w-[calc(100vw-24px)] max-w-sm bg-white border-2 border-indigo-300 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="bg-indigo-600 text-white px-3.5 py-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-amber-300 animate-ping shrink-0" />
+              <span className="text-xs font-black truncate">
+                Awaiting Token # ({pendingAssignTokens.length})
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setQuickDockMinimized(prev => !prev)}
+                className="text-[10px] font-black bg-white/15 hover:bg-white/25 text-white px-2 py-0.5 rounded-lg border-none cursor-pointer"
+              >
+                {quickDockMinimized ? 'Expand' : 'Minimize'}
+              </button>
+            </div>
+          </div>
+          {!quickDockMinimized && (
+            <div className="p-2.5 max-h-56 overflow-y-auto space-y-2 bg-indigo-50/40">
+              {pendingAssignTokens.slice(0, 4).map(pt => {
+                const todayIST = getISTDateOffset(0);
+                const pDate = normalizeDateToIST(pt.bookingDate, todayIST);
+                const val = quickAssignInputs[pt.id] ?? '';
+                return (
+                  <div key={pt.id} className="bg-white border border-indigo-100 rounded-xl p-2 space-y-1.5 shadow-2xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-slate-800 truncate">{pt.patientName}</span>
+                      <button
+                        type="button"
+                        onClick={() => navigate(pt.doctorId ? `/hospital/tokens/doctor/${pt.doctorId}` : '/hospital/tokens/online')}
+                        className="text-[10px] font-extrabold text-indigo-600 hover:underline bg-transparent border-none cursor-pointer shrink-0"
+                      >
+                        Open Queue →
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-slate-500 font-semibold truncate">
+                      {pt.doctorName} · {formatISTShortDate(pDate)} · {pt.session || 'morning'}
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Enter Token #"
+                        value={val}
+                        onChange={e => setQuickAssignInputs(prev => ({ ...prev, [pt.id]: e.target.value }))}
+                        className="flex-1 px-2.5 py-1 border border-indigo-300 rounded-lg text-xs font-black text-slate-800 bg-white focus:outline-none focus:border-indigo-600"
+                      />
+                      <button
+                        type="button"
+                        disabled={quickAssigningId === pt.id || !val.trim()}
+                        onClick={async () => {
+                          if (!val.trim()) return;
+                          setQuickAssigningId(pt.id);
+                          const res = await assignManualTokenNumber(pt.id, val.trim());
+                          setQuickAssigningId(null);
+                          if (!res.success) {
+                            alert(res.message || 'Failed to assign token number');
+                          } else {
+                            setQuickAssignInputs(prev => ({ ...prev, [pt.id]: '' }));
+                          }
+                        }}
+                        className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-[11px] font-black cursor-pointer border-none"
+                      >
+                        {quickAssigningId === pt.id ? '...' : 'Assign #'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

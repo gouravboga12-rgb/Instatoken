@@ -3877,8 +3877,16 @@ app.get('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, re
   }
   if (date) {
     tokens = tokens.filter(t => {
-      const bDate = (t.bookingDate || t.token_date || t.date || '').split('T')[0];
-      return bDate === date;
+      const rawDate = t.bookingDate || t.token_date || t.date || '';
+      if (!rawDate) return false;
+      const str = String(rawDate).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str === date;
+      const parsed = new Date(str);
+      if (!isNaN(parsed.getTime())) {
+        const istDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(parsed);
+        return istDate === date;
+      }
+      return str.split('T')[0] === date;
     });
   }
   if (type && type !== 'all') {

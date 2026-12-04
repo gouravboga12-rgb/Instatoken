@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Volume2, Bell, X, Trash2 } from 'lucide-react';
+import { Bell, X, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { subscribeGlobalSync } from '../../utils/syncBus';
 import io, { Socket } from 'socket.io-client';
@@ -22,58 +22,9 @@ interface CallAlertPayload {
 export const PatientCallAlertBanner: React.FC = () => {
   const { user } = useApp();
   const [activeCall, setActiveCall] = useState<CallAlertPayload | null>(null);
-  const [isMuted, setIsMuted] = useState(false);
   const [bannerOffsetX, setBannerOffsetX] = useState(0);
   const [bannerDragging, setBannerDragging] = useState(false);
-  const audioIntervalRef = useRef<any>(null);
   const swipeStartRef = useRef<{ x: number; y: number; locked: 'h' | 'v' | null } | null>(null);
-
-  // Play pleasant, high-clarity calling chime using Web Audio API
-  const playAlertChime = (payload?: CallAlertPayload) => {
-    if (isMuted) return;
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
-      }
-
-      // Pleasant 4-tone chime: E5 (659Hz) -> G#5 (830Hz) -> B5 (987Hz) -> E6 (1318Hz)
-      const notes = [659.25, 830.61, 987.77, 1318.51];
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        const start = ctx.currentTime + (idx * 0.18);
-
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.3, start);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.5);
-
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.55);
-      });
-    } catch (e) {
-      console.warn('Audio chime play error:', e);
-    }
-
-    // Voice announcement for mobile accessibility
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const callTarget = payload || activeCall;
-        const tokNo = callTarget?.tokenNo || '';
-        const docClean = (callTarget?.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
-        const msg = new SpeechSynthesisUtterance(`Token ${tokNo}, Doctor ${docClean} is calling.`);
-        msg.rate = 0.95;
-        msg.lang = 'en-IN';
-        window.speechSynthesis.speak(msg);
-      }
-    } catch (e) {}
-  };
 
   const getDismissKey = (payload: CallAlertPayload) => `dismissed_call_${payload.tokenId}_${payload.calledAt || 'active'}`;
 
@@ -89,12 +40,8 @@ export const PatientCallAlertBanner: React.FC = () => {
     } catch (e) {}
 
     setActiveCall(payload);
-    setIsMuted(false);
 
-    // Initial chime
-    playAlertChime(payload);
-
-    // Bridge to native Android/iOS app via WebView
+    // Bridge to native Android/iOS app via WebView (triggers device haptic vibration)
     try {
       (window as any).ReactNativeWebView?.postMessage(JSON.stringify({
         type: 'TOKEN_CALLED',
@@ -102,28 +49,15 @@ export const PatientCallAlertBanner: React.FC = () => {
       }));
     } catch (e) {}
 
-    // Haptic vibration on mobile devices
+    // Haptic vibration on mobile browsers
     try {
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         navigator.vibrate([350, 150, 350, 150, 450]);
       }
     } catch (e) { }
-
-    // Repeat chime every 2.8s up to 4 times (11 seconds total)
-    if (audioIntervalRef.current) clearInterval(audioIntervalRef.current);
-    let chimeCount = 0;
-    audioIntervalRef.current = setInterval(() => {
-      chimeCount++;
-      if (chimeCount >= 4) {
-        if (audioIntervalRef.current) clearInterval(audioIntervalRef.current);
-      } else {
-        playAlertChime();
-      }
-    }, 2800);
   };
 
   const handleDismiss = () => {
-    if (audioIntervalRef.current) clearInterval(audioIntervalRef.current);
     if (activeCall) {
       try {
         localStorage.setItem(getDismissKey(activeCall), 'true');
@@ -245,7 +179,6 @@ export const PatientCallAlertBanner: React.FC = () => {
 
     return () => {
       unsubscribeSync();
-      if (audioIntervalRef.current) clearInterval(audioIntervalRef.current);
       if (socket) socket.disconnect();
     };
   }, [user?.phone]);
@@ -372,30 +305,6 @@ export const PatientCallAlertBanner: React.FC = () => {
           <p className="text-blue-100 font-medium text-[11px] leading-tight">
             Doctor is ready in cabin. Please proceed inside immediately!
           </p>
-        </div>
-
-        {/* Action Controls */}
-        <div className="mt-3 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleDismiss}
-            className="flex-1 py-1.5 px-3 bg-white/20 hover:bg-white/30 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer border border-white/25 active:scale-98"
-          >
-            <span>Dismiss Alert</span>
-          </button>
-          
-          <button
-            type="button"
-            onClick={() => {
-              setIsMuted(false);
-              playAlertChime();
-            }}
-            className="px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl transition-colors cursor-pointer border border-white/25 flex items-center gap-1.5 text-xs font-bold active:scale-98"
-            title="Play calling chime & voice announcement"
-          >
-            <Volume2 size={15} />
-            <span>Play Sound</span>
-          </button>
         </div>
         </div>
       </div>

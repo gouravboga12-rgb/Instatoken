@@ -8,6 +8,7 @@ import {
   CheckCircle2, X, Printer, Eye,
   ArrowRight
 } from 'lucide-react';
+import { getISTDateOffset, normalizeDateToIST } from '../../utils/timeZone';
 
 export const HospitalDashboard: React.FC = () => {
   const {
@@ -48,23 +49,20 @@ export const HospitalDashboard: React.FC = () => {
   const firstName = rawName.replace(/^Dr\.\s*/i, '').split(' ')[0] || 'Hospital Admin';
 
   const today = new Date();
-  const todayStr = today.toISOString().split('T')[0];
+  const todayStr = getISTDateOffset(0);
   const dateFormatted = today.toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     year: 'numeric'
   });
 
-  // Filter today's tokens accurately from real data
+  // Filter today's tokens accurately in IST (Asia/Kolkata)
   const isTodayToken = (t: any) => {
-    if (!t.bookingDate) return true;
-    if (t.bookingDate === todayStr) return true;
-    const d = new Date(t.bookingDate);
-    if (!isNaN(d.getTime())) {
-      return d.toISOString().split('T')[0] === todayStr || d.toDateString() === today.toDateString();
-    }
-    return true;
+    const raw = t?.bookingDate || t?.date || t?.token_date || t?.appointment_date;
+    if (!raw) return true;
+    return normalizeDateToIST(raw, todayStr) === todayStr;
   };
 
   const todayTokens = useMemo(() => {

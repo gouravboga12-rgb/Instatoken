@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { TokenPaymentModal } from '../../components/hospital/TokenPaymentModal';
 import { broadcastGlobalSync } from '../../utils/syncBus';
-import { getNowIST, isSessionExpiredInIST } from '../../utils/timeZone';
+import { getNowIST, getISTDateOffset, normalizeDateToIST, formatISTShortDate, isSessionExpiredInIST } from '../../utils/timeZone';
 import { resolveAvatarSrc, getInitialsAvatarUrl } from '../../utils/avatarUpload';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 
@@ -852,10 +852,10 @@ const WalkInGenerator: React.FC<{
                         setForm(p => ({ ...p, session: s.name.toLowerCase() as any }));
                       }}
                       className={`p-3 rounded-2xl border transition-all flex items-center justify-between ${isExpired
-                          ? 'border-slate-200 bg-slate-50 opacity-40 cursor-not-allowed'
-                          : isSel
-                            ? 'border-blue-500 bg-blue-50/60 shadow-xs cursor-pointer'
-                            : 'border-slate-200 bg-white hover:border-slate-300 cursor-pointer'
+                        ? 'border-slate-200 bg-slate-50 opacity-40 cursor-not-allowed'
+                        : isSel
+                          ? 'border-blue-500 bg-blue-50/60 shadow-xs cursor-pointer'
+                          : 'border-slate-200 bg-white hover:border-slate-300 cursor-pointer'
                         }`}
                     >
                       <div>
@@ -904,8 +904,8 @@ const WalkInGenerator: React.FC<{
                   <div
                     onClick={() => setPaymentStatus('paid')}
                     className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentStatus === 'paid'
-                        ? 'border-emerald-500 bg-emerald-50/60 shadow-xs'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                      ? 'border-emerald-500 bg-emerald-50/60 shadow-xs'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
                       }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -927,8 +927,8 @@ const WalkInGenerator: React.FC<{
                   <div
                     onClick={() => setPaymentStatus('pending')}
                     className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentStatus === 'pending'
-                        ? 'border-amber-500 bg-amber-50/60 shadow-xs'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                      ? 'border-amber-500 bg-amber-50/60 shadow-xs'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
                       }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -958,8 +958,8 @@ const WalkInGenerator: React.FC<{
                   <div
                     onClick={() => setPaymentMethod('Online')}
                     className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentMethod === 'Online'
-                        ? 'border-blue-500 bg-blue-50/50 shadow-xs'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                      ? 'border-blue-500 bg-blue-50/50 shadow-xs'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
                       }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -986,8 +986,8 @@ const WalkInGenerator: React.FC<{
                   <div
                     onClick={() => setPaymentMethod('Cash')}
                     className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentMethod === 'Cash'
-                        ? 'border-blue-500 bg-blue-50/50 shadow-xs'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                      ? 'border-blue-500 bg-blue-50/50 shadow-xs'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
                       }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -1076,8 +1076,8 @@ const WalkInGenerator: React.FC<{
 
           {selectedDoctor && (
             <div className={`rounded-2xl p-4 flex items-center justify-between border transition-all ${isSelectedDoctorWalkInUnavailable
-                ? 'bg-rose-50/80 border-rose-200'
-                : 'bg-slate-50 border-slate-100'
+              ? 'bg-rose-50/80 border-rose-200'
+              : 'bg-slate-50 border-slate-100'
               }`}>
               <div>
                 <div className="flex items-center gap-2">
@@ -1102,8 +1102,8 @@ const WalkInGenerator: React.FC<{
               type="submit"
               disabled={isSelectedDoctorWalkInUnavailable}
               className={`w-full py-3.5 font-extrabold text-xs rounded-2xl border-none shadow-md transition-all flex items-center justify-center gap-2 ${isSelectedDoctorWalkInUnavailable
-                  ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
-                  : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-blue-500/20'
+                ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
+                : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-blue-500/20'
                 }`}
             >
               <Plus size={16} /> {isSelectedDoctorWalkInUnavailable ? 'Doctor Unavailable for Walk-in' : 'Generate & Assign Token'}
@@ -1505,10 +1505,10 @@ const ReadmissionModal: React.FC<{
                 disabled={isMorningExpired}
                 onClick={() => !isMorningExpired && setSelectedSession('morning')}
                 className={`p-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center gap-0.5 relative ${isMorningExpired
-                    ? 'border-slate-200 bg-slate-50 text-slate-400 opacity-50 cursor-not-allowed'
-                    : selectedSession === 'morning'
-                      ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-2xs font-black cursor-pointer'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 cursor-pointer'
+                  ? 'border-slate-200 bg-slate-50 text-slate-400 opacity-50 cursor-not-allowed'
+                  : selectedSession === 'morning'
+                    ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-2xs font-black cursor-pointer'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 cursor-pointer'
                   }`}
               >
                 <div className="flex items-center gap-1.5">
@@ -1527,10 +1527,10 @@ const ReadmissionModal: React.FC<{
                 disabled={isEveningExpired}
                 onClick={() => !isEveningExpired && setSelectedSession('evening')}
                 className={`p-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center gap-0.5 relative ${isEveningExpired
-                    ? 'border-slate-200 bg-slate-50 text-slate-400 opacity-50 cursor-not-allowed'
-                    : selectedSession === 'evening'
-                      ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-2xs font-black cursor-pointer'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 cursor-pointer'
+                  ? 'border-slate-200 bg-slate-50 text-slate-400 opacity-50 cursor-not-allowed'
+                  : selectedSession === 'evening'
+                    ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-2xs font-black cursor-pointer'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 cursor-pointer'
                   }`}
               >
                 <div className="flex items-center gap-1.5">
@@ -1845,6 +1845,10 @@ const TokenTable: React.FC<{
     const [docFilter, setDocFilter] = useState('all');
     const [dateFilter, setDateFilter] = useState(() => defaultDateFilter !== undefined ? defaultDateFilter : '');
 
+    useEffect(() => {
+      setDateFilter(defaultDateFilter !== undefined ? defaultDateFilter : '');
+    }, [defaultDateFilter]);
+
     // Modal states
     const [callConfirmToken, setCallConfirmToken] = useState<TokenRecord | null>(null);
     const [selectedPatientToken, setSelectedPatientToken] = useState<TokenRecord | null>(null);
@@ -1856,7 +1860,31 @@ const TokenTable: React.FC<{
       ? doctors
       : doctors.filter(d => d.departmentId === deptFilter);
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getISTDateOffset(0);
+    const tomorrowStr = getISTDateOffset(1);
+    const yesterdayStr = getISTDateOffset(-1);
+
+    const pendingAssignmentList = useMemo(() => {
+      return toks.filter(t => t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined);
+    }, [toks]);
+
+    const getSuggestedTokenNo = (targetTok: TokenRecord): string => {
+      const targetDate = normalizeDateToIST(targetTok.bookingDate || (targetTok as any).date || (targetTok as any).token_date, todayStr);
+      const targetSess = (targetTok.session || 'morning').toLowerCase();
+      const maxAssigned = toks
+        .filter(t =>
+          t.id !== targetTok.id &&
+          t.doctorId === targetTok.doctorId &&
+          normalizeDateToIST(t.bookingDate || (t as any).date || (t as any).token_date, todayStr) === targetDate &&
+          (t.session || 'morning').toLowerCase() === targetSess &&
+          t.status !== 'cancelled' &&
+          t.status !== 'pending_assignment' &&
+          t.tokenNo !== null &&
+          t.tokenNo !== undefined
+        )
+        .reduce((max, t) => Math.max(max, Number(t.tokenNo || 0) || 0), 0);
+      return String(maxAssigned + 1);
+    };
 
     const filtered = toks.filter(t => {
       const matchesSearch =
@@ -1865,13 +1893,19 @@ const TokenTable: React.FC<{
         (t.doctorName || '').toLowerCase().includes(search.toLowerCase()) ||
         String(t.tokenNo ?? '').toLowerCase().includes(search.toLowerCase());
 
-      const matchesStatus = statusFilter === 'all' || t.status === statusFilter;
+      const matchesStatus = statusFilter === 'all' || (statusFilter === 'pending_assignment'
+        ? (t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined)
+        : t.status === statusFilter);
       const matchesDept = deptFilter === 'all' || t.departmentId === deptFilter;
       const matchesDoc = docFilter === 'all' || t.doctorId === docFilter;
-      const tDate = String(t.bookingDate || (t as any).date || (t as any).token_date || (t as any).appointment_date || todayStr).split('T')[0];
+      const tDate = normalizeDateToIST(t.bookingDate || (t as any).date || (t as any).token_date || (t as any).appointment_date, todayStr);
       const matchesDate = !dateFilter || tDate === dateFilter;
 
       return matchesSearch && matchesStatus && matchesDept && matchesDoc && matchesDate;
+    }).sort((a, b) => {
+      const aPending = a.status === 'pending_assignment' || a.tokenNo === null || a.tokenNo === undefined ? 0 : 1;
+      const bPending = b.status === 'pending_assignment' || b.tokenNo === null || b.tokenNo === undefined ? 0 : 1;
+      return aPending - bPending;
     });
 
     const totalCount = filtered.length;
@@ -1999,6 +2033,82 @@ const TokenTable: React.FC<{
             </div>
           )}
 
+          {/* Method 2 Zero-Search Awaiting Token # Assignment Queue */}
+          {isMethod2 && pendingAssignmentList.length > 0 && (
+            <div className="bg-indigo-50/90 border-2 border-indigo-200 rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 animate-pulse" />
+                  <span className="text-xs font-black text-indigo-950">
+                    Awaiting Token # Assignment ({pendingAssignmentList.length})
+                  </span>
+                  <span className="text-[10px] font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-full border border-indigo-200">
+                    Assign directly without searching
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                {pendingAssignmentList.map(pt => {
+                  const pDate = normalizeDateToIST(pt.bookingDate || (pt as any).date || (pt as any).token_date, todayStr);
+                  const suggested = getSuggestedTokenNo(pt);
+                  const currentVal = manualInputs[pt.id] ?? suggested;
+                  const dateBadge = pDate === todayStr ? `Today · ${formatISTShortDate(pDate)}` : pDate === tomorrowStr ? `Tomorrow · ${formatISTShortDate(pDate)}` : formatISTShortDate(pDate);
+                  return (
+                    <div key={pt.id} className="bg-white border border-indigo-200/80 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-black text-slate-900 text-xs">{pt.patientName}</span>
+                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">{pt.doctorName}</span>
+                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">{dateBadge}</span>
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 capitalize">{pt.session || 'morning'}</span>
+                        </div>
+                        <p className="text-[10.5px] text-slate-500 font-semibold mt-0.5 truncate">
+                          {pt.patientPhone} · {pt.paymentStatus === 'paid' ? 'Paid Online' : 'Pay at Hospital'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <input
+                          type="text"
+                          placeholder="Token #"
+                          value={currentVal}
+                          onChange={e => setManualInputs(prev => ({ ...prev, [pt.id]: e.target.value }))}
+                          onKeyDown={async (e) => {
+                            if (e.key === 'Enter' && currentVal.trim() && assigningId !== pt.id) {
+                              setAssigningId(pt.id);
+                              const res = await assignManualTokenNumber(pt.id, currentVal.trim());
+                              setAssigningId(null);
+                              if (!res.success) alert(res.message || 'Failed to assign token number');
+                            }
+                          }}
+                          className="w-20 px-2 py-1 border border-indigo-300 rounded-lg text-xs font-black text-slate-800 bg-indigo-50/40 focus:outline-none focus:border-indigo-600"
+                        />
+                        <button
+                          type="button"
+                          disabled={assigningId === pt.id || !currentVal.trim()}
+                          onClick={async () => {
+                            const val = currentVal.trim();
+                            if (!val) return;
+                            setAssigningId(pt.id);
+                            const res = await assignManualTokenNumber(pt.id, val);
+                            setAssigningId(null);
+                            if (!res.success) {
+                              alert(res.message || 'Failed to assign token number');
+                            } else {
+                              setManualInputs(prev => ({ ...prev, [pt.id]: '' }));
+                            }
+                          }}
+                          className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs"
+                        >
+                          {assigningId === pt.id ? 'Saving...' : 'Assign #'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Filter Controls */}
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <select
@@ -2026,6 +2136,28 @@ const TokenTable: React.FC<{
               ))}
             </select>
 
+            <div className="flex items-center gap-1 flex-wrap">
+              {[
+                { key: '', label: 'All Dates' },
+                { key: todayStr, label: `Today (${formatISTShortDate(todayStr)})` },
+                { key: tomorrowStr, label: `Tomorrow (${formatISTShortDate(tomorrowStr)})` },
+                { key: yesterdayStr, label: 'Yesterday' }
+              ].map(opt => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => setDateFilter(opt.key)}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer border transition-all ${
+                    dateFilter === opt.key
+                      ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
             <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
               <Calendar size={13} className="text-slate-400" />
               <input
@@ -2036,6 +2168,7 @@ const TokenTable: React.FC<{
               />
               {dateFilter && (
                 <button
+                  type="button"
                   onClick={() => setDateFilter('')}
                   className="text-[10px] font-bold text-slate-400 hover:text-slate-600 ml-1"
                   title="Clear date"
@@ -2051,6 +2184,9 @@ const TokenTable: React.FC<{
               className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none cursor-pointer"
             >
               <option value="all">All Statuses</option>
+              {pendingAssignmentList.length > 0 && (
+                <option value="pending_assignment">Pending Token # ({pendingAssignmentList.length})</option>
+              )}
               <option value="booked">Booked / Waiting</option>
               <option value="calling">Calling Now</option>
               <option value="checked-in">In-Cabin / Arrived</option>
@@ -2194,8 +2330,8 @@ const TokenTable: React.FC<{
                         title="Click to record or update payment status / method"
                       >
                         <span className={`text-[9.5px] font-black px-1.5 py-0.5 rounded flex items-center gap-1 transition-all group-hover:scale-102 ${t.paymentStatus === 'paid'
-                            ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
-                            : 'text-amber-700 bg-amber-50 border border-amber-300 font-extrabold shadow-2xs'
+                          ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                          : 'text-amber-700 bg-amber-50 border border-amber-300 font-extrabold shadow-2xs'
                           }`}>
                           {t.paymentStatus === 'paid' ? (
                             <>
@@ -2685,11 +2821,11 @@ export const TokenManagement: React.FC = () => {
       };
     }
     if (path.includes('today')) {
-      const today = new Date().toISOString().split('T')[0];
+      const today = getISTDateOffset(0);
       return {
         title: "Today's Live Tokens",
-        subtitle: `Tokens booked for today (${today})`,
-        toks: dedupeTokens(tokens.filter(t => t.bookingDate === today || !t.bookingDate)),
+        subtitle: `Tokens booked for today (${today} IST)`,
+        toks: dedupeTokens(tokens.filter(t => normalizeDateToIST(t.bookingDate || (t as any).date || (t as any).token_date, today) === today)),
         defaultDateFilter: today,
         isRevisitView: false
       };
@@ -2723,11 +2859,11 @@ export const TokenManagement: React.FC = () => {
       };
     }
     if (path.includes('unvisited')) {
-      const today = new Date().toISOString().split('T')[0];
+      const today = getISTDateOffset(0);
       return {
         title: 'Unvisited & Missed Patient Tokens',
         subtitle: 'Directory of absent past tokens eligible for smart re-admission without repayment penalty',
-        toks: dedupeTokens(tokens.filter(t => t.status === 'not-visited' || t.status === 'unvisited' || (['booked', 'waiting'].includes(t.status) && t.bookingDate && t.bookingDate < today))),
+        toks: dedupeTokens(tokens.filter(t => t.status === 'not-visited' || t.status === 'unvisited' || (['booked', 'waiting'].includes(t.status) && t.bookingDate && normalizeDateToIST(t.bookingDate) < today))),
         defaultDateFilter: '',
         isRevisitView: false,
         isUnvisitedView: true
@@ -2831,6 +2967,7 @@ export const TokenManagement: React.FC = () => {
       </div>
 
       <TokenTable
+        key={location.pathname}
         tokens={tokenSet.toks}
         title={tokenSet.title}
         subtitle={tokenSet.subtitle}

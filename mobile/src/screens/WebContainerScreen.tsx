@@ -16,7 +16,6 @@ import { WebView } from 'react-native-webview';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { GOOGLE_WEB_CLIENT_ID } from '../context/AuthContext';
 import * as Haptics from 'expo-haptics';
-import * as Speech from 'expo-speech';
 import * as Notifications from 'expo-notifications';
 import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -262,14 +261,6 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
       } else if (data.type === 'HAPTIC_CHIME' || data.type === 'TOKEN_CALLED') {
         try {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-          if (data.payload) {
-            const tok = data.payload.tokenNo || '';
-            const doc = (data.payload.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
-            Speech.speak(`Token ${tok}, Doctor ${doc} is calling.`, {
-              language: 'en-IN',
-              rate: 0.95,
-            });
-          }
         } catch (e) {
           // ignore
         }

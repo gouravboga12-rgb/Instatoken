@@ -4,13 +4,13 @@ import { useHospital } from '../../context/HospitalContext';
 import type { TokenRecord } from '../../context/HospitalContext';
 import {
   CheckCircle, Clock, Play,
-  XCircle, Calendar, Search,
+  XCircle, Search,
   Printer, Eye, Phone, Wifi, WifiOff,
   Volume2, Sparkles, UserX,
   Wallet, MapPin, AlertTriangle, CheckCircle2, X
 } from 'lucide-react';
 import { TokenPaymentModal } from '../../components/hospital/TokenPaymentModal';
-import { isSessionExpiredInIST } from '../../utils/timeZone';
+import { getNowIST, getISTDateOffset, normalizeDateToIST, formatISTShortDate, isSessionExpiredInIST } from '../../utils/timeZone';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorIdProp }) => {
@@ -26,7 +26,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
   const doctor = doctors.find(d => d.id === doctorId) || doctors[0];
 
   // Filters State
-  const [statusTab, setStatusTab] = useState<'all' | 'active' | 'completed' | 'not-visited' | 'cancelled'>('all');
+  const [statusTab, setStatusTab] = useState<'all' | 'pending_assignment' | 'active' | 'completed' | 'not-visited' | 'cancelled'>('all');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'tomorrow' | 'yesterday' | 'custom'>('today');
   const [customDate, setCustomDate] = useState('');
   const [sourceFilter, setSourceFilter] = useState<'all' | 'online' | 'offline'>('all');
@@ -40,35 +40,16 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
   const [paymentTargetToken, setPaymentTargetToken] = useState<TokenRecord | null>(null);
   const [confirmVisitToken, setConfirmVisitToken] = useState<TokenRecord | null>(null);
 
-  const todayStr = new Date().toISOString().split('T')[0];
-  const tomorrowStr = new Date(Date.now() + 86400000).toISOString().split('T')[0];
-  const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+  const todayStr = getISTDateOffset(0);
+  const tomorrowStr = getISTDateOffset(1);
+  const yesterdayStr = getISTDateOffset(-1);
 
   const resolveTokenDate = (t: any): string => {
     const raw = t?.bookingDate || t?.date || t?.token_date || t?.appointment_date || '';
-    if (!raw) return todayStr;
-    return String(raw).split('T')[0];
+    return normalizeDateToIST(raw, todayStr);
   };
 
-  // Web Audio Calling Chime
-  const playCallChime = () => {
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-      osc.frequency.setValueAtTime(880.00, ctx.currentTime + 0.15); // A5
-      gain.gain.setValueAtTime(0.15, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.6);
-    } catch (e) { }
-  };
+  // Silent hospital panel call (patient device handles vibration & notification)
 
   // Filter Tokens strictly for this Doctor (matching both ID and normalized Doctor Name, deduplicated by Token ID)
   const doctorTokens = useMemo(() => {
@@ -99,17 +80,18 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
       }
 
       // 1. Status Tab
+      if (statusTab === 'pending_assignment' && !(t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined)) return false;
       if (statusTab === 'active' && !['pending_assignment', 'booked', 'waiting', 'checked-in', 'calling', 'in-consultation', 'arrived'].includes(t.status)) return false;
       if (statusTab === 'completed' && t.status !== 'completed') return false;
       if (statusTab === 'not-visited' && !['skipped', 'late-coming'].includes(t.status)) return false;
       if (statusTab === 'cancelled' && t.status !== 'cancelled') return false;
 
-      // 2. Date Filter
+      // 2. Date Filter (Strict IST calendar day matching)
       const tDate = resolveTokenDate(t);
       if (dateFilter === 'today' && tDate !== todayStr) return false;
       if (dateFilter === 'tomorrow' && tDate !== tomorrowStr) return false;
       if (dateFilter === 'yesterday' && tDate !== yesterdayStr) return false;
-      if (dateFilter === 'custom' && customDate && tDate !== customDate) return false;
+      if (dateFilter === 'custom' && tDate !== (customDate || todayStr)) return false;
 
       // 3. Source Filter
       if (sourceFilter === 'online' && t.type !== 'online') return false;
@@ -133,6 +115,8 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
     });
 
     const getPriority = (status: string) => {
+      // 0. Pending Manual Assignment (Always pinned at the very top!)
+      if (status === 'pending_assignment') return 0;
       // 1. In Cabin (Currently consulting)
       if (status === 'in-consultation' || status === 'checked-in') return 1;
       // 2. Calling (Patient is being called right now)
@@ -171,23 +155,47 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
     ];
   }, [doctor]);
 
-  // Real-world ongoing session based on current clock time
+  // Real-world ongoing session based on current IST clock time
   const currentOngoingSession = useMemo(() => {
-    const hour = new Date().getHours();
-    if (hour < 13) return 'morning';
-    if (hour < 17) return 'afternoon';
+    const mins = getNowIST().totalMinutes;
+    if (mins < 13 * 60) return 'morning';
+    if (mins < 17 * 60) return 'afternoon';
     return 'evening';
   }, []);
 
-  // Helper to check if token matches the active date filter
+  // Helper to check if token matches the active date filter (IST)
   const isDateMatching = (t: TokenRecord) => {
     if (dateFilter === 'all') return true;
     const tDate = resolveTokenDate(t);
     if (dateFilter === 'today') return tDate === todayStr;
     if (dateFilter === 'tomorrow') return tDate === tomorrowStr;
     if (dateFilter === 'yesterday') return tDate === yesterdayStr;
-    if (dateFilter === 'custom' && customDate) return tDate === customDate;
+    if (dateFilter === 'custom') return tDate === (customDate || todayStr);
     return true;
+  };
+
+  // Pending Method 2 tokens for this doctor (all dates, so new bookings are never missed)
+  const pendingAssignmentTokens = useMemo(() => {
+    return doctorTokens.filter(
+      t => t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined
+    );
+  }, [doctorTokens]);
+
+  const getSuggestedTokenNo = (targetTok: TokenRecord): string => {
+    const tDate = resolveTokenDate(targetTok);
+    const tSess = (targetTok.session || 'morning').toLowerCase();
+    const maxAssigned = doctorTokens
+      .filter(t =>
+        t.id !== targetTok.id &&
+        resolveTokenDate(t) === tDate &&
+        (t.session || 'morning').toLowerCase() === tSess &&
+        t.status !== 'cancelled' &&
+        t.status !== 'pending_assignment' &&
+        t.tokenNo !== null &&
+        t.tokenNo !== undefined
+      )
+      .reduce((max, t) => Math.max(max, Number(t.tokenNo || 0) || 0), 0);
+    return String(maxAssigned + 1);
   };
 
   // Live session statistics respecting the active date filter
@@ -291,7 +299,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
   }
 
   const handleCallPatient = async (tokenId: string) => {
-    playCallChime();
+    // Silent on Hospital Panel — call notification & vibration trigger only for the patient
     await callPatientToken(tokenId);
   };
 
@@ -344,7 +352,6 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
   };
 
   const handleRecallToken = async (id: string) => {
-    playCallChime();
     await callPatientToken(id);
   };
 
@@ -655,6 +662,85 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
         </div>
       )}
 
+      {/* ── Method 2 Zero-Search Awaiting Token # Assignment Queue ────────── */}
+      {isMethod2 && pendingAssignmentTokens.length > 0 && (
+        <div className="bg-indigo-50/90 border-2 border-indigo-200 rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 animate-pulse" />
+              <h3 className="text-xs sm:text-sm font-black text-indigo-950">
+                Awaiting Token # Assignment ({pendingAssignmentTokens.length})
+              </h3>
+              <span className="text-[10px] font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-full border border-indigo-200">
+                Assign directly without searching
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+            {pendingAssignmentTokens.map(pt => {
+              const pDate = resolveTokenDate(pt);
+              const suggested = getSuggestedTokenNo(pt);
+              const currentVal = manualTokenInputs[pt.id] ?? suggested;
+              const dateBadge = pDate === todayStr ? `Today · ${formatISTShortDate(pDate)}` : pDate === tomorrowStr ? `Tomorrow · ${formatISTShortDate(pDate)}` : formatISTShortDate(pDate);
+              return (
+                <div key={pt.id} className="bg-white border border-indigo-200/80 rounded-xl p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-black text-slate-900 text-xs">{pt.patientName}</span>
+                      <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">{dateBadge}</span>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 capitalize">{pt.session || 'morning'}</span>
+                      <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${pt.paymentStatus === 'paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                        {pt.paymentStatus === 'paid' ? 'Paid' : 'Pay at Hospital'}
+                      </span>
+                    </div>
+                    <p className="text-[10.5px] text-slate-500 font-semibold mt-0.5 truncate">
+                      {pt.patientPhone} · Booked {pt.time}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <input
+                      type="text"
+                      placeholder="Token #"
+                      value={currentVal}
+                      onChange={e => setManualTokenInputs(prev => ({ ...prev, [pt.id]: e.target.value }))}
+                      onKeyDown={async (e) => {
+                        if (e.key === 'Enter' && currentVal.trim() && assigningId !== pt.id) {
+                          setAssigningId(pt.id);
+                          const res = await assignManualTokenNumber(pt.id, currentVal.trim());
+                          setAssigningId(null);
+                          if (!res.success) alert(res.message || 'Failed to assign token number');
+                        }
+                      }}
+                      className="w-20 px-2.5 py-1.5 border border-indigo-300 rounded-lg text-xs font-black text-slate-800 bg-indigo-50/40 focus:outline-none focus:border-indigo-600"
+                    />
+                    <button
+                      type="button"
+                      disabled={assigningId === pt.id || !currentVal.trim()}
+                      onClick={async () => {
+                        const val = currentVal.trim();
+                        if (!val) return;
+                        setAssigningId(pt.id);
+                        const res = await assignManualTokenNumber(pt.id, val);
+                        setAssigningId(null);
+                        if (!res.success) {
+                          alert(res.message || 'Failed to assign token number');
+                        } else {
+                          setManualTokenInputs(prev => ({ ...prev, [pt.id]: '' }));
+                        }
+                      }}
+                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-black cursor-pointer border-none shadow-xs"
+                    >
+                      {assigningId === pt.id ? 'Saving...' : 'Assign #'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* ── Compact Filter & Search Toolbar ─────────────────────────────── */}
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xs p-3 space-y-2.5 text-xs">
         {/* Row 1: Status Filter Tabs Strip */}
@@ -671,6 +757,25 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
             >
               All ({totalSessionDoctorTokens.length})
             </button>
+
+            {pendingAssignmentTokens.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setStatusTab('pending_assignment')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all flex items-center gap-1.5 ${
+                  statusTab === 'pending_assignment'
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                    : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                }`}
+              >
+                <span>Pending #</span>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                  statusTab === 'pending_assignment' ? 'bg-white/20 text-white' : 'bg-indigo-200 text-indigo-800'
+                }`}>
+                  {pendingAssignmentTokens.length}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -753,32 +858,43 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
           )}
         </div>
 
-        {/* Row 2: Secondary Filters & Search Box */}
+        {/* Row 2: IST Day-Wise Pills, Source Filter & Search Box */}
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Date Selector */}
-            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 px-2 py-1 rounded-xl">
-              <Calendar size={13} className="text-slate-400" />
-              <select
-                value={dateFilter}
-                onChange={e => setDateFilter(e.target.value as any)}
-                className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer border-none"
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {/* IST Day-Wise Filter Pills */}
+            {([
+              { key: 'today', label: `Today (${formatISTShortDate(todayStr)})` },
+              { key: 'tomorrow', label: `Tomorrow (${formatISTShortDate(tomorrowStr)})` },
+              { key: 'yesterday', label: 'Yesterday' },
+              { key: 'all', label: 'All Dates' },
+              { key: 'custom', label: 'Pick Date' }
+            ] as const).map(opt => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => {
+                  setDateFilter(opt.key);
+                  if (opt.key === 'custom' && !customDate) {
+                    setCustomDate(todayStr);
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer border transition-all ${
+                  dateFilter === opt.key
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
               >
-                <option value="today">Today</option>
-                <option value="all">All Dates</option>
-                <option value="tomorrow">Tomorrow</option>
-                <option value="yesterday">Yesterday</option>
-                <option value="custom">Custom Date</option>
-              </select>
-              {dateFilter === 'custom' && (
-                <input
-                  type="date"
-                  value={customDate}
-                  onChange={e => setCustomDate(e.target.value)}
-                  className="bg-white border border-slate-200 rounded px-1 text-[10px] font-bold outline-none"
-                />
-              )}
-            </div>
+                {opt.label}
+              </button>
+            ))}
+            {dateFilter === 'custom' && (
+              <input
+                type="date"
+                value={customDate || todayStr}
+                onChange={e => setCustomDate(e.target.value)}
+                className="bg-white border border-slate-300 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-700 outline-none focus:border-blue-500"
+              />
+            )}
 
             {/* Source Filter */}
             <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 px-2 py-1 rounded-xl">

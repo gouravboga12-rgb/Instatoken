@@ -1237,12 +1237,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       console.warn('Socket.io connection initialization error:', err);
     }
 
-    // 7. Periodic background sync (essential for Mobile WebView where WebSockets can sleep)
-    const syncInterval = setInterval(() => {
-      refreshHospitalData();
-    }, 15000);
-
-    // 8. Refresh immediately on return to app / tab focus
+    // 7. Pure Socket.io real-time sync: refresh once only when returning to the app / tab focus
     const handleVisibilityOrFocus = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         refreshHospitalData();
@@ -1257,7 +1252,6 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     return () => {
-      clearInterval(syncInterval);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       }
@@ -1412,7 +1406,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             departmentName: payload.departmentName || 'General Medicine',
             session: payload.session || 'morning',
             time: payload.time || '10:00 AM',
-            bookingDate: payload.bookingDate || payload.date || new Date().toISOString().split('T')[0],
+            bookingDate: payload.bookingDate || payload.date || getNowIST().dateStr,
             status: payload.status || 'booked',
             queuePosition: Math.max(1, prev.filter(t => t.doctorId === payload.doctorId && ['booked', 'waiting', 'checked-in'].includes(t.status)).length + 1),
             estimatedWait: payload.estimatedWait || payload.estimatedWaitTime || 15,
@@ -2087,8 +2081,8 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     paymentMethod?: 'Online' | 'Cash' | string;
     notes?: string;
   }): TokenRecord => {
-    const todayStr = new Date().toISOString().split('T')[0];
-    const timeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+    const todayStr = getNowIST().dateStr;
+    const timeStr = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true });
 
     // Scope strictly to target doctor, today's date, and shift session
     const docSessionTokens = tokens.filter(t =>
@@ -2409,7 +2403,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const targetToken = tokens.find(t => t.id === tokenId);
     if (!targetToken) return;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getNowIST().dateStr;
     const targetDocId = targetToken.doctorId;
     const targetSession = targetToken.session || 'morning';
     const targetTokNo = Number(targetToken.tokenNo || (targetToken as any).tokenNumber || 0);

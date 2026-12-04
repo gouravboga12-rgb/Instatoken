@@ -1190,6 +1190,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
       } else if (event.type === 'HOSPITAL_TOKEN_CALLED') {
+        if (typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'))) {
+          return;
+        }
         const { tokenNo, patientName, doctorName, hospitalName, patientPhone, phone } = event.data || {};
         const targetPhone = String(patientPhone || phone || '').replace(/\D/g, '').slice(-10);
         let myPhone = (user?.phone || '').replace(/\D/g, '').slice(-10);
@@ -1441,6 +1444,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       socket.on('token_called', (callPayload: any) => {
         if (!callPayload) return;
+        if (typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'))) {
+          return;
+        }
         const targetPhone = String(callPayload.patientPhone || '').replace(/\D/g, '').slice(-10);
 
         // Strict 1-to-1: ONLY trigger notification if this patient matches targetPhone
@@ -1740,41 +1746,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('insta_location', currentLocation);
   }, [currentLocation]);
 
-  // --- Dynamic Simulation: Advance Queue in Background ---
-  useEffect(() => {
-    const interval = setInterval(() => {
-      // Simulating a live hospital system where random doctor queues advance
-      setHospitals(prevHospitals => {
-        return prevHospitals.map(hosp => {
-          // 25% chance a random doctor in this hospital moves to next token
-          const updatedDoctors = hosp.doctors.map(doc => {
-            if (Math.random() < 0.15 && doc.currentQueue < doc.nextAvailableToken - 1) {
-              const newCurrent = doc.currentQueue + 1;
-              // Check if any active user appointments match this doctor & token
-              setTimeout(() => {
-                const affectedAppts = appointments.filter(
-                  appt => appt.hospitalId === hosp.id && appt.doctorId === doc.id && appt.tokenNumber === newCurrent && appt.status === 'booked'
-                );
-                affectedAppts.forEach(appt => {
-                  addNotification(
-                    "Your Turn is Next!",
-                    `Token #${appt.tokenNumber} for Dr. ${doc.name} at ${hosp.name} is now ACTIVE. Please proceed to the cabin.`,
-                    "warning"
-                  );
-                });
-              }, 100);
-
-              return { ...doc, currentQueue: newCurrent };
-            }
-            return doc;
-          });
-          return { ...hosp, doctors: updatedDoctors };
-        });
-      });
-    }, 45000); // Check/advance every 45s
-
-    return () => clearInterval(interval);
-  }, [appointments]);
+  // Real-time queue updates arrive via Socket.io (no background simulation polling)
 
   // --- Auth Functions ---
   const login = async (
