@@ -4,11 +4,12 @@ import { useApp } from '../../context/AppContext';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { HealthRecordsVault } from '../../components/patient/HealthRecordsVault';
+import { resolveAvatarSrc, getInitialsAvatarUrl, uploadProfilePhotoToS3 } from '../../utils/avatarUpload';
 import { 
   Bell, Settings, Camera, Edit2, Calendar,
   FileText, Heart, User,
   Shield, Trash2, LogOut, ChevronRight, AlertTriangle,
-  ArrowLeft, MapPin, Navigation, Loader2, CheckCircle2
+  ArrowLeft, MapPin, Navigation, Loader2, CheckCircle2, X
 } from 'lucide-react';
 
 export const Profile: React.FC = () => {
@@ -76,7 +77,31 @@ export const Profile: React.FC = () => {
   const [editPhone, setEditPhone] = useState(user?.phone || '');
   const [editEmail, setEditEmail] = useState(user?.email || '');
   const [editLocation, setEditLocation] = useState(user?.location || currentLocation || '');
+  const [editAvatar, setEditAvatar] = useState(user?.avatar || '');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarError, setAvatarError] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const quickAvatarInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleAvatarUpload = async (file: File, saveImmediately: boolean) => {
+    setAvatarError('');
+    setUploadingAvatar(true);
+    try {
+      const s3Url = await uploadProfilePhotoToS3(file);
+      setEditAvatar(s3Url);
+      if (saveImmediately) {
+        await updateUserProfile({ avatar: s3Url });
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to upload profile photo.';
+      setAvatarError(msg);
+      if (saveImmediately) {
+        alert(msg);
+      }
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const isDummyPhone = (phone?: string) => {
     if (!phone) return false;
@@ -104,6 +129,8 @@ export const Profile: React.FC = () => {
       setEditPhone(user.phone && !isDummyPhone(user.phone) ? user.phone : '');
       setEditEmail(user.email || '');
       setEditLocation(user.location || currentLocation || '');
+      setEditAvatar(user.avatar || '');
+      setAvatarError('');
     }
   }, [isEditProfileOpen, user]);
 
@@ -203,23 +230,48 @@ export const Profile: React.FC = () => {
         {/* User Info Row */}
         <div className="flex items-center gap-3.5 sm:gap-4 relative z-10">
           
-          {/* Avatar with Edit Camera Badge */}
+          {/* Avatar with Edit Camera Badge (Uploads directly to S3) */}
           <div className="relative shrink-0">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-white overflow-hidden bg-white/20 shadow-md">
+            <input
+              ref={quickAvatarInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              disabled={uploadingAvatar}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                await handleAvatarUpload(file, true);
+              }}
+            />
+            <div
+              onClick={() => !uploadingAvatar && quickAvatarInputRef.current?.click()}
+              title="Tap to update profile photo"
+              className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-white overflow-hidden bg-white/20 shadow-md cursor-pointer"
+            >
               <img 
-                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=300"
+                src={resolveAvatarSrc(user.avatar, user.name)}
                 alt={user.name}
                 className="w-full h-full object-cover"
                 onError={(e) => {
-                  (e.target as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=ffffff&color=2563EB&size=200&bold=true`;
+                  (e.target as HTMLImageElement).src = getInitialsAvatarUrl(user.name);
                 }}
               />
+              {uploadingAvatar && (
+                <div className="absolute inset-0 bg-slate-900/60 flex items-center justify-center">
+                  <Loader2 size={18} className="text-white animate-spin" />
+                </div>
+              )}
             </div>
             <button 
-              onClick={() => setIsEditProfileOpen(true)}
-              className="absolute bottom-0 right-0 w-6 h-6 bg-blue-600 border-2 border-white rounded-full flex items-center justify-center text-white cursor-pointer shadow-sm"
+              type="button"
+              onClick={() => quickAvatarInputRef.current?.click()}
+              disabled={uploadingAvatar}
+              title="Upload / Change Profile Photo"
+              className="absolute bottom-0 right-0 w-6 h-6 bg-blue-600 border-2 border-white rounded-full flex items-center justify-center text-white cursor-pointer shadow-sm disabled:opacity-60"
             >
-              <Camera size={11} />
+              {uploadingAvatar ? <Loader2 size={11} className="animate-spin" /> : <Camera size={11} />}
             </button>
           </div>
 
@@ -518,7 +570,8 @@ export const Profile: React.FC = () => {
                 name: editName.trim(),
                 phone: editPhone.trim(),
                 email: editEmail.trim(),
-                location: editLocation.trim()
+                location: editLocation.trim(),
+                avatar: editAvatar
               });
               setIsEditProfileOpen(false);
             } catch (err: any) {
@@ -529,6 +582,58 @@ export const Profile: React.FC = () => {
           }} 
           className="space-y-4 text-left"
         >
+          {/* Profile Photo Editor inside Modal */}
+          <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+            <div className="relative w-14 h-14 rounded-full border-2 border-white shadow-sm overflow-hidden bg-blue-50 shrink-0">
+              <img
+                src={resolveAvatarSrc(editAvatar, editName || user.name)}
+                alt={editName || user.name}
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = getInitialsAvatarUrl(editName || user.name);
+                }}
+              />
+              {uploadingAvatar && (
+                <div className="absolute inset-0 bg-slate-900/50 flex items-center justify-center">
+                  <Loader2 size={16} className="text-white animate-spin" />
+                </div>
+              )}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-extrabold text-slate-800">Profile Photo</p>
+              <p className="text-[10px] text-slate-500 font-medium">Stored securely in AWS S3</p>
+              <div className="flex items-center gap-2 mt-1.5">
+                <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold cursor-pointer transition-colors">
+                  <Camera size={11} />
+                  <span>{uploadingAvatar ? 'Uploading...' : (editAvatar ? 'Change Photo' : 'Upload Photo')}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingAvatar}
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      await handleAvatarUpload(file, false);
+                    }}
+                  />
+                </label>
+                {editAvatar && !uploadingAvatar && (
+                  <button
+                    type="button"
+                    onClick={() => setEditAvatar('')}
+                    className="inline-flex items-center gap-0.5 text-[10px] font-bold text-red-600 hover:text-red-700 cursor-pointer bg-transparent border-none p-1"
+                  >
+                    <X size={11} /> Remove
+                  </button>
+                )}
+              </div>
+              {avatarError && (
+                <p className="text-[10px] font-bold text-red-600 mt-1">{avatarError}</p>
+              )}
+            </div>
+          </div>
           <div className="space-y-1">
             <label className="text-[10px] font-bold text-slate-700 uppercase">Full Name</label>
             <input 

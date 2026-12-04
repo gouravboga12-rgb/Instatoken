@@ -69,7 +69,8 @@ export const verifyCustomerOtpClient = async (
   otp: string,
   name?: string,
   email?: string,
-  mode?: 'login' | 'signup'
+  mode?: 'login' | 'signup',
+  avatar?: string
 ): Promise<{ success: boolean; message: string; customer?: any; needName?: boolean; isNewUser?: boolean; notFound?: boolean }> => {
   try {
     const res = await fetch('/api/customers/otp-auth', {
@@ -80,7 +81,8 @@ export const verifyCustomerOtpClient = async (
         otp: otp.trim(),
         name: name?.trim(),
         email: email?.trim(),
-        mode
+        mode,
+        ...(avatar && avatar.trim() ? { avatar: avatar.trim() } : {})
       }),
     });
 

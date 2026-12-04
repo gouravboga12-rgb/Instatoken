@@ -13,6 +13,7 @@ import {
 import { TokenPaymentModal } from '../../components/hospital/TokenPaymentModal';
 import { broadcastGlobalSync } from '../../utils/syncBus';
 import { getNowIST, isSessionExpiredInIST } from '../../utils/timeZone';
+import { resolveAvatarSrc, getInitialsAvatarUrl } from '../../utils/avatarUpload';
 
 const statusColors: Record<string, string> = {
   booked: 'bg-blue-50 text-blue-700 border border-blue-200',
@@ -1405,9 +1406,17 @@ const ReadmissionModal: React.FC<{
           {/* Patient Card */}
           <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-100 space-y-2">
             <div className="flex items-center justify-between">
-              <div>
-                <span className="font-extrabold text-slate-900 text-sm">{token.patientName}</span>
-                <span className="text-xs text-slate-500 ml-2 font-medium">({token.patientAge} {token.patientAgeUnit || 'Yrs'} · {token.patientGender})</span>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={resolveAvatarSrc(token.patientAvatar, token.patientName)}
+                  alt={token.patientName}
+                  onError={(e) => { (e.target as HTMLImageElement).src = getInitialsAvatarUrl(token.patientName); }}
+                  className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                />
+                <div className="min-w-0">
+                  <span className="font-extrabold text-slate-900 text-sm">{token.patientName}</span>
+                  <span className="text-xs text-slate-500 ml-2 font-medium">({token.patientAge} {token.patientAgeUnit || 'Yrs'} · {token.patientGender})</span>
+                </div>
               </div>
               <span className="text-[10px] font-black bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">
                 Original #{token.tokenNo}
@@ -1643,9 +1652,12 @@ const PatientFileModal: React.FC<{
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-black text-base">
-              <User size={20} />
-            </div>
+            <img
+              src={resolveAvatarSrc(token.patientAvatar, token.patientName)}
+              alt={token.patientName}
+              onError={(e) => { (e.target as HTMLImageElement).src = getInitialsAvatarUrl(token.patientName); }}
+              className="w-11 h-11 rounded-2xl object-cover border border-blue-100 shrink-0"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-black text-slate-800">{token.patientName}</h3>

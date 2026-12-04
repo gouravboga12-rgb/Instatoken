@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useHospital } from '../../context/HospitalContext';
+import { resolveAvatarSrc, getInitialsAvatarUrl } from '../../utils/avatarUpload';
 import {
   Users, Ticket, Stethoscope, Wifi,
   UserPlus, Search,
@@ -464,10 +465,20 @@ export const HospitalDashboard: React.FC = () => {
 
                       {/* Patient Details */}
                       <td className="py-3.5 px-4">
-                        <span className="font-extrabold text-slate-800 block leading-tight">{t.patientName}</span>
-                        <span className="text-[10px] text-slate-400 block mt-0.5">
-                          {t.patientAgeDisplay || (t.patientAge ? `${t.patientAge}y` : '')} {t.patientGender ? `· ${t.patientGender}` : ''} {t.patientPhone ? `· ${t.patientPhone}` : ''}
-                        </span>
+                        <div className="flex items-center gap-2.5">
+                          <img
+                            src={resolveAvatarSrc(t.patientAvatar, t.patientName)}
+                            alt={t.patientName}
+                            onError={(e) => { (e.target as HTMLImageElement).src = getInitialsAvatarUrl(t.patientName); }}
+                            className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <span className="font-extrabold text-slate-800 block leading-tight truncate">{t.patientName}</span>
+                            <span className="text-[10px] text-slate-400 block mt-0.5">
+                              {t.patientAgeDisplay || (t.patientAge ? `${t.patientAge}y` : '')} {t.patientGender ? `· ${t.patientGender}` : ''} {t.patientPhone ? `· ${t.patientPhone}` : ''}
+                            </span>
+                          </div>
+                        </div>
                       </td>
 
                       {/* Doctor */}

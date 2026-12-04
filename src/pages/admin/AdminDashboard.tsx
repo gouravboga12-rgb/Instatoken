@@ -19,6 +19,7 @@ import { AdsInquiries } from './AdsInquiries';
 import { HospitalPayoutsManagement } from './HospitalPayoutsManagement';
 import { HospitalCategories } from './HospitalCategories';
 import { HOSPITAL_CATEGORIES, type HospitalCategoryOption } from '../../utils/hospitalCategories';
+import { resolveAvatarSrc, getInitialsAvatarUrl } from '../../utils/avatarUpload';
 import { Layers } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -1763,8 +1764,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
                       {/* Avatar, Name, Email, Status */}
                       <div className="flex items-start gap-3">
                         <img 
-                          src={cust.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"} 
-                          alt={cust.name} 
+                          src={resolveAvatarSrc(cust.avatar, cust.name)} 
+                          alt={cust.name}
+                          onError={(e) => { (e.target as HTMLImageElement).src = getInitialsAvatarUrl(cust.name); }}
                           className="w-10 h-10 rounded-full object-cover shrink-0 border border-slate-200" 
                         />
                         <div className="flex-1 min-w-0">
@@ -1860,8 +1862,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-3">
                                 <img 
-                                  src={cust.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"} 
-                                  alt={cust.name} 
+                                  src={resolveAvatarSrc(cust.avatar, cust.name)} 
+                                  alt={cust.name}
+                                  onError={(e) => { (e.target as HTMLImageElement).src = getInitialsAvatarUrl(cust.name); }}
                                   className="w-10 h-10 rounded-full object-cover shrink-0 border border-slate-200" 
                                 />
                                 <div>
@@ -3023,8 +3026,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
             <div className="bg-slate-900 text-white p-5 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <img 
-                  src={selectedCustomerModal.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"} 
-                  alt={selectedCustomerModal.name} 
+                  src={resolveAvatarSrc(selectedCustomerModal.avatar, selectedCustomerModal.name)} 
+                  alt={selectedCustomerModal.name}
+                  onError={(e) => { (e.target as HTMLImageElement).src = getInitialsAvatarUrl(selectedCustomerModal.name); }}
                   className="w-12 h-12 rounded-full object-cover border-2 border-blue-500" 
                 />
                 <div>

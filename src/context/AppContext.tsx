@@ -8,6 +8,7 @@ import { INDIAN_STATES, getDistricts } from '../utils/geoHierarchy';
 import type { GeoLocationDetails, BannerRecord } from '../utils/geoHierarchy';
 import { HOSPITAL_CATEGORIES, type HospitalCategoryOption } from '../utils/hospitalCategories';
 import { verifyCustomerOtpClient } from '../utils/otpService';
+import { cleanAvatarUrl } from '../utils/avatarUpload';
 
 export interface FamilyMember {
   id: string;
@@ -38,6 +39,7 @@ export interface UserProfile {
   lat?: number;
   lng?: number;
   address?: string;
+  avatar?: string;
 }
 
 export interface Appointment {
@@ -118,8 +120,8 @@ interface AppContextType {
   updateUserLocation: (locationName: string, coords?: { lat: number; lng: number }) => Promise<void>;
   getOrCreateCustomerAccount: (name: string, phone: string, email?: string) => CustomerAccount;
   login: (emailOrPhone: string, passwordOrOtp: string, optionalName?: string, isGoogleAuth?: boolean, googleProfile?: any) => Promise<boolean> | boolean;
-  loginWithPhoneOtp: (phone: string, otp: string, name?: string, email?: string, mode?: 'login' | 'signup') => Promise<{ success: boolean; isNewUser?: boolean; needName?: boolean; notFound?: boolean; message?: string }>;
-  signup: (name: string, email: string, phone: string, password?: string) => Promise<boolean> | boolean;
+  loginWithPhoneOtp: (phone: string, otp: string, name?: string, email?: string, mode?: 'login' | 'signup', avatar?: string) => Promise<{ success: boolean; isNewUser?: boolean; needName?: boolean; notFound?: boolean; message?: string }>;
+  signup: (name: string, email: string, phone: string, password?: string, avatar?: string) => Promise<boolean> | boolean;
   logout: () => void;
   addFamilyMember: (name: string, age: number, gender: string, relationship: string) => void;
   removeFamilyMember: (id: string) => void;
@@ -168,7 +170,7 @@ interface AppContextType {
   clearNotifications: () => void;
   markNotificationsAsRead: () => void;
   purchaseSubscription: (planName: string, price: number, durationDays: number) => void;
-  detectAndSetLocation: () => void;
+  detectAndSetLocation: () => Promise<boolean>;
   deleteAppointment: (id: string) => void;
   clearPastHistory: () => void;
   userGeoHierarchy: GeoLocationDetails | null;
@@ -908,14 +910,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     name: matched.name || prev.name,
                     phone: resolvedPhone,
                     email: resolvedEmail,
-                    location: matched.location || prev.location
+                    location: matched.location || prev.location,
+                    avatar: cleanAvatarUrl(matched.avatar) || cleanAvatarUrl(prev.avatar)
                   } : null);
                   localStorage.setItem('insta_user', JSON.stringify({
                     ...parsed,
                     name: matched.name || parsed.name,
                     phone: resolvedPhone,
                     email: resolvedEmail,
-                    location: matched.location || parsed.location
+                    location: matched.location || parsed.location,
+                    avatar: cleanAvatarUrl(matched.avatar) || cleanAvatarUrl(parsed.avatar)
                   }));
                 }
               }
@@ -1702,10 +1706,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           },
           location: cust.location,
           lat: cust.lat,
-          lng: cust.lng
+          lng: cust.lng,
+          avatar: cleanAvatarUrl(cust.avatar)
         };
         setUser(profile);
         localStorage.setItem('insta_user', JSON.stringify(profile));
+        try { sessionStorage.setItem('insta_post_login_location_prompt', '1'); } catch {}
 
         setCustomers(prev => {
           const idx = prev.findIndex(c => c.id === cust.id || (cust.phone && c.phone === cust.phone));
@@ -1745,6 +1751,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         email: cleanInput.includes('@') ? cleanInput : 'user@gmail.com',
         phone: existing?.phone || '',
         role: 'patient',
+        location: existing?.location,
+        avatar: cleanAvatarUrl(googleProfile?.picture) || cleanAvatarUrl(existing?.avatar),
         savedHospitals: existing?.bookings?.map(b => b.hospitalId) || [],
         savedDoctors: [],
         familyMembers: (existing as any)?.familyMembers || [],
@@ -1756,6 +1764,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       setUser(profile);
       localStorage.setItem('insta_user', JSON.stringify(profile));
+      try { sessionStorage.setItem('insta_post_login_location_prompt', '1'); } catch {}
       addNotification("Logged in with Google", `Welcome, ${gName}!`, "success");
       return true;
     }
@@ -1777,6 +1786,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? existing.phone 
         : (!cleanInput.includes('@') && !isDummyPhone(cleanInput) ? cleanInput : ""),
       role: "patient",
+      avatar: cleanAvatarUrl(existing.avatar),
+      location: existing.location,
       savedHospitals: existing.bookings?.map(b => b.hospitalId) || [],
       savedDoctors: [],
       familyMembers: (existing as any)?.familyMembers || [],
@@ -1788,13 +1799,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setUser(profile);
     localStorage.setItem('insta_user', JSON.stringify(profile));
+    try { sessionStorage.setItem('insta_post_login_location_prompt', '1'); } catch {}
     addNotification("Logged in Successfully", `Welcome back, ${existing.name}!`, "success");
     return true;
   };
 
-  const loginWithPhoneOtp = async (phone: string, otp: string, name?: string, email?: string, mode?: 'login' | 'signup'): Promise<{ success: boolean; isNewUser?: boolean; needName?: boolean; notFound?: boolean; message?: string }> => {
+  const loginWithPhoneOtp = async (phone: string, otp: string, name?: string, email?: string, mode?: 'login' | 'signup', avatar?: string): Promise<{ success: boolean; isNewUser?: boolean; needName?: boolean; notFound?: boolean; message?: string }> => {
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-    const res = await verifyCustomerOtpClient(cleanPhone, otp, name, email, mode);
+    const res = await verifyCustomerOtpClient(cleanPhone, otp, name, email, mode, avatar);
 
     if (!res.success) {
       throw new Error(res.message || 'OTP verification failed');
@@ -1823,11 +1835,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
         location: cust.location,
         lat: cust.lat,
-        lng: cust.lng
+        lng: cust.lng,
+        avatar: cleanAvatarUrl(cust.avatar) || cleanAvatarUrl(avatar)
       };
 
       setUser(profile);
       localStorage.setItem('insta_user', JSON.stringify(profile));
+      try { sessionStorage.setItem('insta_post_login_location_prompt', '1'); } catch {}
 
       setCustomers(prev => {
         const idx = prev.findIndex(c => c.id === cust.id || c.phone.replace(/\D/g, '').slice(-10) === cleanPhone);
@@ -1849,17 +1863,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: true };
   };
 
-  const signup = async (name: string, email: string, phone: string, password?: string): Promise<boolean> => {
+  const signup = async (name: string, email: string, phone: string, password?: string, avatar?: string): Promise<boolean> => {
     const cleanName = name.trim();
     const cleanEmail = email.trim();
     const cleanPhone = phone.trim();
     const cleanPassword = password ? String(password) : '';
+    const cleanAvatar = cleanAvatarUrl(avatar);
 
     const profile: UserProfile = {
       name: cleanName,
       email: cleanEmail,
       phone: cleanPhone,
       role: 'patient',
+      avatar: cleanAvatar,
       savedHospitals: [],
       savedDoctors: [],
       familyMembers: [],
@@ -1871,6 +1887,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setUser(profile);
     localStorage.setItem('insta_user', JSON.stringify(profile));
+    try { sessionStorage.setItem('insta_post_login_location_prompt', '1'); } catch {}
 
     // Save directly to Backend
     try {
@@ -1881,7 +1898,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           name: cleanName,
           email: cleanEmail,
           phone: cleanPhone,
-          password: cleanPassword
+          password: cleanPassword,
+          ...(cleanAvatar ? { avatar: cleanAvatar } : {})
         })
       });
       const data = await res.json();
@@ -2340,7 +2358,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           location: patientDetails.address || "Koramangala, Bengaluru",
           joinedDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
           status: 'active',
-          avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+          avatar: "",
           bookings: [newBookingObj]
         };
         return [newCust, ...prev];
@@ -2932,6 +2950,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             phone: updates.phone !== undefined ? updates.phone : c.phone,
             email: updates.email !== undefined ? updates.email : c.email,
             location: updates.location !== undefined ? updates.location : c.location,
+            avatar: updates.avatar !== undefined ? cleanAvatarUrl(updates.avatar) : cleanAvatarUrl(c.avatar),
             lat: targetLat ?? c.lat,
             lng: targetLng ?? c.lng
           };
@@ -2946,6 +2965,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           phone: updates.phone || oldUser?.phone || '',
           email: updates.email || oldUser?.email || '',
           location: updates.location || oldUser?.location || currentLocation,
+          avatar: updates.avatar !== undefined ? cleanAvatarUrl(updates.avatar) : cleanAvatarUrl(oldUser?.avatar),
           lat: targetLat,
           lng: targetLng,
           joinedDate: new Date().toISOString().split('T')[0],
@@ -2966,6 +2986,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         phone: updates.phone !== undefined ? updates.phone : oldUser?.phone,
         email: updates.email !== undefined ? updates.email : oldUser?.email,
         location: updates.location !== undefined ? updates.location : (oldUser?.location || currentLocation),
+        ...(updates.avatar !== undefined ? { avatar: cleanAvatarUrl(updates.avatar) } : (oldUser?.avatar ? { avatar: cleanAvatarUrl(oldUser.avatar) } : {})),
         lat: targetLat !== undefined ? targetLat : oldUser?.lat,
         lng: targetLng !== undefined ? targetLng : oldUser?.lng,
         familyMembers: updates.familyMembers || oldUser?.familyMembers,
@@ -2995,6 +3016,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             location: cust.location || updates.location || oldUser?.location || currentLocation,
             lat: cust.lat ?? targetLat ?? oldUser?.lat,
             lng: cust.lng ?? targetLng ?? oldUser?.lng,
+            avatar: updates.avatar !== undefined ? cleanAvatarUrl(updates.avatar) : cleanAvatarUrl(cust.avatar),
             role: oldUser?.role || 'patient',
             savedHospitals: cust.savedHospitals || updates.savedHospitals || oldUser?.savedHospitals || [],
             savedDoctors: cust.savedDoctors || updates.savedDoctors || oldUser?.savedDoctors || [],
@@ -3150,38 +3172,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [user]);
 
-  const detectAndSetLocation = () => {
+  const detectAndSetLocation = async (): Promise<boolean> => {
     // 1. If running inside native Android/iOS WebView container, trigger native device GPS
     if (typeof window !== 'undefined' && (window as any).ReactNativeWebView) {
       try {
         (window as any).ReactNativeWebView.postMessage(JSON.stringify({ type: 'REQUEST_GPS_LOCATION' }));
-        return;
+        return true;
       } catch (e) {}
     }
 
-    // 2. Web browser: use navigator.geolocation
+    // 2. Web browser: use navigator.geolocation with fresh high-accuracy fix
     if (!navigator.geolocation) {
       addNotification("Location Notice", "Location service is unavailable on your browser. Please select your city from the top menu.", "warning");
-      return;
+      return false;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude, accuracy } = position.coords;
-        await applyDetectedLocation(latitude, longitude, accuracy);
-      },
-      async (err) => {
-        console.warn('Browser geolocation error:', err?.message);
-        if (err.code === 1) {
-          addNotification("Location Permission Denied", "Please allow location access in your browser or select your area from the menu.", "warning");
-        } else if (err.code === 2) {
-          addNotification("Device Location Off", "Please turn on GPS / Location on your device to detect your exact area.", "warning");
-        } else {
-          addNotification("Location Notice", "GPS location timed out. Please select your city from the location menu.", "warning");
-        }
-      },
-      { timeout: 15000, maximumAge: 30000, enableHighAccuracy: true }
-    );
+    return await new Promise<boolean>((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const { latitude, longitude, accuracy } = position.coords;
+          await applyDetectedLocation(latitude, longitude, accuracy);
+          resolve(true);
+        },
+        async (err) => {
+          console.warn('Browser geolocation error:', err?.message);
+          if (err.code === 1) {
+            addNotification("Location Permission Denied", "Please allow location access in your browser or select your area from the menu.", "warning");
+          } else if (err.code === 2) {
+            addNotification("Device Location Off", "Please turn on GPS / Location on your device to detect your exact area.", "warning");
+          } else {
+            addNotification("Location Notice", "GPS location timed out. Please select your city from the location menu.", "warning");
+          }
+          resolve(false);
+        },
+        { timeout: 15000, maximumAge: 0, enableHighAccuracy: true }
+      );
+    });
   };
 
   const refreshAppointments = async (): Promise<Appointment[]> => {

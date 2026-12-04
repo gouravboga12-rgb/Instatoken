@@ -1773,7 +1773,7 @@ app.post('/api/auth/hospital-otp-signup', async (req, res) => {
 // POST /api/customers/otp-auth (Login & Registration for Patients via Mobile OTP)
 app.post('/api/customers/otp-auth', async (req, res) => {
   try {
-    const { phone, otp, name, email, mode } = req.body;
+    const { phone, otp, name, email, mode, avatar } = req.body;
     if (!phone || !otp) {
       return res.status(400).json({ success: false, message: 'Phone number and OTP code are required.' });
     }
@@ -1814,6 +1814,8 @@ app.post('/api/customers/otp-auth', async (req, res) => {
         ? email.trim().toLowerCase() 
         : `${normPhone}@patient.instatoken.in`;
 
+      const cleanAvatar = (typeof avatar === 'string' && avatar.trim() && !avatar.includes('1534528741775')) ? avatar.trim() : '';
+
       customer = {
         id: `cust-${Date.now()}`,
         name: cleanName,
@@ -1823,7 +1825,7 @@ app.post('/api/customers/otp-auth', async (req, res) => {
         location: 'Hyderabad, Telangana',
         joinedDate: new Date().toISOString().split('T')[0],
         status: 'active',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+        avatar: cleanAvatar,
         familyMembers: [],
         savedDoctors: [],
         savedHospitals: [],
@@ -1868,6 +1870,13 @@ app.post('/api/customers/otp-auth', async (req, res) => {
     }
     if (email && typeof email === 'string' && email.trim() && (!customer.email || customer.email.endsWith('@patient.instatoken.in'))) {
       customer.email = email.trim().toLowerCase();
+      custChanged = true;
+    }
+    if (typeof avatar === 'string' && avatar.trim() && !avatar.includes('1534528741775') && (!customer.avatar || customer.avatar.includes('1534528741775'))) {
+      customer.avatar = avatar.trim();
+      custChanged = true;
+    } else if (customer.avatar && customer.avatar.includes('1534528741775')) {
+      customer.avatar = '';
       custChanged = true;
     }
 
@@ -2742,6 +2751,26 @@ app.post('/api/hospitals/:id/schedules', requireHospitalAuth, async (req, res) =
   res.json({ success: true, hospitalId: id, schedule });
 });
 
+// ─── Customer Avatar Sanitization & Phone Lookup Helpers ──────────────────────
+const sanitizeCustomerAvatar = (url) => {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.includes('1534528741775')) return '';
+  return trimmed;
+};
+
+const buildCustomerAvatarMap = (customers = []) => {
+  const map = new Map();
+  (customers || []).forEach(c => {
+    const cleanPhone = String(c?.phone || '').replace(/\D/g, '').slice(-10);
+    const av = sanitizeCustomerAvatar(c?.avatar);
+    if (cleanPhone && av && !map.has(cleanPhone)) {
+      map.set(cleanPhone, av);
+    }
+  });
+  return map;
+};
+
 // ─── PHASE 20: Patients Management Endpoint ──────────────────────────────────
 // Ensures patient information is correctly connected: Hospital -> Doctor -> Token/Booking -> Customer
 // Strictly isolated: A hospital cannot access another hospital's patients
@@ -2917,11 +2946,16 @@ app.get('/api/hospitals/:hospitalId/patients', requireHospitalAuth, async (req, 
     }
   });
 
-  let resultPatients = Array.from(patientMap.values()).map(p => ({
-    ...p,
-    doctorVisits: p.doctorVisits instanceof Map ? Array.from(p.doctorVisits.values()) : (Array.isArray(p.doctorVisits) ? p.doctorVisits : []),
-    tokenHistory: (p.tokenHistory || []).sort((a, b) => (b.tokenNo || 0) - (a.tokenNo || 0))
-  }));
+  const avatarByPhone = buildCustomerAvatarMap(store.customers || []);
+  let resultPatients = Array.from(patientMap.values()).map(p => {
+    const cleanPhone = String(p.phone || '').replace(/\D/g, '').slice(-10);
+    return {
+      ...p,
+      avatar: sanitizeCustomerAvatar(p.avatar) || (cleanPhone ? avatarByPhone.get(cleanPhone) : '') || '',
+      doctorVisits: p.doctorVisits instanceof Map ? Array.from(p.doctorVisits.values()) : (Array.isArray(p.doctorVisits) ? p.doctorVisits : []),
+      tokenHistory: (p.tokenHistory || []).sort((a, b) => (b.tokenNo || 0) - (a.tokenNo || 0))
+    };
+  });
 
   // Apply filters strictly
   if (doctorId && doctorId !== 'all') {
@@ -3110,7 +3144,7 @@ app.get('/api/customers/profile', async (req, res) => {
 // POST /api/customers/signup - Register new customer with password
 app.post('/api/customers/signup', async (req, res) => {
   try {
-    const { name, email, phone, password } = req.body;
+    const { name, email, phone, password, avatar } = req.body;
     if (!name || !email || !phone || !password) {
       return res.status(400).json({ success: false, message: 'Name, email, phone, and password are required.' });
     }
@@ -3155,7 +3189,7 @@ app.post('/api/customers/signup', async (req, res) => {
       location: 'Hyderabad, Telangana',
       joinedDate: new Date().toISOString().split('T')[0],
       status: 'active',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+      avatar: sanitizeCustomerAvatar(avatar),
       familyMembers: [],
       savedDoctors: [],
       savedHospitals: [],
@@ -3224,7 +3258,7 @@ app.post('/api/customers/login', async (req, res) => {
           location: 'Hyderabad, Telangana',
           joinedDate: new Date().toISOString().split('T')[0],
           status: 'active',
-          avatar: googleProfile?.picture || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+          avatar: sanitizeCustomerAvatar(googleProfile?.picture),
           familyMembers: [],
           savedDoctors: [],
           savedHospitals: [],
@@ -3320,7 +3354,7 @@ app.post('/api/customers/reset-password', async (req, res) => {
 // POST /api/customers/profile - Update / Save customer profile in AWS RDS
 app.post('/api/customers/profile', async (req, res) => {
   try {
-    const { id, name, phone, email, location, lat, lng, familyMembers, savedDoctors, savedHospitals, subscription, medicalRecords, oldPhone, oldEmail } = req.body;
+    const { id, name, phone, email, location, lat, lng, avatar, familyMembers, savedDoctors, savedHospitals, subscription, medicalRecords, oldPhone, oldEmail } = req.body;
     const store = await getUnifiedStore();
     store.customers = store.customers || [];
 
@@ -3356,7 +3390,7 @@ app.post('/api/customers/profile', async (req, res) => {
       lng: lng !== undefined && lng !== null ? Number(lng) : (existing?.lng || null),
       joinedDate: existing?.joinedDate || new Date().toISOString().split('T')[0],
       status: existing?.status || 'active',
-      avatar: existing?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+      avatar: avatar !== undefined ? sanitizeCustomerAvatar(avatar) : sanitizeCustomerAvatar(existing?.avatar),
       familyMembers: familyMembers || existing?.familyMembers || [],
       savedDoctors: savedDoctors || existing?.savedDoctors || [],
       savedHospitals: savedHospitals || existing?.savedHospitals || [],
@@ -3397,6 +3431,7 @@ app.post('/api/customers/profile', async (req, res) => {
     }
 
     await saveUnifiedStore(store);
+    try { io.emit('customer_updated', updatedCustomer); } catch (_) {}
     console.log(`✅ Saved customer profile to AWS RDS: ${updatedCustomer.name} (${updatedCustomer.phone}, ${updatedCustomer.email})`);
     res.json({ success: true, customer: updatedCustomer, message: 'Customer profile saved to AWS RDS' });
   } catch (err) {
@@ -3845,7 +3880,14 @@ app.get('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, re
     tokens = tokens.filter(t => String(t.type || '').toLowerCase() === typeLower);
   }
 
-  res.json({ success: true, hospitalId, total: tokens.length, tokens });
+  const avatarByPhone = buildCustomerAvatarMap(store.customers || []);
+  const enrichedTokens = tokens.map(t => {
+    const cleanPhone = String(t.patientPhone || t.phone || '').replace(/\D/g, '').slice(-10);
+    const av = sanitizeCustomerAvatar(t.patientAvatar) || (cleanPhone ? avatarByPhone.get(cleanPhone) : '') || '';
+    return av ? { ...t, patientAvatar: av } : t;
+  });
+
+  res.json({ success: true, hospitalId, total: enrichedTokens.length, tokens: enrichedTokens });
 });
 
 app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, res) => {
@@ -7219,11 +7261,16 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
     const ext = path.extname(req.file.originalname) || '.jpg';
     const cleanExt = ext.toLowerCase();
     const isVideo = req.file.mimetype && req.file.mimetype.startsWith('video/');
-    const folder = isVideo ? 'banner-videos' : 'banners';
-    const key = `${folder}/banner-${Date.now()}-${Math.random().toString(36).substring(2, 7)}${cleanExt}`;
+    const requestedFolder = typeof req.body?.folder === 'string' ? req.body.folder.trim().toLowerCase() : '';
+    const allowedFolders = new Set(['profile-photos', 'hospital-photos', 'banners', 'banner-videos']);
+    const folder = isVideo
+      ? 'banner-videos'
+      : (allowedFolders.has(requestedFolder) ? requestedFolder : 'banners');
+    const prefix = folder === 'profile-photos' ? 'avatar' : (folder === 'hospital-photos' ? 'hospital' : 'banner');
+    const key = `${folder}/${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}${cleanExt}`;
     try {
       const publicUrl = await uploadFile(key, req.file.buffer, req.file.mimetype || 'image/jpeg');
-      console.log('✅ Uploaded banner media to S3:', publicUrl);
+      console.log(`✅ Uploaded ${folder} media to S3:`, publicUrl);
       return res.json({ success: true, url: publicUrl, source: 's3', mediaType: isVideo ? 'video' : 'image' });
     } catch (s3Err) {
       console.warn('⚠️ S3 upload failed, returning base64 fallback:', s3Err.message);

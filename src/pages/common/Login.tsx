@@ -13,9 +13,13 @@ import {
   RefreshCw, 
   Mail, 
   Zap, 
-  Headphones 
+  Headphones,
+  Camera,
+  Loader2,
+  X
 } from 'lucide-react';
 import { sendSmsOtpClient, normalizePhoneInput } from '../../utils/otpService';
+import { uploadProfilePhotoToS3 } from '../../utils/avatarUpload';
 import { useGoogleLogin } from '@react-oauth/google';
 
 interface LoginProps {
@@ -42,6 +46,8 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
 
   const [error, setError] = useState('');
@@ -171,7 +177,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
     setLoading(true);
     try {
       const clean10 = normalizePhoneInput(phone);
-      const res = await loginWithPhoneOtp(clean10, code, name.trim(), email.trim(), mode);
+      const res = await loginWithPhoneOtp(clean10, code, name.trim(), email.trim(), mode, avatarUrl || undefined);
 
       if (res.needName) {
         setMode('signup');
@@ -336,26 +342,83 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
       {/* STEP 1: FORM INPUT (LOGIN OR SIGNUP) */}
       {step === 'form' && (
         <form onSubmit={handleSendOtp} className="space-y-4">
-          {/* Full Name in signup mode */}
+          {/* Optional Profile Photo & Full Name in signup mode */}
           {mode === 'signup' && (
-            <div className="space-y-1.5 text-left">
-              <label className="block text-xs sm:text-[13px] font-black text-[#0f172a] font-heading tracking-tight">
-                Full Name *
-              </label>
-              <div className="relative flex items-center bg-[#f8faff] border border-blue-200/90 rounded-2xl px-3.5 py-3 hover:border-blue-400 focus-within:border-blue-600 focus-within:ring-4 focus-within:ring-blue-100 focus-within:bg-white transition-all shadow-xs">
-                <User className="w-4 h-4 text-blue-600 shrink-0" />
-                <div className="h-5 w-[1.5px] bg-slate-200 mx-3 shrink-0" />
-                <input 
-                  type="text" 
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Gourav"
-                  required
-                  autoFocus
-                  className="w-full bg-transparent text-sm font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none tracking-wide"
-                />
+            <>
+              <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-[#f8faff] border border-blue-200/80 text-left">
+                <div className="relative w-14 h-14 rounded-full bg-blue-100 border-2 border-white shadow-sm overflow-hidden flex items-center justify-center shrink-0">
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt="Profile preview" className="w-full h-full object-cover" />
+                  ) : (
+                    <User className="w-6 h-6 text-blue-500" />
+                  )}
+                  {uploadingAvatar && (
+                    <div className="absolute inset-0 bg-slate-900/50 flex items-center justify-center">
+                      <Loader2 className="w-4 h-4 text-white animate-spin" />
+                    </div>
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-black text-[#0f172a]">Profile Photo (Optional)</p>
+                  <p className="text-[10px] text-slate-500 font-medium">Shown on your account, hospital passes &amp; check-in</p>
+                  <div className="flex items-center gap-2 mt-1.5">
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold cursor-pointer transition-colors">
+                      <Camera size={11} />
+                      <span>{uploadingAvatar ? 'Uploading...' : (avatarUrl ? 'Change Photo' : 'Upload Photo')}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={uploadingAvatar}
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setError('');
+                          setUploadingAvatar(true);
+                          try {
+                            const url = await uploadProfilePhotoToS3(file);
+                            setAvatarUrl(url);
+                          } catch (err: any) {
+                            setError(err?.message || 'Failed to upload profile photo.');
+                          } finally {
+                            setUploadingAvatar(false);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                    </label>
+                    {avatarUrl && !uploadingAvatar && (
+                      <button
+                        type="button"
+                        onClick={() => setAvatarUrl('')}
+                        className="inline-flex items-center gap-0.5 text-[10px] font-bold text-red-600 hover:text-red-700 cursor-pointer bg-transparent border-none p-1"
+                      >
+                        <X size={11} /> Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
+
+              <div className="space-y-1.5 text-left">
+                <label className="block text-xs sm:text-[13px] font-black text-[#0f172a] font-heading tracking-tight">
+                  Full Name *
+                </label>
+                <div className="relative flex items-center bg-[#f8faff] border border-blue-200/90 rounded-2xl px-3.5 py-3 hover:border-blue-400 focus-within:border-blue-600 focus-within:ring-4 focus-within:ring-blue-100 focus-within:bg-white transition-all shadow-xs">
+                  <User className="w-4 h-4 text-blue-600 shrink-0" />
+                  <div className="h-5 w-[1.5px] bg-slate-200 mx-3 shrink-0" />
+                  <input 
+                    type="text" 
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Gourav"
+                    required
+                    autoFocus
+                    className="w-full bg-transparent text-sm font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none tracking-wide"
+                  />
+                </div>
+              </div>
+            </>
           )}
 
           {/* Mobile Number Field with +91 country selector */}

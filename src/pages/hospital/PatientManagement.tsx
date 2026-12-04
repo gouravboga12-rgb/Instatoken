@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useHospital } from '../../context/HospitalContext';
 import type { PatientRecord } from '../../context/HospitalContext';
+import { resolveAvatarSrc, getInitialsAvatarUrl } from '../../utils/avatarUpload';
 import {
   Search, Plus, Calendar, User, Phone, MapPin, ShieldAlert, FileText,
   Stethoscope, Users, CheckCircle2, Clock, Ticket,
@@ -351,8 +352,18 @@ export const PatientManagement: React.FC = () => {
                             {p.uhid}
                           </td>
                           <td className="px-4 py-3.5">
-                            <p className="font-bold text-slate-800 text-xs leading-tight">{p.name}</p>
-                            <p className="text-[10px] text-slate-400 mt-0.5 font-medium">{p.gender} · {p.age} Yrs · {p.bloodGroup}</p>
+                            <div className="flex items-center gap-2.5">
+                              <img
+                                src={resolveAvatarSrc(p.avatar, p.name)}
+                                alt={p.name}
+                                onError={(e) => { (e.target as HTMLImageElement).src = getInitialsAvatarUrl(p.name); }}
+                                className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-800 text-xs leading-tight truncate">{p.name}</p>
+                                <p className="text-[10px] text-slate-400 mt-0.5 font-medium">{p.gender} · {p.age} Yrs · {p.bloodGroup}</p>
+                              </div>
+                            </div>
                           </td>
                           <td className="px-4 py-3.5 text-xs text-slate-600 font-medium">
                             <p className="font-semibold text-slate-700">{p.phone}</p>
@@ -423,9 +434,12 @@ export const PatientManagement: React.FC = () => {
                     {selectedPatient.gender} · {selectedPatient.age} Years · Blood Group <strong className="text-red-600">{selectedPatient.bloodGroup}</strong>
                   </p>
                 </div>
-                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center font-black text-sm sm:text-base shrink-0 shadow-md shadow-blue-500/20">
-                  {selectedPatient.name.charAt(0)}
-                </div>
+                <img
+                  src={resolveAvatarSrc(selectedPatient.avatar, selectedPatient.name)}
+                  alt={selectedPatient.name}
+                  onError={(e) => { (e.target as HTMLImageElement).src = getInitialsAvatarUrl(selectedPatient.name); }}
+                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl object-cover border-2 border-blue-100 shrink-0 shadow-sm"
+                />
               </div>
 
               {/* Quick Actions for Patient */}

@@ -16,6 +16,7 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { triggerManualSync } from '../../utils/syncBus';
 import { INDIAN_STATES, getDistricts } from '../../utils/geoHierarchy';
+import { resolveAvatarSrc, getInitialsAvatarUrl } from '../../utils/avatarUpload';
 
 interface HomeProps {
   onSearchSelect: (filterType?: string) => void;
@@ -37,6 +38,21 @@ export const Home: React.FC<HomeProps> = ({
   const [locating, setLocating] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showLocationSelect, setShowLocationSelect] = useState(false);
+  const [showPostLoginLocationModal, setShowPostLoginLocationModal] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('insta_post_login_location_prompt') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [postLoginLocating, setPostLoginLocating] = useState(false);
+
+  const dismissPostLoginPrompt = () => {
+    try {
+      sessionStorage.removeItem('insta_post_login_location_prompt');
+    } catch {}
+    setShowPostLoginLocationModal(false);
+  };
   const [notified, setNotified] = useState<boolean>(() => {
     try {
       const key = `insta_waitlist_${(currentLocation || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30)}`;
@@ -366,7 +382,101 @@ export const Home: React.FC<HomeProps> = ({
 
   const unreadNotifs = notifications.filter(n => !n.read).length;
 
-  const locationSelectModal = showLocationSelect ? (
+  const postLoginLocationPromptModal = showPostLoginLocationModal && user ? (
+    <div className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+      <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-md shadow-2xl overflow-hidden border border-slate-100">
+        <div className="p-5 bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-700 text-white">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+                <MapPin size={20} className="text-white" />
+              </div>
+              <div>
+                <h3 className="text-base font-black leading-tight">Confirm Your Location</h3>
+                <p className="text-[11px] text-blue-100 font-semibold">Show accurate nearby hospitals &amp; local health banners</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={dismissPostLoginPrompt}
+              className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer border-none"
+              aria-label="Close"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div className="p-5 space-y-3">
+          {/* Saved Location Card */}
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Your Current / Saved Location</p>
+            <p className="text-xs font-extrabold text-slate-800 leading-snug">
+              {user.location || currentLocation || 'Hyderabad, Telangana'}
+            </p>
+          </div>
+
+          {/* Action 1: Keep Existing Location */}
+          <button
+            type="button"
+            disabled={postLoginLocating}
+            onClick={dismissPostLoginPrompt}
+            className="w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center justify-between shadow-md shadow-blue-500/20 cursor-pointer border-none transition-all disabled:opacity-60"
+          >
+            <span className="flex items-center gap-2">
+              <CheckCircle2 size={16} />
+              <span>Keep Existing Location</span>
+            </span>
+            <ArrowRight size={15} />
+          </button>
+
+          {/* Action 2: Update Current GPS Location */}
+          <button
+            type="button"
+            disabled={postLoginLocating}
+            onClick={async () => {
+              setPostLoginLocating(true);
+              try {
+                await detectAndSetLocation();
+              } finally {
+                setPostLoginLocating(false);
+                dismissPostLoginPrompt();
+              }
+            }}
+            className="w-full py-3 px-4 rounded-2xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-black flex items-center justify-between cursor-pointer transition-all disabled:opacity-60"
+          >
+            <span className="flex items-center gap-2">
+              {postLoginLocating ? <Loader2 size={16} className="animate-spin text-blue-600" /> : <Navigation size={16} className="text-blue-600" />}
+              <span>{postLoginLocating ? 'Detecting Live GPS Location...' : 'Update Using Current GPS'}</span>
+            </span>
+            <span className="text-[11px] font-black text-blue-600">GPS →</span>
+          </button>
+
+          {/* Action 3: Search for a New Location */}
+          <button
+            type="button"
+            disabled={postLoginLocating}
+            onClick={() => {
+              dismissPostLoginPrompt();
+              setLocationSearchQuery('');
+              setShowLocationSelect(true);
+            }}
+            className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-black flex items-center justify-between cursor-pointer transition-all disabled:opacity-60"
+          >
+            <span className="flex items-center gap-2">
+              <Search size={15} className="text-slate-500" />
+              <span>Search for a New Location</span>
+            </span>
+            <ChevronRight size={15} className="text-slate-400" />
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  const locationSelectModal = (
+    <>
+      {showLocationSelect ? (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
       <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-slate-100">
 
@@ -420,14 +530,15 @@ export const Home: React.FC<HomeProps> = ({
           {/* GPS Location Button */}
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
               setLocating(true);
-              detectAndSetLocation();
-              setTimeout(() => {
+              try {
+                await detectAndSetLocation();
+              } finally {
                 setLocating(false);
                 setShowLocationSelect(false);
                 setLocationSearchQuery('');
-              }, 2500);
+              }
             }}
             disabled={locating}
             className="w-full p-3 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border border-blue-200/80 text-blue-700 flex items-center justify-between cursor-pointer transition-all disabled:opacity-60 text-left"
@@ -560,7 +671,10 @@ export const Home: React.FC<HomeProps> = ({
         </div>
       </div>
     </div>
-  ) : null;
+      ) : null}
+      {postLoginLocationPromptModal}
+    </>
+  );
 
   // ─────────────────────────────────────────────────────────────────────────────
   // RENDER 1: "WE'RE COMING SOON!" PAGE (Matching Image 2)
@@ -1340,9 +1454,12 @@ export const Home: React.FC<HomeProps> = ({
                 <div className="p-4 bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-700 text-white flex items-center gap-3">
                   <div className="w-12 h-12 rounded-full border-2 border-white overflow-hidden bg-white/20 shrink-0 shadow-sm flex items-center justify-center font-black text-lg">
                     <img
-                      src={`https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=ffffff&color=2563EB&size=200&bold=true`}
+                      src={resolveAvatarSrc(user.avatar, user.name)}
                       alt={user.name}
                       className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = getInitialsAvatarUrl(user.name);
+                      }}
                     />
                   </div>
                   <div className="flex-1 min-w-0">

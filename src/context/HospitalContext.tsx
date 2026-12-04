@@ -68,6 +68,7 @@ export interface TokenRecord {
   type: 'online' | 'offline';
   patientName: string;
   patientPhone: string;
+  patientAvatar?: string;
   patientAge: number;
   patientGender: string;
   doctorId: string;
@@ -123,6 +124,7 @@ export interface PatientRecord {
   name: string;
   phone: string;
   email: string;
+  avatar?: string;
   age: number;
   gender: string;
   bloodGroup: string;
