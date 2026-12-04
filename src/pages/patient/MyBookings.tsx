@@ -7,10 +7,12 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ArrowLeft, Clock, Calendar, CheckCircle2, XCircle, AlertCircle, Trash2, RotateCw } from 'lucide-react';
 import { subscribeGlobalSync } from '../../utils/syncBus';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 export const MyBookings: React.FC = () => {
   const { user, appointments, cancelAppointment, deleteAppointment, clearPastHistory, refreshAppointments } = useApp();
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = React.useState<'active' | 'history'>('active');
 
   // Manual Refresh & Pull-to-Refresh State
@@ -135,7 +137,14 @@ export const MyBookings: React.FC = () => {
   const pastAppts = dedupedAppts.filter(a => a.status === 'completed' || a.status === 'cancelled');
 
   const handleCancelClick = async (id: string) => {
-    if (window.confirm("Are you sure you want to cancel this OPD token? Please note: Token booking fee is NON-REFUNDABLE upon cancellation.")) {
+    const ok = await confirm({
+      title: 'Cancel OPD Token?',
+      message: 'Are you sure you want to cancel this OPD token? Please note: Token booking fee is non-refundable upon cancellation.',
+      confirmText: 'Yes, Cancel Token',
+      cancelText: 'Keep Token',
+      variant: 'danger'
+    });
+    if (ok) {
       await cancelAppointment(id);
     }
   };
@@ -284,7 +293,14 @@ export const MyBookings: React.FC = () => {
                 type="button"
                 onClick={async (e) => {
                   e.stopPropagation();
-                  if (window.confirm("Remove this booking from your history?")) {
+                  const ok = await confirm({
+                    title: 'Delete From History?',
+                    message: 'Remove this booking from your booking history?',
+                    confirmText: 'Delete',
+                    cancelText: 'Cancel',
+                    variant: 'danger'
+                  });
+                  if (ok) {
                     await deleteAppointment(appt.id);
                   }
                 }}
@@ -420,7 +436,14 @@ export const MyBookings: React.FC = () => {
                 <button
                   type="button"
                   onClick={async () => {
-                    if (window.confirm("Are you sure you want to clear all past booking history? This action cannot be undone.")) {
+                    const ok = await confirm({
+                      title: 'Clear Past History?',
+                      message: 'Are you sure you want to clear all past booking history? This action cannot be undone.',
+                      confirmText: 'Clear History',
+                      cancelText: 'Cancel',
+                      variant: 'danger'
+                    });
+                    if (ok) {
                       await clearPastHistory();
                     }
                   }}

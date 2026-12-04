@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useHospital, INITIAL_DEPARTMENTS } from '../../context/HospitalContext';
 import type { HospitalDoctor, HospitalDepartment } from '../../context/HospitalContext';
 import { Plus, Edit3, Trash2, Eye, EyeOff, Search, Upload, User } from 'lucide-react';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 interface DoctorManagementProps {
   tab?: 'doctors' | 'departments';
@@ -24,6 +25,7 @@ export const DoctorManagement: React.FC<DoctorManagementProps> = ({ tab: initial
     toggleDepartmentActive
   } = useHospital();
   const navigate = useNavigate();
+  const confirm = useConfirm();
 
   const availableDepartments = React.useMemo(() => {
     const list = (departments || []).filter(d => d.active !== false);
@@ -370,7 +372,16 @@ export const DoctorManagement: React.FC<DoctorManagementProps> = ({ tab: initial
                         <Edit3 size={12} /> Edit Details
                       </button>
                       <button
-                        onClick={() => deleteDoctor(doc.id)}
+                        onClick={async () => {
+                          const ok = await confirm({
+                            title: 'Delete Doctor?',
+                            message: `Are you sure you want to remove ${doc.name} (${doc.specialization || 'Doctor'}) from this hospital?`,
+                            confirmText: 'Delete Doctor',
+                            cancelText: 'Cancel',
+                            variant: 'danger'
+                          });
+                          if (ok) deleteDoctor(doc.id);
+                        }}
                         className="p-2 border border-slate-200 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-xl cursor-pointer transition-colors"
                         title="Delete Doctor"
                       >
@@ -446,7 +457,16 @@ export const DoctorManagement: React.FC<DoctorManagementProps> = ({ tab: initial
                       <Edit3 size={11} /> Edit
                     </button>
                     <button
-                      onClick={() => deleteDepartment(dept.id)}
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: 'Delete Department?',
+                          message: `Are you sure you want to delete department "${dept.name}"?`,
+                          confirmText: 'Delete',
+                          cancelText: 'Cancel',
+                          variant: 'danger'
+                        });
+                        if (ok) deleteDepartment(dept.id);
+                      }}
                       className="p-1.5 border border-slate-200 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-xl cursor-pointer transition-colors"
                     >
                       <Trash2 size={11} />

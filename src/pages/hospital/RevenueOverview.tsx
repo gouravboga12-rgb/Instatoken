@@ -7,9 +7,11 @@ import {
   Stethoscope, X, UserX, CheckCircle, Trash2
 } from 'lucide-react';
 import { TokenPaymentModal } from '../../components/hospital/TokenPaymentModal';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 export const RevenueOverview: React.FC = () => {
   const { doctors, tokens, updateTokenStatus, fetchHospitalRevenue } = useHospital();
+  const confirm = useConfirm();
 
   // Filters State
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month' | 'custom'>('all');
@@ -158,8 +160,15 @@ export const RevenueOverview: React.FC = () => {
     }
   };
 
-  const handleReleaseSlotFromModal = (tokenId: string) => {
-    if (window.confirm('Are you sure you want to cancel and release this token slot? Patient record will be preserved.')) {
+  const handleReleaseSlotFromModal = async (tokenId: string) => {
+    const ok = await confirm({
+      title: 'Cancel & Release Token Slot?',
+      message: 'Are you sure you want to cancel and release this token slot? Patient record will be preserved.',
+      confirmText: 'Release Slot',
+      cancelText: 'Cancel',
+      variant: 'danger'
+    });
+    if (ok) {
       updateTokenStatus(tokenId, 'cancelled');
     }
   };

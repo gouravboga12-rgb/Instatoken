@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useHospital } from '../../context/HospitalContext';
 import type { SessionConfig, HospitalDoctor } from '../../context/HospitalContext';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 import {
   Clock, Plus, Trash2, Edit3, Save,
   Sliders, Zap, Stethoscope, Calendar, CheckCircle,
@@ -164,6 +165,7 @@ const SegmentedTimePicker: React.FC<{
 
 export const TokenManage: React.FC = () => {
   const { scheduleConfig, updateScheduleConfig, updateSession, doctors, updateDoctor } = useHospital();
+  const confirm = useConfirm();
 
   // Selected Doctor
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>(doctors[0]?.id || '');
@@ -345,12 +347,19 @@ export const TokenManage: React.FC = () => {
     showSuccessNotice('New OPD session added for ' + (selectedDoctor?.name || 'Doctor') + '!');
   };
 
-  const handleDeleteSession = (id: string) => {
+  const handleDeleteSession = async (id: string) => {
     if (currentSessions.length <= 1) {
       alert('Every doctor must have at least one active OPD session.');
       return;
     }
-    if (window.confirm('Are you sure you want to remove this session?')) {
+    const ok = await confirm({
+      title: 'Remove OPD Session?',
+      message: 'Are you sure you want to remove this OPD session?',
+      confirmText: 'Remove Session',
+      cancelText: 'Cancel',
+      variant: 'danger'
+    });
+    if (ok) {
       if (selectedDoctor) {
         const updated = currentSessions.filter(s => s.id !== id);
         updateDoctor(selectedDoctor.id, { sessions: updated });

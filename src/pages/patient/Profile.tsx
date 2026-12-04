@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { HealthRecordsVault } from '../../components/patient/HealthRecordsVault';
 import { resolveAvatarSrc, getInitialsAvatarUrl, uploadProfilePhotoToS3 } from '../../utils/avatarUpload';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { 
   Bell, Settings, Camera, Edit2, Calendar,
   FileText, Heart, User,
@@ -29,6 +30,7 @@ export const Profile: React.FC = () => {
   } = useApp();
   const unreadNotifs = (notifications || []).filter(n => !n.read).length;
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   
@@ -483,7 +485,16 @@ export const Profile: React.FC = () => {
                     <span className="text-[10px] text-slate-400 font-semibold">{member.relationship} • {member.gender}, {member.age} yrs</span>
                   </div>
                   <button 
-                    onClick={() => removeFamilyMember(member.id)}
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: 'Remove Family Member?',
+                        message: `Remove ${member.name} (${member.relationship}) from your saved family members?`,
+                        confirmText: 'Remove',
+                        cancelText: 'Cancel',
+                        variant: 'danger'
+                      });
+                      if (ok) removeFamilyMember(member.id);
+                    }}
                     className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
                   >
                     <Trash2 size={14} />

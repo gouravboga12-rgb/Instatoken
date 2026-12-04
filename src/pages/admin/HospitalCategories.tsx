@@ -5,9 +5,11 @@ import {
 import { HOSPITAL_CATEGORIES, type HospitalCategoryOption } from '../../utils/hospitalCategories';
 import { broadcastGlobalSync } from '../../utils/syncBus';
 import { useApp } from '../../context/AppContext';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 export const HospitalCategories: React.FC = () => {
   const { hospitals } = useApp();
+  const confirm = useConfirm();
   const [categories, setCategories] = useState<HospitalCategoryOption[]>(
     HOSPITAL_CATEGORIES.map((c, idx) => ({ ...c, id: `cat-seed-${idx}`, active: true, sort_order: idx + 1 }))
   );
@@ -133,7 +135,15 @@ export const HospitalCategories: React.FC = () => {
     const confirmText = inUse > 0
       ? `"${cat.value}" is currently used by ${inUse} hospital(s). Are you sure you want to delete this category?`
       : `Delete hospital category "${cat.value}"?`;
-    if (!window.confirm(confirmText) || !cat.id) return;
+    if (!cat.id) return;
+    const ok = await confirm({
+      title: 'Delete Category?',
+      message: confirmText,
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      variant: 'danger'
+    });
+    if (!ok) return;
 
     try {
       const res = await fetch(`/api/hospital-categories/${encodeURIComponent(cat.id)}`, { method: 'DELETE' });

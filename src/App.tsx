@@ -22,6 +22,7 @@ import { HospitalLogin } from './pages/hospital/HospitalLogin';
 import { HospitalSignup } from './pages/hospital/HospitalSignup';
 import { HospitalLayout } from './pages/hospital/HospitalLayout';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { ConfirmProvider } from './components/ui/ConfirmDialog';
 import { Footer } from './components/common/Footer';
 import { TermsAndConditions } from './pages/common/TermsAndConditions';
 import { PrivacyPolicy } from './pages/common/PrivacyPolicy';
@@ -391,11 +392,11 @@ const AppContent: React.FC = () => {
     location.pathname.startsWith('/contact')
   );
 
-  // Always show Splash Screen first only for customer account routes (400ms ultra-short)
+  // Always show Splash Screen for 4 seconds on customer app entry & login
   if (showSplash && !isManagementRoute && !isConfirmationRoute && !isLegalRoute && !isAuthRoute) {
     return (
       <SplashScreen 
-        duration={400} 
+        duration={4000} 
         onFinish={() => {
           sessionStorage.setItem('insta_splash_viewed', 'true');
           setShowSplash(false);
@@ -425,8 +426,8 @@ const AppContent: React.FC = () => {
     return (
       <Login 
         onSuccess={() => {
-          sessionStorage.setItem('insta_splash_viewed', 'true');
-          setShowSplash(false);
+          try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
+          setShowSplash(true);
           const params = new URLSearchParams(window.location.search);
           const redirectUrl = params.get('redirect') || '/';
           navigate(redirectUrl, { replace: true });
@@ -548,6 +549,8 @@ const AppContent: React.FC = () => {
             element={
               <Login 
                 onSuccess={() => {
+                  try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
+                  setShowSplash(true);
                   const params = new URLSearchParams(window.location.search);
                   const redirectUrl = params.get('redirect') || '/';
                   navigate(redirectUrl, { replace: true });
@@ -560,6 +563,8 @@ const AppContent: React.FC = () => {
             element={
               <Login 
                 onSuccess={() => {
+                  try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
+                  setShowSplash(true);
                   const params = new URLSearchParams(window.location.search);
                   const redirectUrl = params.get('redirect') || '/';
                   navigate(redirectUrl, { replace: true });
@@ -632,13 +637,15 @@ const AppContent: React.FC = () => {
 function App() {
   return (
     <ErrorBoundary fallbackTitle="InstaToken Application Error">
-      <AppProvider>
-        <HospitalProvider>
-          <Router>
-            <AppContent />
-          </Router>
-        </HospitalProvider>
-      </AppProvider>
+      <ConfirmProvider>
+        <AppProvider>
+          <HospitalProvider>
+            <Router>
+              <AppContent />
+            </Router>
+          </HospitalProvider>
+        </AppProvider>
+      </ConfirmProvider>
     </ErrorBoundary>
   );
 }

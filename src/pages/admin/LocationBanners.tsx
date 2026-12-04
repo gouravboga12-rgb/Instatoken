@@ -12,10 +12,12 @@ import {
 } from '../../utils/geoHierarchy';
 import type { BannerRecord } from '../../utils/geoHierarchy';
 import { broadcastGlobalSync } from '../../utils/syncBus';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 const DEFAULT_BANNER_FALLBACK = 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=1200&auto=format&fit=crop&q=80';
 
 export const LocationBanners: React.FC = () => {
+  const confirm = useConfirm();
   const [banners, setBanners] = useState<BannerRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -528,7 +530,14 @@ export const LocationBanners: React.FC = () => {
 
   // Delete banner
   const handleDeleteBanner = async (id: string) => {
-    if (!window.confirm('Are you sure you want to delete this banner?')) return;
+    const ok = await confirm({
+      title: 'Delete Banner?',
+      message: 'Are you sure you want to permanently delete this location banner?',
+      confirmText: 'Delete Banner',
+      cancelText: 'Cancel',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`/api/banners/${id}`, { method: 'DELETE' });
       if (res.ok) {

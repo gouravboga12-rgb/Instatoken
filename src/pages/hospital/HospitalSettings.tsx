@@ -3,6 +3,7 @@ import { useHospital } from '../../context/HospitalContext';
 import { geocodeLocation, reverseGeocodeAddressDetails } from '../../utils/googleMaps';
 import { broadcastGlobalSync } from '../../utils/syncBus';
 import { HOSPITAL_CATEGORIES, type HospitalCategoryOption } from '../../utils/hospitalCategories';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 import {
   Building2, Save, Check, MapPin, Layers, Compass,
   ExternalLink, Sparkles, Loader2, Upload, ImageIcon, Phone,
@@ -63,6 +64,7 @@ const normalizeTimings = (raw: any): { day: string; open: string; close: string 
 
 export const HospitalSettings: React.FC = () => {
   const { hospitalProfile, updateHospitalProfile, authToken } = useHospital();
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState<'basic' | 'contact' | 'location' | 'about' | 'payouts'>('basic');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isGeocoding, setIsGeocoding] = useState(false);
@@ -769,7 +771,16 @@ export const HospitalSettings: React.FC = () => {
                               {/* Delete button */}
                               <button
                                 type="button"
-                                onClick={() => handleRemoveMedia(item.id)}
+                                onClick={async () => {
+                                  const ok = await confirm({
+                                    title: 'Remove Media Item?',
+                                    message: `Remove "${item.caption || 'Facility Media'}" from the hospital gallery?`,
+                                    confirmText: 'Remove',
+                                    cancelText: 'Cancel',
+                                    variant: 'danger'
+                                  });
+                                  if (ok) handleRemoveMedia(item.id);
+                                }}
                                 className="absolute top-2 right-2 w-6 h-6 rounded-lg bg-red-600/90 text-white flex items-center justify-center hover:bg-red-700 cursor-pointer border-none shadow-xs transition-colors"
                                 title="Remove item"
                               >

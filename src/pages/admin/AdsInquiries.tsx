@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { broadcastGlobalSync, onGlobalSync } from '../../utils/syncBus';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 import {
   Megaphone,
   CheckCircle2,
@@ -45,6 +46,7 @@ interface AdInquiry {
 }
 
 export const AdsInquiries: React.FC = () => {
+  const confirm = useConfirm();
   const [inquiries, setInquiries] = useState<AdInquiry[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -109,9 +111,14 @@ export const AdsInquiries: React.FC = () => {
 
   // One-click Approve & Publish Banner
   const handleApprove = async (inq: AdInquiry) => {
-    if (!window.confirm(`Approve ad inquiry for "${inq.title}" from ${inq.hospitalName}? This will instantly publish this banner live for customers in ${inq.district || inq.state || 'India'}.`)) {
-      return;
-    }
+    const ok = await confirm({
+      title: 'Approve & Publish Ad?',
+      message: `Approve ad inquiry for "${inq.title}" from ${inq.hospitalName}? This will instantly publish this banner live for customers in ${inq.district || inq.state || 'India'}.`,
+      confirmText: 'Approve & Publish',
+      cancelText: 'Cancel',
+      variant: 'primary'
+    });
+    if (!ok) return;
 
     setApprovingId(inq.id);
     try {
@@ -249,9 +256,14 @@ export const AdsInquiries: React.FC = () => {
       ? `Delete ad inquiry "${inq.title}" from ${inq.hospitalName}?\n\nThis will remove the inquiry, remove the banner from live customer display, and clear it from the hospital panel.`
       : `Delete ad inquiry "${inq.title}" from ${inq.hospitalName}? This will permanently remove it from both admin and hospital panels.`;
 
-    if (!window.confirm(confirmMsg)) {
-      return;
-    }
+    const ok = await confirm({
+      title: 'Delete Ad Inquiry?',
+      message: confirmMsg,
+      confirmText: 'Delete Inquiry',
+      cancelText: 'Cancel',
+      variant: 'danger'
+    });
+    if (!ok) return;
 
     setDeletingId(inq.id);
     try {

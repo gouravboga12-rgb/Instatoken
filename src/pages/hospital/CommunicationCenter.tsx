@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useHospital } from '../../context/HospitalContext';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { Send, Bell, Smartphone, CheckCircle, RefreshCw, Trash2, Zap, ShieldCheck, AlertCircle } from 'lucide-react';
 
 export const CommunicationCenter: React.FC = () => {
   const { sendNotification, notifications, tokens, clearHospitalNotifications } = useHospital();
+  const confirm = useConfirm();
 
   const [activeTab, setActiveTab] = useState<'inapp' | 'push'>('inapp');
 
@@ -272,7 +274,16 @@ export const CommunicationCenter: React.FC = () => {
               {notifications.length > 0 && (
                 <button
                   type="button"
-                  onClick={clearHospitalNotifications}
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: 'Clear Broadcast History?',
+                      message: 'Are you sure you want to clear all sent hospital notification logs?',
+                      confirmText: 'Clear All',
+                      cancelText: 'Cancel',
+                      variant: 'danger'
+                    });
+                    if (ok) clearHospitalNotifications();
+                  }}
                   className="text-[10px] text-red-500 hover:text-red-700 font-bold flex items-center gap-1 cursor-pointer"
                   title="Clear transmission logs"
                 >

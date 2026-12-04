@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useHospital } from '../../context/HospitalContext';
 import type { HospitalStaffMember } from '../../context/HospitalContext';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 import {
   Users, UserPlus, Search, Phone, Mail, Clock,
   Trash2, Edit3, Building2, Upload, User,
@@ -9,6 +10,7 @@ import {
 
 export const HospitalStaff: React.FC = () => {
   const { staff, departments, addStaffMember, updateStaffMember, deleteStaffMember } = useHospital();
+  const confirm = useConfirm();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState('all');
@@ -440,8 +442,15 @@ export const HospitalStaff: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              if (confirm(`Remove ${member.name} (${member.employeeId}) from hospital records?`)) {
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: 'Remove Staff Member?',
+                                message: `Remove ${member.name} (${member.employeeId}) from hospital records?`,
+                                confirmText: 'Remove',
+                                cancelText: 'Cancel',
+                                variant: 'danger'
+                              });
+                              if (ok) {
                                 deleteStaffMember(member.id);
                               }
                             }}

@@ -14,6 +14,7 @@ import { TokenPaymentModal } from '../../components/hospital/TokenPaymentModal';
 import { broadcastGlobalSync } from '../../utils/syncBus';
 import { getNowIST, isSessionExpiredInIST } from '../../utils/timeZone';
 import { resolveAvatarSrc, getInitialsAvatarUrl } from '../../utils/avatarUpload';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 const statusColors: Record<string, string> = {
   booked: 'bg-blue-50 text-blue-700 border border-blue-200',
@@ -850,13 +851,12 @@ const WalkInGenerator: React.FC<{
                         if (isExpired) return;
                         setForm(p => ({ ...p, session: s.name.toLowerCase() as any }));
                       }}
-                      className={`p-3 rounded-2xl border transition-all flex items-center justify-between ${
-                        isExpired
+                      className={`p-3 rounded-2xl border transition-all flex items-center justify-between ${isExpired
                           ? 'border-slate-200 bg-slate-50 opacity-40 cursor-not-allowed'
                           : isSel
                             ? 'border-blue-500 bg-blue-50/60 shadow-xs cursor-pointer'
                             : 'border-slate-200 bg-white hover:border-slate-300 cursor-pointer'
-                      }`}
+                        }`}
                     >
                       <div>
                         <div className="text-xs font-black text-slate-800 flex items-center gap-1.5">
@@ -870,9 +870,8 @@ const WalkInGenerator: React.FC<{
                         </div>
                         <div className="text-[10px] text-slate-400 font-bold mt-0.5">{s.startTime} – {s.endTime}</div>
                       </div>
-                      <div className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
-                        isExpired ? 'border-slate-200 bg-slate-100' : isSel ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
-                      }`}>
+                      <div className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${isExpired ? 'border-slate-200 bg-slate-100' : isSel ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
+                        }`}>
                         {isSel && !isExpired && <div className="w-1 h-1 bg-white rounded-full" />}
                       </div>
                     </div>
@@ -904,25 +903,22 @@ const WalkInGenerator: React.FC<{
                   {/* Paid */}
                   <div
                     onClick={() => setPaymentStatus('paid')}
-                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${
-                      paymentStatus === 'paid'
+                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentStatus === 'paid'
                         ? 'border-emerald-500 bg-emerald-50/60 shadow-xs'
                         : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${
-                        paymentStatus === 'paid' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'
-                      }`}>
+                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${paymentStatus === 'paid' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'
+                        }`}>
                         <CheckCircle size={16} />
                       </div>
                       <span className={`text-xs font-black ${paymentStatus === 'paid' ? 'text-emerald-950' : 'text-slate-700'}`}>
                         Paid
                       </span>
                     </div>
-                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                      paymentStatus === 'paid' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
-                    }`}>
+                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${paymentStatus === 'paid' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
+                      }`}>
                       {paymentStatus === 'paid' && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
                     </div>
                   </div>
@@ -930,25 +926,22 @@ const WalkInGenerator: React.FC<{
                   {/* Not Paid */}
                   <div
                     onClick={() => setPaymentStatus('pending')}
-                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${
-                      paymentStatus === 'pending'
+                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentStatus === 'pending'
                         ? 'border-amber-500 bg-amber-50/60 shadow-xs'
                         : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className={`w-7 h-7 rounded-xl border border-slate-300 flex items-center justify-center ${
-                        paymentStatus === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-slate-50 text-slate-400'
-                      }`}>
+                      <div className={`w-7 h-7 rounded-xl border border-slate-300 flex items-center justify-center ${paymentStatus === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-slate-50 text-slate-400'
+                        }`}>
                         <div className="w-2.5 h-2.5 rounded-full border border-slate-400" />
                       </div>
                       <span className={`text-xs font-black ${paymentStatus === 'pending' ? 'text-amber-950' : 'text-slate-700'}`}>
                         Not Paid
                       </span>
                     </div>
-                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                      paymentStatus === 'pending' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
-                    }`}>
+                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${paymentStatus === 'pending' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
+                      }`}>
                       {paymentStatus === 'pending' && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
                     </div>
                   </div>
@@ -964,16 +957,14 @@ const WalkInGenerator: React.FC<{
                   {/* Online */}
                   <div
                     onClick={() => setPaymentMethod('Online')}
-                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${
-                      paymentMethod === 'Online'
+                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentMethod === 'Online'
                         ? 'border-blue-500 bg-blue-50/50 shadow-xs'
                         : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${
-                        paymentMethod === 'Online' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'
-                      }`}>
+                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${paymentMethod === 'Online' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'
+                        }`}>
                         <CreditCard size={15} />
                       </div>
                       <div>
@@ -985,9 +976,8 @@ const WalkInGenerator: React.FC<{
                         </span>
                       </div>
                     </div>
-                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                      paymentMethod === 'Online' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
-                    }`}>
+                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${paymentMethod === 'Online' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
+                      }`}>
                       {paymentMethod === 'Online' && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
                     </div>
                   </div>
@@ -995,25 +985,22 @@ const WalkInGenerator: React.FC<{
                   {/* Cash */}
                   <div
                     onClick={() => setPaymentMethod('Cash')}
-                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${
-                      paymentMethod === 'Cash'
+                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentMethod === 'Cash'
                         ? 'border-blue-500 bg-blue-50/50 shadow-xs'
                         : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${
-                        paymentMethod === 'Cash' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'
-                      }`}>
+                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${paymentMethod === 'Cash' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'
+                        }`}>
                         <Banknote size={16} />
                       </div>
                       <span className={`text-xs font-black ${paymentMethod === 'Cash' ? 'text-blue-950' : 'text-slate-700'}`}>
                         Cash
                       </span>
                     </div>
-                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                      paymentMethod === 'Cash' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
-                    }`}>
+                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${paymentMethod === 'Cash' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
+                      }`}>
                       {paymentMethod === 'Cash' && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
                     </div>
                   </div>
@@ -1088,11 +1075,10 @@ const WalkInGenerator: React.FC<{
           </div>
 
           {selectedDoctor && (
-            <div className={`rounded-2xl p-4 flex items-center justify-between border transition-all ${
-              isSelectedDoctorWalkInUnavailable 
-                ? 'bg-rose-50/80 border-rose-200' 
+            <div className={`rounded-2xl p-4 flex items-center justify-between border transition-all ${isSelectedDoctorWalkInUnavailable
+                ? 'bg-rose-50/80 border-rose-200'
                 : 'bg-slate-50 border-slate-100'
-            }`}>
+              }`}>
               <div>
                 <div className="flex items-center gap-2">
                   <p className="text-xs font-bold text-slate-800">{selectedDoctor.name}</p>
@@ -1115,11 +1101,10 @@ const WalkInGenerator: React.FC<{
             <button
               type="submit"
               disabled={isSelectedDoctorWalkInUnavailable}
-              className={`w-full py-3.5 font-extrabold text-xs rounded-2xl border-none shadow-md transition-all flex items-center justify-center gap-2 ${
-                isSelectedDoctorWalkInUnavailable
+              className={`w-full py-3.5 font-extrabold text-xs rounded-2xl border-none shadow-md transition-all flex items-center justify-center gap-2 ${isSelectedDoctorWalkInUnavailable
                   ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
                   : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-blue-500/20'
-              }`}
+                }`}
             >
               <Plus size={16} /> {isSelectedDoctorWalkInUnavailable ? 'Doctor Unavailable for Walk-in' : 'Generate & Assign Token'}
             </button>
@@ -1341,8 +1326,8 @@ const ReadmissionModal: React.FC<{
   const targetFee = Number(selectedDoctor?.consultationFee || origFee);
   const feeDifference = Math.max(0, targetFee - origFee);
 
-  const targetDocQueueCount = tokens.filter(t => 
-    t.doctorId === selectedDoctorId && 
+  const targetDocQueueCount = tokens.filter(t =>
+    t.doctorId === selectedDoctorId &&
     (t.bookingDate === readmitDate || (!t.bookingDate && t.status !== 'not-visited')) &&
     t.session === selectedSession &&
     ['booked', 'waiting', 'checked-in', 'calling'].includes(t.status)
@@ -1432,9 +1417,8 @@ const ReadmissionModal: React.FC<{
               <span className="text-slate-500 font-medium">
                 Booked on: <strong className="text-slate-800">{token.bookingDate || 'Past date'}</strong> (Dr. {token.doctorName})
               </span>
-              <span className={`font-bold px-2 py-0.5 rounded ${
-                token.paymentStatus === 'paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
-              }`}>
+              <span className={`font-bold px-2 py-0.5 rounded ${token.paymentStatus === 'paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                }`}>
                 {token.paymentStatus === 'paid' ? `Paid ₹${origFee}` : `Pay at Desk (₹${origFee})`}
               </span>
             </div>
@@ -1520,13 +1504,12 @@ const ReadmissionModal: React.FC<{
                 type="button"
                 disabled={isMorningExpired}
                 onClick={() => !isMorningExpired && setSelectedSession('morning')}
-                className={`p-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center gap-0.5 relative ${
-                  isMorningExpired
+                className={`p-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center gap-0.5 relative ${isMorningExpired
                     ? 'border-slate-200 bg-slate-50 text-slate-400 opacity-50 cursor-not-allowed'
                     : selectedSession === 'morning'
                       ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-2xs font-black cursor-pointer'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 cursor-pointer'
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-1.5">
                   <span>Morning OPD</span>
@@ -1543,13 +1526,12 @@ const ReadmissionModal: React.FC<{
                 type="button"
                 disabled={isEveningExpired}
                 onClick={() => !isEveningExpired && setSelectedSession('evening')}
-                className={`p-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center gap-0.5 relative ${
-                  isEveningExpired
+                className={`p-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center gap-0.5 relative ${isEveningExpired
                     ? 'border-slate-200 bg-slate-50 text-slate-400 opacity-50 cursor-not-allowed'
                     : selectedSession === 'evening'
                       ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-2xs font-black cursor-pointer'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 cursor-pointer'
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-1.5">
                   <span>Evening OPD</span>
@@ -1594,9 +1576,8 @@ const ReadmissionModal: React.FC<{
                   {feeDifference > 0 ? 'Collect cash difference from patient' : 'Previous online payment fully covers visit'}
                 </span>
               </div>
-              <span className={`text-base font-black font-mono px-2.5 py-1 rounded-xl ${
-                feeDifference > 0 ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-800'
-              }`}>
+              <span className={`text-base font-black font-mono px-2.5 py-1 rounded-xl ${feeDifference > 0 ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-800'
+                }`}>
                 {feeDifference > 0 ? `₹${feeDifference}` : '₹0.00'}
               </span>
             </div>
@@ -1643,7 +1624,7 @@ const PatientFileModal: React.FC<{
   const patientPastTokens = allTokens.filter(t =>
     t.id !== token.id &&
     ((t.patientPhone && t.patientPhone === token.patientPhone) ||
-     (t.patientName && t.patientName.toLowerCase() === token.patientName.toLowerCase()))
+      (t.patientName && t.patientName.toLowerCase() === token.patientName.toLowerCase()))
   );
 
   return (
@@ -1854,772 +1835,791 @@ const TokenTable: React.FC<{
   isUnvisitedView,
   onIssueFollowUp
 }) => {
-  const { updateTokenStatus, callPatientToken, updateTokenPayment, cancelToken, markTokensUnvisited, assignManualTokenNumber, departments, doctors, hospitalProfile, patients } = useHospital();
-  const isMethod2 = (hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2';
-  const [manualInputs, setManualInputs] = useState<Record<string, string>>({});
-  const [assigningId, setAssigningId] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [deptFilter, setDeptFilter] = useState('all');
-  const [docFilter, setDocFilter] = useState('all');
-  const [dateFilter, setDateFilter] = useState(() => defaultDateFilter !== undefined ? defaultDateFilter : '');
+    const { updateTokenStatus, callPatientToken, updateTokenPayment, cancelToken, markTokensUnvisited, assignManualTokenNumber, departments, doctors, hospitalProfile, patients } = useHospital();
+    const isMethod2 = (hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2';
+    const [manualInputs, setManualInputs] = useState<Record<string, string>>({});
+    const [assigningId, setAssigningId] = useState<string | null>(null);
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState('all');
+    const [deptFilter, setDeptFilter] = useState('all');
+    const [docFilter, setDocFilter] = useState('all');
+    const [dateFilter, setDateFilter] = useState(() => defaultDateFilter !== undefined ? defaultDateFilter : '');
 
-  // Modal states
-  const [callConfirmToken, setCallConfirmToken] = useState<TokenRecord | null>(null);
-  const [selectedPatientToken, setSelectedPatientToken] = useState<TokenRecord | null>(null);
-  const [paymentModalToken, setPaymentModalToken] = useState<TokenRecord | null>(null);
-  const [completingPaymentToken, setCompletingPaymentToken] = useState<TokenRecord | null>(null);
-  const [readmitTokenTarget, setReadmitTokenTarget] = useState<TokenRecord | null>(null);
+    // Modal states
+    const [callConfirmToken, setCallConfirmToken] = useState<TokenRecord | null>(null);
+    const [selectedPatientToken, setSelectedPatientToken] = useState<TokenRecord | null>(null);
+    const [paymentModalToken, setPaymentModalToken] = useState<TokenRecord | null>(null);
+    const [completingPaymentToken, setCompletingPaymentToken] = useState<TokenRecord | null>(null);
+    const [readmitTokenTarget, setReadmitTokenTarget] = useState<TokenRecord | null>(null);
 
-  const filteredDocList = deptFilter === 'all'
-    ? doctors
-    : doctors.filter(d => d.departmentId === deptFilter);
+    const filteredDocList = deptFilter === 'all'
+      ? doctors
+      : doctors.filter(d => d.departmentId === deptFilter);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = new Date().toISOString().split('T')[0];
 
-  const filtered = toks.filter(t => {
-    const matchesSearch =
-      (t.patientName || '').toLowerCase().includes(search.toLowerCase()) ||
-      (t.patientPhone || '').includes(search) ||
-      (t.doctorName || '').toLowerCase().includes(search.toLowerCase()) ||
-      String(t.tokenNo ?? '').toLowerCase().includes(search.toLowerCase());
+    const filtered = toks.filter(t => {
+      const matchesSearch =
+        (t.patientName || '').toLowerCase().includes(search.toLowerCase()) ||
+        (t.patientPhone || '').includes(search) ||
+        (t.doctorName || '').toLowerCase().includes(search.toLowerCase()) ||
+        String(t.tokenNo ?? '').toLowerCase().includes(search.toLowerCase());
 
-    const matchesStatus = statusFilter === 'all' || t.status === statusFilter;
-    const matchesDept = deptFilter === 'all' || t.departmentId === deptFilter;
-    const matchesDoc = docFilter === 'all' || t.doctorId === docFilter;
-    const tDate = String(t.bookingDate || (t as any).date || (t as any).token_date || (t as any).appointment_date || todayStr).split('T')[0];
-    const matchesDate = !dateFilter || tDate === dateFilter;
+      const matchesStatus = statusFilter === 'all' || t.status === statusFilter;
+      const matchesDept = deptFilter === 'all' || t.departmentId === deptFilter;
+      const matchesDoc = docFilter === 'all' || t.doctorId === docFilter;
+      const tDate = String(t.bookingDate || (t as any).date || (t as any).token_date || (t as any).appointment_date || todayStr).split('T')[0];
+      const matchesDate = !dateFilter || tDate === dateFilter;
 
-    return matchesSearch && matchesStatus && matchesDept && matchesDoc && matchesDate;
-  });
+      return matchesSearch && matchesStatus && matchesDept && matchesDoc && matchesDate;
+    });
 
-  const totalCount = filtered.length;
-  const completedCount = filtered.filter(t => t.status === 'completed').length;
-  const callingCount = filtered.filter(t => t.status === 'calling').length;
-  const inCabinCount = filtered.filter(t => ['checked-in', 'arrived', 'in-consultation'].includes(t.status)).length;
-  const lateComingCount = filtered.filter(t => t.status === 'late-coming').length;
+    const totalCount = filtered.length;
+    const completedCount = filtered.filter(t => t.status === 'completed').length;
+    const callingCount = filtered.filter(t => t.status === 'calling').length;
+    const inCabinCount = filtered.filter(t => ['checked-in', 'arrived', 'in-consultation'].includes(t.status)).length;
+    const lateComingCount = filtered.filter(t => t.status === 'late-coming').length;
 
-  const unvisitedTokensInView = filtered.filter(t => t.status !== 'completed' && t.status !== 'cancelled');
-  const navigate = useNavigate();
-  const handleRouteToUnvisited = async () => {
-    if (unvisitedTokensInView.length === 0) {
-      alert('No unvisited or pending tokens found to route in this view.');
-      return;
-    }
-    if (window.confirm(`Route all ${unvisitedTokensInView.length} absent tokens to the Unvisited Directory? This preserves full payment credit and patient history for future re-admission.`)) {
-      await markTokensUnvisited(unvisitedTokensInView.map(t => t.id));
-      navigate('/hospital/tokens/unvisited');
-    }
-  };
+    const unvisitedTokensInView = filtered.filter(t => t.status !== 'completed' && t.status !== 'cancelled');
+    const navigate = useNavigate();
+    const confirm = useConfirm();
+    const handleRouteToUnvisited = async () => {
+      if (unvisitedTokensInView.length === 0) {
+        alert('No unvisited or pending tokens found to route in this view.');
+        return;
+      }
+      const ok = await confirm({
+        title: 'Route Absent Tokens?',
+        message: `Route all ${unvisitedTokensInView.length} absent tokens to the Unvisited Directory? This preserves full payment credit and patient history for future re-admission.`,
+        confirmText: 'Route All',
+        cancelText: 'Cancel',
+        variant: 'warning'
+      });
+      if (ok) {
+        await markTokensUnvisited(unvisitedTokensInView.map(t => t.id));
+        navigate('/hospital/tokens/unvisited');
+      }
+    };
 
-  // STRICT REVENUE INTEGRITY: Revenue is strictly earned ONLY upon completion!
-  const totalEarnedRevenue = filtered
-    .filter(t => t.status === 'completed')
-    .reduce((acc, t) => acc + (t.consultationFee || 0), 0);
+    // STRICT REVENUE INTEGRITY: Revenue is strictly earned ONLY upon completion!
+    const totalEarnedRevenue = filtered
+      .filter(t => t.status === 'completed')
+      .reduce((acc, t) => acc + (t.consultationFee || 0), 0);
 
-  return (
-    <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-100 shadow-sm overflow-hidden space-y-0">
-      {/* Table Header & Summary KPI Strip */}
-      <div className="p-3.5 sm:p-5 border-b border-slate-100 space-y-3 sm:space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="font-black text-slate-800 text-sm">{title}</h3>
-              <span className="text-[11px] font-bold px-2 py-0.5 bg-blue-50 text-blue-600 rounded-full">
-                {filtered.length} Displayed
-              </span>
+    return (
+      <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-100 shadow-sm overflow-hidden space-y-0">
+        {/* Table Header & Summary KPI Strip */}
+        <div className="p-3.5 sm:p-5 border-b border-slate-100 space-y-3 sm:space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-black text-slate-800 text-sm">{title}</h3>
+                <span className="text-[11px] font-bold px-2 py-0.5 bg-blue-50 text-blue-600 rounded-full">
+                  {filtered.length} Displayed
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>
-          </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            {isUnvisitedView ? (
-              <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-200 flex items-center gap-1.5">
-                <ShieldCheck size={14} className="text-blue-600" /> Zero-Delete Protected • Click "Re-Admit" on any row to assign patient to today's queue
-              </span>
-            ) : (
-              unvisitedTokensInView.length > 0 && (
+            <div className="flex items-center gap-2 flex-wrap">
+              {isUnvisitedView ? (
+                <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-200 flex items-center gap-1.5">
+                  <ShieldCheck size={14} className="text-blue-600" /> Zero-Delete Protected • Click "Re-Admit" on any row to assign patient to today's queue
+                </span>
+              ) : (
+                unvisitedTokensInView.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRouteToUnvisited}
+                    className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs rounded-xl cursor-pointer border border-amber-200 inline-flex items-center gap-1.5 transition-colors"
+                    title="Route absent tokens to Unvisited Directory"
+                  >
+                    <UserX size={13} /> Route to Unvisited ({unvisitedTokensInView.length})
+                  </button>
+                )
+              )}
+              {!isMethod2 && (
                 <button
-                  type="button"
-                  onClick={handleRouteToUnvisited}
-                  className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs rounded-xl cursor-pointer border border-amber-200 inline-flex items-center gap-1.5 transition-colors"
-                  title="Route absent tokens to Unvisited Directory"
+                  onClick={onAddClick}
+                  className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl cursor-pointer border-none inline-flex items-center gap-1.5 shadow-sm shadow-blue-500/20"
                 >
-                  <UserX size={13} /> Route to Unvisited ({unvisitedTokensInView.length})
+                  <Plus size={14} /> Add Walk-in Token
                 </button>
-              )
-            )}
-            {!isMethod2 && (
+              )}
+            </div>
+          </div>
+
+          {/* Analytics Mini Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 pt-2 border-t border-slate-100/80">
+            <div className="bg-slate-50 p-2.5 rounded-xl text-center">
+              <p className="text-[10px] font-bold text-slate-400">Total Tokens</p>
+              <p className="text-sm font-black text-slate-800">{totalCount}</p>
+            </div>
+            <div className="bg-amber-50 p-2.5 rounded-xl text-center">
+              <p className="text-[10px] font-bold text-amber-600">Calling Now</p>
+              <p className="text-sm font-black text-amber-700">{callingCount}</p>
+            </div>
+            <div className="bg-indigo-50 p-2.5 rounded-xl text-center">
+              <p className="text-[10px] font-bold text-indigo-600">In-Cabin</p>
+              <p className="text-sm font-black text-indigo-700">{inCabinCount}</p>
+            </div>
+            <div className="bg-orange-50 p-2.5 rounded-xl text-center">
+              <p className="text-[10px] font-bold text-orange-600">Late / On Hold</p>
+              <p className="text-sm font-black text-orange-700">{lateComingCount}</p>
+            </div>
+            <div className="bg-emerald-50 p-2.5 rounded-xl text-center">
+              <p className="text-[10px] font-bold text-emerald-600">Completed Visits</p>
+              <p className="text-sm font-black text-emerald-700">{completedCount}</p>
+            </div>
+            <div className="bg-purple-50 p-2.5 rounded-xl text-center col-span-2 sm:col-span-1">
+              <p className="text-[10px] font-bold text-purple-600">Realized Revenue</p>
+              <p className="text-sm font-black text-purple-700">₹{totalEarnedRevenue.toLocaleString('en-IN')}</p>
+              <span className="text-[8px] text-purple-500 font-bold block">Completed Only</span>
+            </div>
+          </div>
+
+          {/* Late-Coming / On-Hold Banner Notice */}
+          {lateComingCount > 0 && (
+            <div className="bg-orange-50/80 border border-orange-200 rounded-2xl p-3 flex items-center justify-between gap-3 text-xs text-orange-900 animate-fadeIn">
+              <div className="flex items-center gap-2">
+                <span className="text-base">⏳</span>
+                <div>
+                  <span className="font-extrabold">{lateComingCount} Patient(s) Marked as Late-Coming / On Hold</span>
+                  <p className="text-[11px] text-orange-700 font-medium">
+                    These tokens were skipped to keep queue moving. Once the patient arrives, click <strong className="font-bold">Call Now</strong> to admit them.
+                  </p>
+                </div>
+              </div>
               <button
-                onClick={onAddClick}
-                className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl cursor-pointer border-none inline-flex items-center gap-1.5 shadow-sm shadow-blue-500/20"
+                onClick={() => setStatusFilter('late-coming')}
+                className="px-3 py-1 bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px] rounded-xl border-none cursor-pointer shrink-0"
               >
-                <Plus size={14} /> Add Walk-in Token
+                View On-Hold Queue
               </button>
-            )}
+            </div>
+          )}
+
+          {/* Filter Controls */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <select
+              value={deptFilter}
+              onChange={e => {
+                setDeptFilter(e.target.value);
+                setDocFilter('all');
+              }}
+              className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none cursor-pointer"
+            >
+              <option value="all">All Departments</option>
+              {departments.map(d => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+
+            <select
+              value={docFilter}
+              onChange={e => setDocFilter(e.target.value)}
+              className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none cursor-pointer"
+            >
+              <option value="all">All Doctors</option>
+              {filteredDocList.map(d => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+              <Calendar size={13} className="text-slate-400" />
+              <input
+                type="date"
+                value={dateFilter}
+                onChange={e => setDateFilter(e.target.value)}
+                className="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer"
+              />
+              {dateFilter && (
+                <button
+                  onClick={() => setDateFilter('')}
+                  className="text-[10px] font-bold text-slate-400 hover:text-slate-600 ml-1"
+                  title="Clear date"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={e => setStatusFilter(e.target.value)}
+              className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none cursor-pointer"
+            >
+              <option value="all">All Statuses</option>
+              <option value="booked">Booked / Waiting</option>
+              <option value="calling">Calling Now</option>
+              <option value="checked-in">In-Cabin / Arrived</option>
+              <option value="late-coming">Late-Coming (On-Hold)</option>
+              <option value="completed">Completed (Visited)</option>
+              <option value="not-visited">Not Visited / No-Show</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+
+            <div className="relative flex-1 min-w-[200px]">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search token #, patient name, phone, doctor..."
+                className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500 focus:bg-white transition-all"
+              />
+              {search && (
+                <button
+                  onClick={() => setSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Analytics Mini Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 pt-2 border-t border-slate-100/80">
-          <div className="bg-slate-50 p-2.5 rounded-xl text-center">
-            <p className="text-[10px] font-bold text-slate-400">Total Tokens</p>
-            <p className="text-sm font-black text-slate-800">{totalCount}</p>
-          </div>
-          <div className="bg-amber-50 p-2.5 rounded-xl text-center">
-            <p className="text-[10px] font-bold text-amber-600">Calling Now</p>
-            <p className="text-sm font-black text-amber-700">{callingCount}</p>
-          </div>
-          <div className="bg-indigo-50 p-2.5 rounded-xl text-center">
-            <p className="text-[10px] font-bold text-indigo-600">In-Cabin</p>
-            <p className="text-sm font-black text-indigo-700">{inCabinCount}</p>
-          </div>
-          <div className="bg-orange-50 p-2.5 rounded-xl text-center">
-            <p className="text-[10px] font-bold text-orange-600">Late / On Hold</p>
-            <p className="text-sm font-black text-orange-700">{lateComingCount}</p>
-          </div>
-          <div className="bg-emerald-50 p-2.5 rounded-xl text-center">
-            <p className="text-[10px] font-bold text-emerald-600">Completed Visits</p>
-            <p className="text-sm font-black text-emerald-700">{completedCount}</p>
-          </div>
-          <div className="bg-purple-50 p-2.5 rounded-xl text-center col-span-2 sm:col-span-1">
-            <p className="text-[10px] font-bold text-purple-600">Realized Revenue</p>
-            <p className="text-sm font-black text-purple-700">₹{totalEarnedRevenue.toLocaleString('en-IN')}</p>
-            <span className="text-[8px] text-purple-500 font-bold block">Completed Only</span>
-          </div>
+        {/* Table Body */}
+        <div className="overflow-x-auto -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+          <table className="w-full text-left text-xs border-collapse min-w-[700px]">
+            <thead>
+              <tr className="border-b border-slate-100 bg-slate-50/50 text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                <th className="py-3 px-4">Token #</th>
+                <th className="py-3 px-4">Type</th>
+                <th className="py-3 px-4">Patient File</th>
+                <th className="py-3 px-4">Doctor & Dept</th>
+                <th className="py-3 px-4">Session & Time</th>
+                <th className="py-3 px-4">Queue</th>
+                <th className="py-3 px-4">Fee</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Queue Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-12 text-center text-slate-400 font-bold">
+                    No tokens matching the filters.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map(t => (
+                  <tr key={t.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="py-3 px-4">
+                      {t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
+                          Pending #
+                        </span>
+                      ) : (
+                        <span className="font-black text-slate-800 text-sm">#{t.tokenNo}</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4">
+                      {t.type === 'online' ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-md">
+                          <Wifi size={11} /> Online (App/Web)
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md">
+                          <WifiOff size={11} /> Offline (Reception)
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPatientToken(t)}
+                              className="font-black text-slate-800 hover:text-blue-600 cursor-pointer border-none bg-transparent text-left p-0 transition-colors flex items-center gap-1"
+                              title="Click to view complete patient details & medical history"
+                            >
+                              <span>{t.patientName}</span>
+                              <Eye size={12} className="text-blue-500 opacity-60" />
+                            </button>
+                            {t.isExisting ? (
+                              <span className="text-[9px] font-black text-purple-700 bg-purple-100 px-2 py-0.5 rounded border border-purple-300 inline-flex items-center gap-0.5">
+                                ★ Existing Patient
+                              </span>
+                            ) : (
+                              <span className="text-[9px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
+                                New Patient
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                            {t.patientPhone} · {t.patientAgeDisplay || (t.patientAge ? `${t.patientAge}y` : '')}, {t.patientGender}
+                          </p>
+                          {(t.patientAddress || t.address || t.place) && (
+                            <p className="text-[10px] text-slate-500 font-semibold mt-0.5 flex items-center gap-1">
+                              <MapPin size={10} className="text-blue-500 shrink-0" />
+                              <span className="truncate max-w-[200px]">{t.patientAddress || t.address || t.place}</span>
+                            </p>
+                          )}
+                          {((t.doctorReference && t.doctorReference.name) || (t.rmpReference && t.rmpReference.name)) && (
+                            <div className="mt-1">
+                              <span className="text-[9.5px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 inline-flex items-center gap-1">
+                                <span>Doctor Ref:</span>
+                                <strong>Dr. {t.doctorReference?.name || t.rmpReference?.name}</strong>
+                                {(t.doctorReference?.phone || t.rmpReference?.phone) && (
+                                  <span className="text-[8.5px] text-indigo-500 font-medium">({t.doctorReference?.phone || t.rmpReference?.phone})</span>
+                                )}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <p className="font-bold text-slate-800">{t.doctorName}</p>
+                      <p className="text-[10px] text-slate-400 font-medium">{t.departmentName}</p>
+                    </td>
+                    <td className="py-3 px-4">
+                      <p className="font-bold text-slate-700 capitalize">{t.session} OPD</p>
+                      <p className="text-[10px] text-slate-400 font-medium">{t.time} · {t.bookingDate}</p>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="font-black text-blue-600">#{t.queuePosition}</span>
+                      <span className="text-[10px] text-slate-400 block">{t.estimatedWait}m wait</span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="font-bold text-slate-800">₹{t.consultationFee}</span>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentModalToken(t)}
+                        className="mt-0.5 inline-flex items-center gap-1 cursor-pointer border-none bg-transparent p-0 text-left group"
+                        title="Click to record or update payment status / method"
+                      >
+                        <span className={`text-[9.5px] font-black px-1.5 py-0.5 rounded flex items-center gap-1 transition-all group-hover:scale-102 ${t.paymentStatus === 'paid'
+                            ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                            : 'text-amber-700 bg-amber-50 border border-amber-300 font-extrabold shadow-2xs'
+                          }`}>
+                          {t.paymentStatus === 'paid' ? (
+                            <>
+                              <CheckCircle size={9} />
+                              <span>Paid {t.paymentMethod ? `· ${t.paymentMethod.replace(/\s*\(.*\)/, '')}` : ''}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Wallet size={9} />
+                              <span>Pending · Collect</span>
+                            </>
+                          )}
+                        </span>
+                      </button>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${statusColors[t.status] || 'bg-slate-100 text-slate-600'}`}>
+                        {t.status === 'calling' ? '🔊 CALLING' : t.status === 'late-coming' ? '⏳ LATE-COMING' : t.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                        {/* Direct Phone Call Button */}
+                        {t.patientPhone && (
+                          <a
+                            href={`tel:${t.patientPhone}`}
+                            className="p-1.5 text-blue-600 hover:bg-blue-50 border border-blue-200 rounded-lg cursor-pointer transition-colors inline-flex items-center justify-center"
+                            title={`Call ${t.patientName} (${t.patientPhone})`}
+                          >
+                            <Phone size={12} />
+                          </a>
+                        )}
+
+                        {/* Direct WhatsApp Alert Button */}
+                        {t.patientPhone && (
+                          <a
+                            href={`https://wa.me/${t.patientPhone.replace(/\D/g, '').length === 10 ? '91' + t.patientPhone.replace(/\D/g, '') : t.patientPhone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${t.patientName}, your token #${t.tokenNo} for Dr. ${t.doctorName} at ${hospitalProfile?.name || 'the hospital'} is now being called. Please proceed to the consultation room.\n\nLive Token & Queue Pass: ${(typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'https://instatoken.in')}/confirmation/${t.id}`)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer transition-colors inline-flex items-center justify-center"
+                            title={`Send WhatsApp message to ${t.patientName}`}
+                          >
+                            <MessageSquare size={12} />
+                          </a>
+                        )}
+
+                        {/* Method 2: Manual Token # Assignment */}
+                        {(t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined) && (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              placeholder="Token #"
+                              value={manualInputs[t.id] ?? ''}
+                              onChange={e => setManualInputs(prev => ({ ...prev, [t.id]: e.target.value }))}
+                              className="w-20 px-2 py-1 border border-indigo-300 rounded-lg text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-indigo-600"
+                            />
+                            <button
+                              type="button"
+                              disabled={assigningId === t.id || !(manualInputs[t.id] || '').trim()}
+                              onClick={async () => {
+                                const val = (manualInputs[t.id] || '').trim();
+                                if (!val) return;
+                                setAssigningId(t.id);
+                                const res = await assignManualTokenNumber(t.id, val);
+                                setAssigningId(null);
+                                if (!res.success) {
+                                  alert(res.message || 'Failed to assign token number');
+                                } else {
+                                  setManualInputs(prev => ({ ...prev, [t.id]: '' }));
+                                }
+                              }}
+                              className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs"
+                            >
+                              {assigningId === t.id ? 'Saving...' : 'Assign #'}
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Stage 1: Booked / Waiting -> Call Token or Mark Late */}
+                        {['booked', 'waiting'].includes(t.status) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setCallConfirmToken(t)}
+                              className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs flex items-center gap-1"
+                              title="Call Token & Sound Chime"
+                            >
+                              <Volume2 size={11} /> Call
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateTokenStatus(t.id, 'late-coming')}
+                              className="px-2 py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded-lg text-[10px] font-bold cursor-pointer transition-colors"
+                              title="Patient is late: hold this token so subsequent token can proceed"
+                            >
+                              Late-Coming
+                            </button>
+                          </>
+                        )}
+
+                        {/* Stage 2: Calling -> Mark Arrived or Skip/Late */}
+                        {t.status === 'calling' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => updateTokenStatus(t.id, 'in-consultation')}
+                              className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs flex items-center gap-1"
+                              title="Patient has entered cabin / arrived"
+                            >
+                              <CheckCircle2 size={11} /> Arrived
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playCallingChime();
+                              }}
+                              className="p-1.5 text-amber-600 hover:bg-amber-50 border border-amber-300 rounded-lg cursor-pointer"
+                              title="Re-play calling sound chime"
+                            >
+                              <Volume2 size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateTokenStatus(t.id, 'late-coming')}
+                              className="px-2 py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded-lg text-[10px] font-bold cursor-pointer"
+                              title="Did not respond: move to late-coming on-hold queue"
+                            >
+                              Skip / Late
+                            </button>
+                          </>
+                        )}
+
+                        {/* Stage 3: Arrived / In Consultation -> Complete Consultation (triggers revenue) or No-Show */}
+                        {['checked-in', 'arrived', 'in-consultation'].includes(t.status) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const patName = t.patientName || `Token #${t.tokenNo}`;
+                                const feeStr = t.consultationFee ? `₹${t.consultationFee}` : 'Consultation Fee';
+                                const ok = await confirm({
+                                  title: 'Complete Consultation?',
+                                  message: `Mark ${patName} as Visited & complete consultation?\n• Fee: ${feeStr}\n• Status: ${t.status}`,
+                                  confirmText: 'OK, Complete',
+                                  cancelText: 'Cancel',
+                                  variant: 'primary'
+                                });
+                                if (!ok) return;
+                                if (t.paymentStatus !== 'paid') {
+                                  setCompletingPaymentToken(t);
+                                } else {
+                                  updateTokenStatus(t.id, 'completed');
+                                }
+                              }}
+                              className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs flex items-center gap-1"
+                              title="Complete Consultation - Updates Revenue Ledger"
+                            >
+                              <CheckCircle size={11} /> Complete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateTokenStatus(t.id, 'not-visited')}
+                              className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-bold cursor-pointer"
+                              title="Patient left without consultation: not counted in revenue"
+                            >
+                              No-Show
+                            </button>
+                          </>
+                        )}
+
+                        {/* Stage 4: Late-Coming -> Re-call now or Mark Not Visited */}
+                        {t.status === 'late-coming' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setCallConfirmToken(t)}
+                              className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs flex items-center gap-1"
+                              title="Patient has now reported to desk: call them into cabin"
+                            >
+                              <Volume2 size={11} /> Call Now
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateTokenStatus(t.id, 'not-visited')}
+                              className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-bold cursor-pointer"
+                              title="Did not visit today: exclude from revenue"
+                            >
+                              Not Visited
+                            </button>
+                          </>
+                        )}
+
+                        {/* Stage 5: Completed -> Revenue Realized Badge */}
+                        {t.status === 'completed' && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200">
+                            <CheckCircle size={11} /> Visited (Earned)
+                          </span>
+                        )}
+
+                        {/* Re-Admit Button for Unvisited / Missed Patients */}
+                        {(isUnvisitedView || ['not-visited', 'unvisited', 'skipped'].includes(t.status) || (t.bookingDate && t.bookingDate < todayStr && t.status !== 'completed')) && (
+                          <button
+                            type="button"
+                            onClick={() => setReadmitTokenTarget(t)}
+                            className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-black cursor-pointer border-none flex items-center gap-1 shadow-xs transition-colors"
+                            title="Re-admit patient to today's active OPD queue"
+                          >
+                            <UserCheck size={11} /> Re-Admit
+                          </button>
+                        )}
+
+                        {/* Stage 6: Reopen if patient shows up late today */}
+                        {['not-visited', 'skipped'].includes(t.status) && (!t.bookingDate || t.bookingDate === todayStr) && (
+                          <button
+                            type="button"
+                            onClick={() => setCallConfirmToken(t)}
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer border-none flex items-center gap-1"
+                            title="Patient arrived late today: reopen token"
+                          >
+                            <RotateCcw size={10} /> Re-Open
+                          </button>
+                        )}
+
+                        {/* Cancel token for active records */}
+                        {t.status !== 'completed' && t.status !== 'cancelled' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: 'Cancel Token?',
+                                message: `Cancel Token #${t.tokenNo}${t.patientName ? ` for ${t.patientName}` : ''}? This will be recorded in the audit log.`,
+                                confirmText: 'OK, Cancel Token',
+                                cancelText: 'Keep Token',
+                                variant: 'danger'
+                              });
+                              if (ok) {
+                                cancelToken(t.id);
+                              }
+                            }}
+                            className="p-1 text-slate-300 hover:text-red-600 rounded-lg cursor-pointer transition-colors"
+                            title="Cancel token (recorded in audit log)"
+                          >
+                            <XCircle size={13} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
 
-        {/* Late-Coming / On-Hold Banner Notice */}
-        {lateComingCount > 0 && (
-          <div className="bg-orange-50/80 border border-orange-200 rounded-2xl p-3 flex items-center justify-between gap-3 text-xs text-orange-900 animate-fadeIn">
-            <div className="flex items-center gap-2">
-              <span className="text-base">⏳</span>
+        {/* Calling Confirmation Sound Modal */}
+        {callConfirmToken && (
+          <CallConfirmationModal
+            token={callConfirmToken}
+            onConfirm={() => {
+              playCallingChime();
+              callPatientToken(callConfirmToken.id);
+              broadcastGlobalSync('HOSPITAL_TOKEN_CALLED', {
+                tokenNo: callConfirmToken.tokenNo,
+                patientName: callConfirmToken.patientName,
+                patientPhone: callConfirmToken.patientPhone || (callConfirmToken as any).phone,
+                doctorName: callConfirmToken.doctorName,
+                hospitalName: hospitalProfile?.name,
+                hospitalId: callConfirmToken.hospitalId
+              });
+              setCallConfirmToken(null);
+            }}
+            onClose={() => setCallConfirmToken(null)}
+          />
+        )}
+
+        {/* ── Repeat Visiting Patients Directory (Revisit View) ────────────────── */}
+        {isRevisitView && (
+          <div className="p-5 border-t border-slate-200 bg-slate-50/50 space-y-4">
+            <div className="flex items-center justify-between">
               <div>
-                <span className="font-extrabold">{lateComingCount} Patient(s) Marked as Late-Coming / On Hold</span>
-                <p className="text-[11px] text-orange-700 font-medium">
-                  These tokens were skipped to keep queue moving. Once the patient arrives, click <strong className="font-bold">Call Now</strong> to admit them.
+                <h4 className="text-sm font-black text-slate-800 flex items-center gap-2">
+                  <span>🏥 Repeat Visiting Patients Directory</span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 bg-purple-100 text-purple-700 rounded-full border border-purple-200">
+                    {((patients || []).filter(p => (p.totalVisits || 1) >= 1).length || toks.length)} Returning Records
+                  </span>
+                </h4>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Directory of patients who previously visited this hospital. Issue quick follow-up tokens or contact for reminders.
                 </p>
               </div>
             </div>
-            <button
-              onClick={() => setStatusFilter('late-coming')}
-              className="px-3 py-1 bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px] rounded-xl border-none cursor-pointer shrink-0"
-            >
-              View On-Hold Queue
-            </button>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {((patients && patients.length > 0) ? patients : toks.map((t, idx) => ({
+                id: t.id,
+                uhid: `APS${String(1001 + idx).padStart(6, '0')}`,
+                name: t.patientName,
+                phone: t.patientPhone,
+                age: t.patientAge,
+                gender: t.patientGender,
+                address: '',
+                totalVisits: 2,
+                lastVisit: t.bookingDate,
+                doctorVisits: [{ doctorName: t.doctorName }]
+              }))).slice(0, 12).map((pat: any) => (
+                <div key={pat.id || pat.uhid} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3 hover:border-blue-300 transition-colors">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h5 className="font-extrabold text-xs text-slate-800 flex items-center gap-1.5">
+                        <span>{pat.name}</span>
+                        <span className="text-[9px] font-bold bg-blue-50 text-blue-600 px-1.5 py-0.2 rounded">
+                          {pat.uhid || 'UHID'}
+                        </span>
+                      </h5>
+                      <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
+                        📞 {pat.phone} · {pat.age ? `${pat.age}y` : ''} {pat.gender}
+                      </p>
+                      {pat.lastVisit && (
+                        <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                          Last Visit: {pat.lastVisit} {pat.doctorVisits?.[0]?.doctorName ? `· Dr. ${pat.doctorVisits[0].doctorName}` : ''}
+                        </p>
+                      )}
+                    </div>
+                    <span className="text-[10px] font-black text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full shrink-0">
+                      {pat.totalVisits || 1} {pat.totalVisits === 1 ? 'Visit' : 'Visits'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-2.5 border-t border-slate-100">
+                    {pat.phone && (
+                      <a
+                        href={`tel:${pat.phone}`}
+                        className="p-1.5 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg text-xs cursor-pointer inline-flex items-center justify-center transition-colors"
+                        title="Call Patient"
+                      >
+                        <Phone size={13} />
+                      </a>
+                    )}
+                    {pat.phone && (
+                      <a
+                        href={`https://wa.me/${pat.phone.replace(/\D/g, '').length === 10 ? '91' + pat.phone.replace(/\D/g, '') : pat.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${pat.name}, this is from ${hospitalProfile?.name || 'the hospital'}. You are due for your follow-up consultation. Please let us know if you would like to book a token.`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-1.5 text-emerald-600 bg-emerald-50 hover:bg-emerald-100 rounded-lg text-xs cursor-pointer inline-flex items-center justify-center transition-colors"
+                        title="WhatsApp Follow-up Message"
+                      >
+                        <MessageSquare size={13} />
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onIssueFollowUp) {
+                          onIssueFollowUp(pat);
+                        }
+                      }}
+                      className="flex-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[11px] font-black cursor-pointer border-none shadow-2xs inline-flex items-center justify-center gap-1 transition-colors"
+                    >
+                      <Plus size={12} /> Issue Follow-up Token
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
-        {/* Filter Controls */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <select
-            value={deptFilter}
-            onChange={e => {
-              setDeptFilter(e.target.value);
-              setDocFilter('all');
+        {/* Patient Dossier / File Modal */}
+        {selectedPatientToken && (
+          <PatientFileModal
+            token={selectedPatientToken}
+            allTokens={toks}
+            onClose={() => setSelectedPatientToken(null)}
+          />
+        )}
+
+        {/* Consultation Fee Payment Confirmation Modal on Complete */}
+        {completingPaymentToken && (
+          <TokenPaymentModal
+            isOpen={Boolean(completingPaymentToken)}
+            token={completingPaymentToken}
+            title="Collect Consultation Fee"
+            subtitle="Patient consultation done. Record payment collected at hospital:"
+            confirmButtonText="Confirm & Mark Visited"
+            onClose={() => setCompletingPaymentToken(null)}
+            onSave={(status, method) => {
+              updateTokenStatus(completingPaymentToken.id, 'completed', { paymentStatus: status, paymentMethod: method });
+              setCompletingPaymentToken(null);
             }}
-            className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none cursor-pointer"
-          >
-            <option value="all">All Departments</option>
-            {departments.map(d => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </select>
+          />
+        )}
 
-          <select
-            value={docFilter}
-            onChange={e => setDocFilter(e.target.value)}
-            className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none cursor-pointer"
-          >
-            <option value="all">All Doctors</option>
-            {filteredDocList.map(d => (
-              <option key={d.id} value={d.id}>{d.name}</option>
-            ))}
-          </select>
+        {/* Manual Payment Update Modal */}
+        {paymentModalToken && (
+          <TokenPaymentModal
+            isOpen={Boolean(paymentModalToken)}
+            token={paymentModalToken}
+            title="Update Consultation Fee Payment"
+            subtitle="Update payment status or payment method:"
+            confirmButtonText="Save & Update Payment"
+            onClose={() => setPaymentModalToken(null)}
+            onSave={(status, method) => {
+              updateTokenPayment(paymentModalToken.id, status, method);
+              setPaymentModalToken(null);
+            }}
+          />
+        )}
 
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-            <Calendar size={13} className="text-slate-400" />
-            <input
-              type="date"
-              value={dateFilter}
-              onChange={e => setDateFilter(e.target.value)}
-              className="text-xs font-bold text-slate-700 bg-transparent outline-none cursor-pointer"
-            />
-            {dateFilter && (
-              <button
-                onClick={() => setDateFilter('')}
-                className="text-[10px] font-bold text-slate-400 hover:text-slate-600 ml-1"
-                title="Clear date"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-
-          <select
-            value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value)}
-            className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none cursor-pointer"
-          >
-            <option value="all">All Statuses</option>
-            <option value="booked">Booked / Waiting</option>
-            <option value="calling">Calling Now</option>
-            <option value="checked-in">In-Cabin / Arrived</option>
-            <option value="late-coming">Late-Coming (On-Hold)</option>
-            <option value="completed">Completed (Visited)</option>
-            <option value="not-visited">Not Visited / No-Show</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-
-          <div className="relative flex-1 min-w-[200px]">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search token #, patient name, phone, doctor..."
-              className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500 focus:bg-white transition-all"
-            />
-            {search && (
-              <button
-                onClick={() => setSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-        </div>
+        {/* Smart Re-Admission Modal */}
+        {readmitTokenTarget && (
+          <ReadmissionModal
+            token={readmitTokenTarget}
+            doctors={doctors}
+            tokens={toks}
+            onClose={() => setReadmitTokenTarget(null)}
+            onSuccess={(updated) => {
+              setReadmitTokenTarget(null);
+              alert(`Token re-admitted successfully! Patient ${updated.patientName} has been assigned Token #${updated.tokenNo} in today's active queue for Dr. ${updated.doctorName}.`);
+            }}
+          />
+        )}
       </div>
-
-      {/* Table Body */}
-      <div className="overflow-x-auto -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
-        <table className="w-full text-left text-xs border-collapse min-w-[700px]">
-          <thead>
-            <tr className="border-b border-slate-100 bg-slate-50/50 text-[10px] font-black text-slate-400 uppercase tracking-wider">
-              <th className="py-3 px-4">Token #</th>
-              <th className="py-3 px-4">Type</th>
-              <th className="py-3 px-4">Patient File</th>
-              <th className="py-3 px-4">Doctor & Dept</th>
-              <th className="py-3 px-4">Session & Time</th>
-              <th className="py-3 px-4">Queue</th>
-              <th className="py-3 px-4">Fee</th>
-              <th className="py-3 px-4">Status</th>
-              <th className="py-3 px-4 text-right">Queue Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={9} className="py-12 text-center text-slate-400 font-bold">
-                  No tokens matching the filters.
-                </td>
-              </tr>
-            ) : (
-              filtered.map(t => (
-                <tr key={t.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-3 px-4">
-                    {t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
-                        Pending #
-                      </span>
-                    ) : (
-                      <span className="font-black text-slate-800 text-sm">#{t.tokenNo}</span>
-                    )}
-                  </td>
-                  <td className="py-3 px-4">
-                    {t.type === 'online' ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-black text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-md">
-                        <Wifi size={11} /> Online (App/Web)
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-black text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md">
-                        <WifiOff size={11} /> Offline (Reception)
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-2">
-                      <div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedPatientToken(t)}
-                            className="font-black text-slate-800 hover:text-blue-600 cursor-pointer border-none bg-transparent text-left p-0 transition-colors flex items-center gap-1"
-                            title="Click to view complete patient details & medical history"
-                          >
-                            <span>{t.patientName}</span>
-                            <Eye size={12} className="text-blue-500 opacity-60" />
-                          </button>
-                          {t.isExisting ? (
-                            <span className="text-[9px] font-black text-purple-700 bg-purple-100 px-2 py-0.5 rounded border border-purple-300 inline-flex items-center gap-0.5">
-                              ★ Existing Patient
-                            </span>
-                          ) : (
-                            <span className="text-[9px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
-                              New Patient
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                          {t.patientPhone} · {t.patientAgeDisplay || (t.patientAge ? `${t.patientAge}y` : '')}, {t.patientGender}
-                        </p>
-                        {(t.patientAddress || t.address || t.place) && (
-                          <p className="text-[10px] text-slate-500 font-semibold mt-0.5 flex items-center gap-1">
-                            <MapPin size={10} className="text-blue-500 shrink-0" />
-                            <span className="truncate max-w-[200px]">{t.patientAddress || t.address || t.place}</span>
-                          </p>
-                        )}
-                        {((t.doctorReference && t.doctorReference.name) || (t.rmpReference && t.rmpReference.name)) && (
-                          <div className="mt-1">
-                            <span className="text-[9.5px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 inline-flex items-center gap-1">
-                              <span>Doctor Ref:</span>
-                              <strong>Dr. {t.doctorReference?.name || t.rmpReference?.name}</strong>
-                              {(t.doctorReference?.phone || t.rmpReference?.phone) && (
-                                <span className="text-[8.5px] text-indigo-500 font-medium">({t.doctorReference?.phone || t.rmpReference?.phone})</span>
-                              )}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="py-3 px-4">
-                    <p className="font-bold text-slate-800">{t.doctorName}</p>
-                    <p className="text-[10px] text-slate-400 font-medium">{t.departmentName}</p>
-                  </td>
-                  <td className="py-3 px-4">
-                    <p className="font-bold text-slate-700 capitalize">{t.session} OPD</p>
-                    <p className="text-[10px] text-slate-400 font-medium">{t.time} · {t.bookingDate}</p>
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className="font-black text-blue-600">#{t.queuePosition}</span>
-                    <span className="text-[10px] text-slate-400 block">{t.estimatedWait}m wait</span>
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className="font-bold text-slate-800">₹{t.consultationFee}</span>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentModalToken(t)}
-                      className="mt-0.5 inline-flex items-center gap-1 cursor-pointer border-none bg-transparent p-0 text-left group"
-                      title="Click to record or update payment status / method"
-                    >
-                      <span className={`text-[9.5px] font-black px-1.5 py-0.5 rounded flex items-center gap-1 transition-all group-hover:scale-102 ${
-                        t.paymentStatus === 'paid'
-                          ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
-                          : 'text-amber-700 bg-amber-50 border border-amber-300 font-extrabold shadow-2xs'
-                      }`}>
-                        {t.paymentStatus === 'paid' ? (
-                          <>
-                            <CheckCircle size={9} />
-                            <span>Paid {t.paymentMethod ? `· ${t.paymentMethod.replace(/\s*\(.*\)/, '')}` : ''}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Wallet size={9} />
-                            <span>Pending · Collect</span>
-                          </>
-                        )}
-                      </span>
-                    </button>
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${statusColors[t.status] || 'bg-slate-100 text-slate-600'}`}>
-                      {t.status === 'calling' ? '🔊 CALLING' : t.status === 'late-coming' ? '⏳ LATE-COMING' : t.status}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                      {/* Direct Phone Call Button */}
-                      {t.patientPhone && (
-                        <a
-                          href={`tel:${t.patientPhone}`}
-                          className="p-1.5 text-blue-600 hover:bg-blue-50 border border-blue-200 rounded-lg cursor-pointer transition-colors inline-flex items-center justify-center"
-                          title={`Call ${t.patientName} (${t.patientPhone})`}
-                        >
-                          <Phone size={12} />
-                        </a>
-                      )}
-
-                      {/* Direct WhatsApp Alert Button */}
-                      {t.patientPhone && (
-                        <a
-                          href={`https://wa.me/${t.patientPhone.replace(/\D/g, '').length === 10 ? '91' + t.patientPhone.replace(/\D/g, '') : t.patientPhone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${t.patientName}, your token #${t.tokenNo} for Dr. ${t.doctorName} at ${hospitalProfile?.name || 'the hospital'} is now being called. Please proceed to the consultation room.\n\nLive Token & Queue Pass: ${(typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'https://instatoken.in')}/confirmation/${t.id}`)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1.5 text-emerald-600 hover:bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer transition-colors inline-flex items-center justify-center"
-                          title={`Send WhatsApp message to ${t.patientName}`}
-                        >
-                          <MessageSquare size={12} />
-                        </a>
-                      )}
-
-                      {/* Method 2: Manual Token # Assignment */}
-                      {(t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined) && (
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="text"
-                            placeholder="Token #"
-                            value={manualInputs[t.id] ?? ''}
-                            onChange={e => setManualInputs(prev => ({ ...prev, [t.id]: e.target.value }))}
-                            className="w-20 px-2 py-1 border border-indigo-300 rounded-lg text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-indigo-600"
-                          />
-                          <button
-                            type="button"
-                            disabled={assigningId === t.id || !(manualInputs[t.id] || '').trim()}
-                            onClick={async () => {
-                              const val = (manualInputs[t.id] || '').trim();
-                              if (!val) return;
-                              setAssigningId(t.id);
-                              const res = await assignManualTokenNumber(t.id, val);
-                              setAssigningId(null);
-                              if (!res.success) {
-                                alert(res.message || 'Failed to assign token number');
-                              } else {
-                                setManualInputs(prev => ({ ...prev, [t.id]: '' }));
-                              }
-                            }}
-                            className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs"
-                          >
-                            {assigningId === t.id ? 'Saving...' : 'Assign #'}
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Stage 1: Booked / Waiting -> Call Token or Mark Late */}
-                      {['booked', 'waiting'].includes(t.status) && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setCallConfirmToken(t)}
-                            className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs flex items-center gap-1"
-                            title="Call Token & Sound Chime"
-                          >
-                            <Volume2 size={11} /> Call
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateTokenStatus(t.id, 'late-coming')}
-                            className="px-2 py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded-lg text-[10px] font-bold cursor-pointer transition-colors"
-                            title="Patient is late: hold this token so subsequent token can proceed"
-                          >
-                            Late-Coming
-                          </button>
-                        </>
-                      )}
-
-                      {/* Stage 2: Calling -> Mark Arrived or Skip/Late */}
-                      {t.status === 'calling' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => updateTokenStatus(t.id, 'in-consultation')}
-                            className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs flex items-center gap-1"
-                            title="Patient has entered cabin / arrived"
-                          >
-                            <CheckCircle2 size={11} /> Arrived
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              playCallingChime();
-                            }}
-                            className="p-1.5 text-amber-600 hover:bg-amber-50 border border-amber-300 rounded-lg cursor-pointer"
-                            title="Re-play calling sound chime"
-                          >
-                            <Volume2 size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateTokenStatus(t.id, 'late-coming')}
-                            className="px-2 py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded-lg text-[10px] font-bold cursor-pointer"
-                            title="Did not respond: move to late-coming on-hold queue"
-                          >
-                            Skip / Late
-                          </button>
-                        </>
-                      )}
-
-                      {/* Stage 3: Arrived / In Consultation -> Complete Consultation (triggers revenue) or No-Show */}
-                      {['checked-in', 'arrived', 'in-consultation'].includes(t.status) && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const patName = t.patientName || `Token #${t.tokenNo}`;
-                              const feeStr = t.consultationFee ? `₹${t.consultationFee}` : 'Consultation Fee';
-                              if (!window.confirm(`Mark ${patName} as Visited & complete consultation?\n\n• Fee: ${feeStr}\n• Status: ${t.status}\n\nClick OK to confirm visit, or Cancel to abort.`)) {
-                                return;
-                              }
-                              if (t.paymentStatus !== 'paid') {
-                                setCompletingPaymentToken(t);
-                              } else {
-                                updateTokenStatus(t.id, 'completed');
-                              }
-                            }}
-                            className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs flex items-center gap-1"
-                            title="Complete Consultation - Updates Revenue Ledger"
-                          >
-                            <CheckCircle size={11} /> Complete
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateTokenStatus(t.id, 'not-visited')}
-                            className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-bold cursor-pointer"
-                            title="Patient left without consultation: not counted in revenue"
-                          >
-                            No-Show
-                          </button>
-                        </>
-                      )}
-
-                      {/* Stage 4: Late-Coming -> Re-call now or Mark Not Visited */}
-                      {t.status === 'late-coming' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setCallConfirmToken(t)}
-                            className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[10px] font-black cursor-pointer border-none shadow-xs flex items-center gap-1"
-                            title="Patient has now reported to desk: call them into cabin"
-                          >
-                            <Volume2 size={11} /> Call Now
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateTokenStatus(t.id, 'not-visited')}
-                            className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-bold cursor-pointer"
-                            title="Did not visit today: exclude from revenue"
-                          >
-                            Not Visited
-                          </button>
-                        </>
-                      )}
-
-                      {/* Stage 5: Completed -> Revenue Realized Badge */}
-                      {t.status === 'completed' && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200">
-                          <CheckCircle size={11} /> Visited (Earned)
-                        </span>
-                      )}
-
-                      {/* Re-Admit Button for Unvisited / Missed Patients */}
-                      {(isUnvisitedView || ['not-visited', 'unvisited', 'skipped'].includes(t.status) || (t.bookingDate && t.bookingDate < todayStr && t.status !== 'completed')) && (
-                        <button
-                          type="button"
-                          onClick={() => setReadmitTokenTarget(t)}
-                          className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-black cursor-pointer border-none flex items-center gap-1 shadow-xs transition-colors"
-                          title="Re-admit patient to today's active OPD queue"
-                        >
-                          <UserCheck size={11} /> Re-Admit
-                        </button>
-                      )}
-
-                      {/* Stage 6: Reopen if patient shows up late today */}
-                      {['not-visited', 'skipped'].includes(t.status) && (!t.bookingDate || t.bookingDate === todayStr) && (
-                        <button
-                          type="button"
-                          onClick={() => setCallConfirmToken(t)}
-                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer border-none flex items-center gap-1"
-                          title="Patient arrived late today: reopen token"
-                        >
-                          <RotateCcw size={10} /> Re-Open
-                        </button>
-                      )}
-
-                      {/* Cancel token for active records */}
-                      {t.status !== 'completed' && t.status !== 'cancelled' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (window.confirm(`Cancel token #${t.tokenNo} for ${t.patientName}? This will be recorded in the audit log.`)) {
-                              cancelToken(t.id);
-                            }
-                          }}
-                          className="p-1 text-slate-300 hover:text-red-600 rounded-lg cursor-pointer transition-colors"
-                          title="Cancel token (recorded in audit log)"
-                        >
-                          <XCircle size={13} />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Calling Confirmation Sound Modal */}
-      {callConfirmToken && (
-        <CallConfirmationModal
-          token={callConfirmToken}
-          onConfirm={() => {
-            playCallingChime();
-            callPatientToken(callConfirmToken.id);
-            broadcastGlobalSync('HOSPITAL_TOKEN_CALLED', {
-              tokenNo: callConfirmToken.tokenNo,
-              patientName: callConfirmToken.patientName,
-              patientPhone: callConfirmToken.patientPhone || (callConfirmToken as any).phone,
-              doctorName: callConfirmToken.doctorName,
-              hospitalName: hospitalProfile?.name,
-              hospitalId: callConfirmToken.hospitalId
-            });
-            setCallConfirmToken(null);
-          }}
-          onClose={() => setCallConfirmToken(null)}
-        />
-      )}
-
-      {/* ── Repeat Visiting Patients Directory (Revisit View) ────────────────── */}
-      {isRevisitView && (
-        <div className="p-5 border-t border-slate-200 bg-slate-50/50 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="text-sm font-black text-slate-800 flex items-center gap-2">
-                <span>🏥 Repeat Visiting Patients Directory</span>
-                <span className="text-[10px] font-bold px-2 py-0.5 bg-purple-100 text-purple-700 rounded-full border border-purple-200">
-                  {((patients || []).filter(p => (p.totalVisits || 1) >= 1).length || toks.length)} Returning Records
-                </span>
-              </h4>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Directory of patients who previously visited this hospital. Issue quick follow-up tokens or contact for reminders.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {((patients && patients.length > 0) ? patients : toks.map((t, idx) => ({
-              id: t.id,
-              uhid: `APS${String(1001 + idx).padStart(6, '0')}`,
-              name: t.patientName,
-              phone: t.patientPhone,
-              age: t.patientAge,
-              gender: t.patientGender,
-              address: '',
-              totalVisits: 2,
-              lastVisit: t.bookingDate,
-              doctorVisits: [{ doctorName: t.doctorName }]
-            }))).slice(0, 12).map((pat: any) => (
-              <div key={pat.id || pat.uhid} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3 hover:border-blue-300 transition-colors">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h5 className="font-extrabold text-xs text-slate-800 flex items-center gap-1.5">
-                      <span>{pat.name}</span>
-                      <span className="text-[9px] font-bold bg-blue-50 text-blue-600 px-1.5 py-0.2 rounded">
-                        {pat.uhid || 'UHID'}
-                      </span>
-                    </h5>
-                    <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
-                      📞 {pat.phone} · {pat.age ? `${pat.age}y` : ''} {pat.gender}
-                    </p>
-                    {pat.lastVisit && (
-                      <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                        Last Visit: {pat.lastVisit} {pat.doctorVisits?.[0]?.doctorName ? `· Dr. ${pat.doctorVisits[0].doctorName}` : ''}
-                      </p>
-                    )}
-                  </div>
-                  <span className="text-[10px] font-black text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full shrink-0">
-                    {pat.totalVisits || 1} {pat.totalVisits === 1 ? 'Visit' : 'Visits'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 pt-2.5 border-t border-slate-100">
-                  {pat.phone && (
-                    <a
-                      href={`tel:${pat.phone}`}
-                      className="p-1.5 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg text-xs cursor-pointer inline-flex items-center justify-center transition-colors"
-                      title="Call Patient"
-                    >
-                      <Phone size={13} />
-                    </a>
-                  )}
-                  {pat.phone && (
-                    <a
-                      href={`https://wa.me/${pat.phone.replace(/\D/g, '').length === 10 ? '91' + pat.phone.replace(/\D/g, '') : pat.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${pat.name}, this is from ${hospitalProfile?.name || 'the hospital'}. You are due for your follow-up consultation. Please let us know if you would like to book a token.`)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-1.5 text-emerald-600 bg-emerald-50 hover:bg-emerald-100 rounded-lg text-xs cursor-pointer inline-flex items-center justify-center transition-colors"
-                      title="WhatsApp Follow-up Message"
-                    >
-                      <MessageSquare size={13} />
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onIssueFollowUp) {
-                        onIssueFollowUp(pat);
-                      }
-                    }}
-                    className="flex-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[11px] font-black cursor-pointer border-none shadow-2xs inline-flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <Plus size={12} /> Issue Follow-up Token
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Patient Dossier / File Modal */}
-      {selectedPatientToken && (
-        <PatientFileModal
-          token={selectedPatientToken}
-          allTokens={toks}
-          onClose={() => setSelectedPatientToken(null)}
-        />
-      )}
-
-      {/* Consultation Fee Payment Confirmation Modal on Complete */}
-      {completingPaymentToken && (
-        <TokenPaymentModal
-          isOpen={Boolean(completingPaymentToken)}
-          token={completingPaymentToken}
-          title="Collect Consultation Fee"
-          subtitle="Patient consultation done. Record payment collected at hospital:"
-          confirmButtonText="Confirm & Mark Visited"
-          onClose={() => setCompletingPaymentToken(null)}
-          onSave={(status, method) => {
-            updateTokenStatus(completingPaymentToken.id, 'completed', { paymentStatus: status, paymentMethod: method });
-            setCompletingPaymentToken(null);
-          }}
-        />
-      )}
-
-      {/* Manual Payment Update Modal */}
-      {paymentModalToken && (
-        <TokenPaymentModal
-          isOpen={Boolean(paymentModalToken)}
-          token={paymentModalToken}
-          title="Update Consultation Fee Payment"
-          subtitle="Update payment status or payment method:"
-          confirmButtonText="Save & Update Payment"
-          onClose={() => setPaymentModalToken(null)}
-          onSave={(status, method) => {
-            updateTokenPayment(paymentModalToken.id, status, method);
-            setPaymentModalToken(null);
-          }}
-        />
-      )}
-
-      {/* Smart Re-Admission Modal */}
-      {readmitTokenTarget && (
-        <ReadmissionModal
-          token={readmitTokenTarget}
-          doctors={doctors}
-          tokens={toks}
-          onClose={() => setReadmitTokenTarget(null)}
-          onSuccess={(updated) => {
-            setReadmitTokenTarget(null);
-            alert(`Token re-admitted successfully! Patient ${updated.patientName} has been assigned Token #${updated.tokenNo} in today's active queue for Dr. ${updated.doctorName}.`);
-          }}
-        />
-      )}
-    </div>
-  );
-};
+    );
+  };
 
 // ─── Walk-In Modal Wrapper ────────────────────────────────────────────────
 const WalkInModal: React.FC<{ initialPatient?: any; onClose: () => void; onRequestCreateAccount: () => void }> = ({ initialPatient, onClose, onRequestCreateAccount }) => {

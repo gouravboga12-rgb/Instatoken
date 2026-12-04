@@ -11,12 +11,14 @@ import {
 } from 'lucide-react';
 import { TokenPaymentModal } from '../../components/hospital/TokenPaymentModal';
 import { isSessionExpiredInIST } from '../../utils/timeZone';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorIdProp }) => {
   const params = useParams<{ doctorId: string }>();
   const doctorId = doctorIdProp || params.doctorId;
   const { doctors, tokens, updateTokenStatus, callPatientToken, admitPatientToCabin, markTokensUnvisited, assignManualTokenNumber, updateTokenPayment, updateTokenSession, hospitalProfile } = useHospital();
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const isMethod2 = (hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2';
   const [manualTokenInputs, setManualTokenInputs] = useState<Record<string, string>>({});
   const [assigningId, setAssigningId] = useState<string | null>(null);
@@ -328,7 +330,14 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
   const handleMarkUnvisitedSingle = async (id: string) => {
     const tok = doctorTokens.find(t => t.id === id);
     const tokLabel = tok ? `Token #${tok.tokenNo} (${tok.patientName})` : 'this token';
-    if (window.confirm(`Mark ${tokLabel} as Unvisited? It will be moved to the Unvisited Directory and cleared from this doctor's screen.`)) {
+    const ok = await confirm({
+      title: 'Mark Token as Unvisited?',
+      message: `Mark ${tokLabel} as Unvisited? It will be moved to the Unvisited Directory and cleared from this doctor's screen.`,
+      confirmText: 'Mark Unvisited',
+      cancelText: 'Cancel',
+      variant: 'warning'
+    });
+    if (ok) {
       await markTokensUnvisited([id]);
       navigate('/hospital/tokens/unvisited');
     }
@@ -351,13 +360,20 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
     }
     const count = unroutedDoctorTokens.length;
     const dateLabel = dateFilter === 'today' ? "today's" : dateFilter === 'all' ? 'all' : dateFilter;
-    if (window.confirm(`Route all ${count} remaining absent / on-hold tokens for ${doctor?.name || 'this doctor'} (${dateLabel}) to the Unvisited Directory? Patients will be safely archived for smart re-admission without deleting their medical or payment records.`)) {
+    const ok = await confirm({
+      title: 'Route Tokens to Unvisited?',
+      message: `Route all ${count} remaining absent / on-hold tokens for ${doctor?.name || 'this doctor'} (${dateLabel}) to the Unvisited Directory? Patients will be safely archived for smart re-admission without deleting their medical or payment records.`,
+      confirmText: 'Route All',
+      cancelText: 'Cancel',
+      variant: 'warning'
+    });
+    if (ok) {
       await markTokensUnvisited(unroutedDoctorTokens.map(t => t.id));
       navigate('/hospital/tokens/unvisited');
     }
   };
 
-  const handleShiftSession = (tok: TokenRecord, targetSessionName: string) => {
+  const handleShiftSession = async (tok: TokenRecord, targetSessionName: string) => {
     const cleanTarget = targetSessionName.toLowerCase();
     const sessionObj = doctorSessions.find(s => s.name.toLowerCase() === cleanTarget);
     const maxCapacity = (sessionObj as any)?.maxTokens || (cleanTarget.includes('morn') ? 30 : 20);
@@ -382,14 +398,22 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
     const patientLabel = tok.patientName ? `${tok.patientName} (Token #${tok.tokenNo})` : `Token #${tok.tokenNo}`;
 
     if (isFull) {
-      const proceed = window.confirm(
-        `⚠️ Warning: ${sessionObj?.name || targetSessionName} Session is currently at full capacity (${currentBookedCount}/${maxCapacity} slots booked).\n\nDo you want to accommodate ${patientLabel} anyway as an over-quota consultation?`
-      );
+      const proceed = await confirm({
+        title: 'Session At Full Capacity',
+        message: `${sessionObj?.name || targetSessionName} Session is currently full (${currentBookedCount}/${maxCapacity} slots booked). Accommodate ${patientLabel} anyway as an over-quota consultation?`,
+        confirmText: 'Shift Anyway',
+        cancelText: 'Cancel',
+        variant: 'warning'
+      });
       if (!proceed) return;
     } else {
-      const proceed = window.confirm(
-        `Shift ${patientLabel} from ${(tok.session || 'Morning')} to ${sessionObj?.name || targetSessionName} Session?\n\nAvailable slots in ${sessionObj?.name || targetSessionName}: ${remainingSlots} left (${currentBookedCount}/${maxCapacity} booked).`
-      );
+      const proceed = await confirm({
+        title: 'Shift Token Session?',
+        message: `Shift ${patientLabel} from ${tok.session || 'Morning'} to ${sessionObj?.name || targetSessionName} Session? Available slots: ${remainingSlots} left (${currentBookedCount}/${maxCapacity} booked).`,
+        confirmText: 'OK, Shift Session',
+        cancelText: 'Cancel',
+        variant: 'primary'
+      });
       if (!proceed) return;
     }
 
@@ -398,8 +422,19 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
 
 
 
-  const handleCancelToken = (id: string) => {
-    updateTokenStatus(id, 'cancelled');
+  const handleCancelToken = async (id: string) => {
+    const tok = tokens.find(t => t.id === id);
+    const tokLabel = tok ? `Token #${tok.tokenNo}${tok.patientName ? ` (${tok.patientName})` : ''}` : 'this token';
+    const ok = await confirm({
+      title: 'Cancel Token?',
+      message: `Are you sure you want to cancel ${tokLabel}? Click OK only if you want to cancel this token.`,
+      confirmText: 'OK, Cancel Token',
+      cancelText: 'Keep Token',
+      variant: 'danger'
+    });
+    if (ok) {
+      updateTokenStatus(id, 'cancelled');
+    }
   };
 
   return (

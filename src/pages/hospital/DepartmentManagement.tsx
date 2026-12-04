@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHospital } from '../../context/HospitalContext';
 import type { HospitalDepartment } from '../../context/HospitalContext';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 import {
   Building2, Plus, Search, Edit3, Trash2, ArrowLeft,
   Stethoscope, Clock, IndianRupee, ShieldCheck,
@@ -27,6 +28,7 @@ const DEFAULT_SERVICES: Record<string, string[]> = {
 export const DepartmentManagement: React.FC = () => {
   const { deptId } = useParams<{ deptId?: string }>();
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const {
     departments,
     doctors,
@@ -604,8 +606,15 @@ export const DepartmentManagement: React.FC = () => {
                   <Edit3 size={13} />
                 </button>
                 <button
-                  onClick={() => {
-                    if (confirm(`Delete department ${dept.name}?`)) {
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: 'Delete Department?',
+                      message: `Are you sure you want to delete department "${dept.name}"?`,
+                      confirmText: 'Delete',
+                      cancelText: 'Cancel',
+                      variant: 'danger'
+                    });
+                    if (ok) {
                       deleteDepartment(dept.id);
                     }
                   }}

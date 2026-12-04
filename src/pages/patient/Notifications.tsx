@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useApp, type AppNotification } from '../../context/AppContext';
 import { Badge } from '../../components/ui/Badge';
 import { ArrowLeft, BellOff, CheckCircle2, Clock, Info, ShieldAlert, Trash2 } from 'lucide-react';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 interface SwipeableNotifProps {
   notif: AppNotification;
@@ -231,6 +232,7 @@ const SwipeableNotificationCard: React.FC<SwipeableNotifProps> = ({
 export const Notifications: React.FC = () => {
   const { notifications, deleteNotification, clearNotifications, markNotificationsAsRead } = useApp();
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
 
   // Mark notifications as read when opening this screen
@@ -284,9 +286,18 @@ export const Notifications: React.FC = () => {
         {notifications.length > 0 && (
           <button
             type="button"
-            onClick={() => {
-              setOpenSwipeId(null);
-              clearNotifications();
+            onClick={async () => {
+              const ok = await confirm({
+                title: 'Clear All Notifications?',
+                message: 'Are you sure you want to permanently clear all notifications and updates?',
+                confirmText: 'Clear All',
+                cancelText: 'Cancel',
+                variant: 'danger'
+              });
+              if (ok) {
+                setOpenSwipeId(null);
+                clearNotifications();
+              }
             }}
             className="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-black cursor-pointer border border-red-200/70 transition-colors"
           >

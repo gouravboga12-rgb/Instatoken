@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import { View, Image, StatusBar } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Linking from 'expo-linking';
@@ -14,6 +15,12 @@ const Stack = createNativeStackNavigator();
 export const RootNavigator = () => {
   const navigationRef = useNavigationContainerRef();
   const [initialRoute, setInitialRoute] = useState<{ name: string; params?: any } | null>(null);
+  const [splashMinDone, setSplashMinDone] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setSplashMinDone(true), 4000);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     let hasHandledNotificationOrDeepLink = false;
@@ -133,11 +140,19 @@ export const RootNavigator = () => {
     };
   }, []);
 
-  if (!initialRoute) {
+  if (!initialRoute || !splashMinDone) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#0038BF', justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color="#FFFFFF" />
-      </View>
+      <LinearGradient
+        colors={['#0054f2', '#004be9', '#003de6']}
+        style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}
+      >
+        <StatusBar barStyle="light-content" backgroundColor="#0054f2" />
+        <Image
+          source={require('../../assets/splash-icon.png')}
+          style={{ width: '88%', height: '65%' }}
+          resizeMode="contain"
+        />
+      </LinearGradient>
     );
   }
 
