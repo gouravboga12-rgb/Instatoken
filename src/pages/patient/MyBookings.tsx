@@ -128,7 +128,7 @@ export const MyBookings: React.FC = () => {
   }, [appointments, user]);
 
   const activeAppts = dedupedAppts
-    .filter(a => ['booked', 'waiting', 'checked-in', 'in-cabin', 'calling'].includes(a.status))
+    .filter(a => ['pending_assignment', 'booked', 'waiting', 'checked-in', 'in-cabin', 'calling'].includes(a.status))
     .sort((a, b) => {
       if (a.status === 'calling' && b.status !== 'calling') return -1;
       if (b.status === 'calling' && a.status !== 'calling') return 1;
@@ -151,7 +151,8 @@ export const MyBookings: React.FC = () => {
 
   const renderCard = (appt: Appointment) => {
     const currentStatus = (appt.status || 'booked') as string;
-    const isActive = currentStatus === 'booked' || currentStatus === 'checked-in' || currentStatus === 'in-cabin' || currentStatus === 'calling';
+    const isPendingAssign = currentStatus === 'pending_assignment' || appt.tokenNumber === null || appt.tokenNumber === undefined;
+    const isActive = currentStatus === 'pending_assignment' || currentStatus === 'booked' || currentStatus === 'checked-in' || currentStatus === 'in-cabin' || currentStatus === 'calling';
     const bookingIdDisplay = appt.id.startsWith('apt-') ? `ITK${appt.id.replace('apt-', '').slice(0, 6).toUpperCase()}` : appt.id.toUpperCase();
 
     return (
@@ -169,10 +170,10 @@ export const MyBookings: React.FC = () => {
           <div className="flex justify-between items-center mb-2.5 pb-2 border-b border-slate-100 flex-wrap gap-1.5">
             <div className="flex items-center gap-1.5 flex-wrap">
               <Badge 
-                variant={currentStatus === 'completed' ? 'green' : currentStatus === 'cancelled' ? 'red' : currentStatus === 'calling' ? 'orange' : currentStatus === 'in-cabin' || currentStatus === 'checked-in' ? 'orange' : 'green'} 
+                variant={currentStatus === 'completed' ? 'green' : currentStatus === 'cancelled' ? 'red' : currentStatus === 'calling' || currentStatus === 'pending_assignment' || currentStatus === 'in-cabin' || currentStatus === 'checked-in' ? 'orange' : 'green'} 
                 className={`text-[9.5px] px-2.5 py-0.5 rounded-full uppercase font-black ${currentStatus === 'calling' ? 'animate-pulse bg-amber-500 text-white' : ''}`}
               >
-                {currentStatus === 'calling' ? '🔔 CALLED • PROCEED TO CABIN' : currentStatus === 'in-cabin' ? 'In Consultation' : currentStatus === 'checked-in' ? 'Checked In' : currentStatus === 'booked' ? 'Confirmed' : currentStatus.toUpperCase()}
+                {currentStatus === 'calling' ? '🔔 CALLED • PROCEED TO CABIN' : currentStatus === 'pending_assignment' ? '⏳ Pending Token #' : currentStatus === 'in-cabin' ? 'In Consultation' : currentStatus === 'checked-in' ? 'Checked In' : currentStatus === 'booked' ? 'Confirmed' : currentStatus.toUpperCase()}
               </Badge>
 
               {(appt.isRevisit || (appt as any).revisitDetails) && (
@@ -229,7 +230,13 @@ export const MyBookings: React.FC = () => {
                 Token & Consulting Doctor
               </span>
               <div className="text-2xl sm:text-3xl font-black text-blue-700 font-heading leading-tight mt-0.5 truncate flex items-baseline gap-2 flex-wrap">
-                <span>#{appt.tokenNumber}</span>
+                {isPendingAssign ? (
+                  <span className="text-sm sm:text-base font-black text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-xl">
+                    ⏳ Pending Hospital Token #
+                  </span>
+                ) : (
+                  <span>#{appt.tokenNumber}</span>
+                )}
                 <span className="text-slate-300 font-light">·</span>
                 <span className="text-slate-900 text-lg sm:text-xl font-extrabold">{appt.doctorName}</span>
                 {Boolean(appt.revisitDetails?.originalTokenNo) && (

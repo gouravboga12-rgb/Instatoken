@@ -5270,6 +5270,45 @@ app.post('/api/razorpay/verify-payment', (req, res) => {
   }
 });
 
+// 4. Razorpay Redirect Callback Handler (essential for Mobile WebView Netbanking / UPI test flows)
+app.all('/api/razorpay/callback', (req, res) => {
+  try {
+    const src = { ...(req.query || {}), ...(req.body || {}) };
+    const rzpOrderId = src.razorpay_order_id ? String(src.razorpay_order_id) : '';
+    const rzpPaymentId = src.razorpay_payment_id ? String(src.razorpay_payment_id) : '';
+    const rzpSignature = src.razorpay_signature ? String(src.razorpay_signature) : '';
+    const errDesc = src['error[description]'] || src.error_description || src.error?.description || '';
+
+    if (rzpOrderId && rzpPaymentId && rzpSignature) {
+      const hmac = crypto.createHmac('sha256', RAZORPAY_KEY_SECRET);
+      hmac.update(`${rzpOrderId}|${rzpPaymentId}`);
+      const expectedSig = hmac.digest('hex');
+      if (expectedSig === rzpSignature) {
+        const qs = new URLSearchParams({
+          rzp_status: 'success',
+          razorpay_order_id: rzpOrderId,
+          razorpay_payment_id: rzpPaymentId,
+          razorpay_signature: rzpSignature
+        }).toString();
+        return res.redirect(302, `/payment?${qs}`);
+      }
+      const failQs = new URLSearchParams({
+        rzp_status: 'failed',
+        error_msg: 'Payment signature could not be verified.'
+      }).toString();
+      return res.redirect(302, `/payment?${failQs}`);
+    }
+
+    const failQs = new URLSearchParams({
+      rzp_status: 'failed',
+      error_msg: String(errDesc || 'Payment was not completed or cancelled at the bank page.')
+    }).toString();
+    return res.redirect(302, `/payment?${failQs}`);
+  } catch (err) {
+    return res.redirect(302, `/payment?rzp_status=failed&error_msg=${encodeURIComponent(err.message || 'Callback error')}`);
+  }
+});
+
 // ─── Direct Token Lookup ─────────────────────────────────────────────────────
 app.get('/api/tokens/:id', async (req, res) => {
   const { id } = req.params;
@@ -5342,7 +5381,7 @@ app.post('/api/appointments', async (req, res) => {
   // Determine hospital token_mode ('method1' automated vs 'method2' manual assignment)
   const targetHospProfile = store.hospitalProfiles?.[appt.hospitalId] || (store.hospitals || []).find(h => h.id === appt.hospitalId);
   let hospTokenMode = targetHospProfile?.token_mode || targetHospProfile?.tokenMode || 'method1';
-  if (isDbConnected && appt.hospitalId && !targetHospProfile?.token_mode) {
+  if (isDbConnected && appt.hospitalId) {
     try {
       const tmRes = await query(`SELECT token_mode FROM hospitals WHERE id = $1`, [appt.hospitalId]);
       if (tmRes.rows.length > 0 && tmRes.rows[0].token_mode) {

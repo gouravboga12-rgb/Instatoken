@@ -737,8 +737,31 @@ export const BookToken: React.FC = () => {
 
       const { order, keyId } = orderData;
 
-      // 2. Open Razorpay Checkout Modal Directly on Current Screen
-      const options = {
+      // Save pending booking draft so WebView redirect-mode callback can finalize cleanly
+      const pendingDraft = {
+        patientDetails,
+        hospitalId: hospital.id,
+        doctorId: doctor.id,
+        date: selectedDate,
+        time: slotTime,
+        fee: docFee,
+        tokenFee,
+        platformFee: tokenFee,
+        gatewayFee,
+        totalBookingCharges: totalPayable,
+        isFullOnline,
+        subscriptionPlan: { name: planTitle, price: totalPayable, days: 3 }
+      };
+      try {
+        localStorage.setItem('insta_pending_rzp_booking', JSON.stringify(pendingDraft));
+      } catch (e) {}
+
+      const isNativeWebView =
+        typeof window !== 'undefined' &&
+        Boolean((window as any).__IS_INSTATOKEN_NATIVE_APP__ || (window as any).ReactNativeWebView || /Android.*wv/i.test(navigator.userAgent));
+
+      // 2. Open Razorpay Checkout Modal Directly on Current Screen (use redirect flow inside Android WebView to prevent popup cancellation on Netbanking)
+      const options: any = {
         key: keyId || 'rzp_test_ThOMWcFfdTPNme',
         amount: order.amount,
         currency: order.currency || 'INR',
@@ -765,6 +788,12 @@ export const BookToken: React.FC = () => {
             setIsPaymentProcessing(false);
           }
         },
+        ...(isNativeWebView
+          ? {
+              redirect: true,
+              callback_url: `${window.location.origin}/api/razorpay/callback`
+            }
+          : {}),
         handler: async (response: any) => {
           try {
             setIsPaymentProcessing(true);

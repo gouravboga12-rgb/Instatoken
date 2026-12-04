@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { Button } from '../../components/ui/Button';
@@ -39,7 +39,7 @@ export const Payment: React.FC = () => {
     }
   }, [user, navigate]);
 
-  const state = location.state as {
+  const rawState = location.state as {
     patientDetails: {
       name: string;
       age: number;
@@ -69,14 +69,103 @@ export const Payment: React.FC = () => {
     totalBookingCharges?: number;
     subscriptionPlan?: { name: string; price: number; days: number };
     redirectUrl?: string;
-  };
+  } | null;
+
+  const savedDraft = (() => {
+    try {
+      const raw = localStorage.getItem('insta_pending_rzp_booking');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const state = rawState || savedDraft;
 
   const [processing, setProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const handledCallbackRef = useRef<string | null>(null);
 
   useEffect(() => {
     loadRazorpayScript();
   }, []);
+
+  // Handle redirect callback from Razorpay in Mobile App WebView
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const rzpStatus = params.get('rzp_status');
+    if (!rzpStatus) return;
+
+    if (rzpStatus === 'failed') {
+      const msg = params.get('error_msg') || 'Payment was cancelled or declined.';
+      setErrorMessage(msg);
+      setProcessing(false);
+      navigate('/payment', { replace: true, state: savedDraft || undefined });
+      return;
+    }
+
+    if (rzpStatus === 'success') {
+      const rzpOrderId = params.get('razorpay_order_id') || '';
+      const rzpPaymentId = params.get('razorpay_payment_id') || '';
+      const rzpSignature = params.get('razorpay_signature') || '';
+      if (!rzpPaymentId || handledCallbackRef.current === rzpPaymentId) return;
+      handledCallbackRef.current = rzpPaymentId;
+
+      (async () => {
+        setProcessing(true);
+        setErrorMessage(null);
+        try {
+          const verifyRes = await fetch('/api/razorpay/verify-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              razorpay_order_id: rzpOrderId,
+              razorpay_payment_id: rzpPaymentId,
+              razorpay_signature: rzpSignature
+            })
+          });
+          const verifyData = await verifyRes.json();
+          if (!verifyRes.ok || !verifyData.verified) {
+            throw new Error(verifyData.message || 'Payment signature verification failed.');
+          }
+
+          try {
+            confetti({ particleCount: 160, spread: 80, origin: { y: 0.6 } });
+          } catch (e) {}
+
+          const activeDraft = state;
+          const activePlan = activeDraft?.subscriptionPlan || {
+            name: 'InstaToken Booking Charges',
+            price: activeDraft?.totalBookingCharges || activeDraft?.tokenFee || 10,
+            days: 3
+          };
+          purchaseSubscription(activePlan.name, activePlan.price, activePlan.days);
+
+          if (activeDraft?.patientDetails) {
+            const appointmentCreated = await bookToken(
+              activeDraft.patientDetails,
+              activeDraft.hospitalId,
+              activeDraft.doctorId,
+              activeDraft.date,
+              activeDraft.time,
+              'RAZORPAY',
+              rzpPaymentId
+            );
+            try { localStorage.removeItem('insta_pending_rzp_booking'); } catch {}
+            setProcessing(false);
+            navigate(`/confirmation/${appointmentCreated.id}`, { replace: true });
+          } else {
+            try { localStorage.removeItem('insta_pending_rzp_booking'); } catch {}
+            setProcessing(false);
+            navigate(activeDraft?.redirectUrl || '/bookings', { replace: true });
+          }
+        } catch (err: any) {
+          setErrorMessage(err?.message || 'Could not finalize payment booking.');
+          setProcessing(false);
+        }
+      })();
+    }
+  }, [location.search]);
 
   if (!state) {
     return (
@@ -138,8 +227,32 @@ export const Payment: React.FC = () => {
 
       const { order, keyId } = orderData;
 
-      // 2. Open Razorpay Checkout Modal
-      const options = {
+      try {
+        localStorage.setItem(
+          'insta_pending_rzp_booking',
+          JSON.stringify({
+            patientDetails,
+            hospitalId,
+            doctorId,
+            date,
+            time,
+            fee,
+            tokenFee,
+            platformFee,
+            totalBookingCharges: totalAmount,
+            isFullOnline: isFullOnlineBooking,
+            subscriptionPlan: subPlan,
+            redirectUrl
+          })
+        );
+      } catch (e) {}
+
+      const isNativeWebView =
+        typeof window !== 'undefined' &&
+        Boolean((window as any).__IS_INSTATOKEN_NATIVE_APP__ || (window as any).ReactNativeWebView || /Android.*wv/i.test(navigator.userAgent));
+
+      // 2. Open Razorpay Checkout Modal (use redirect flow inside Android WebView for Netbanking compatibility)
+      const options: any = {
         key: keyId || 'rzp_test_ThOMWcFfdTPNme',
         amount: order.amount,
         currency: order.currency || 'INR',
@@ -166,6 +279,12 @@ export const Payment: React.FC = () => {
             setProcessing(false);
           }
         },
+        ...(isNativeWebView
+          ? {
+              redirect: true,
+              callback_url: `${window.location.origin}/api/razorpay/callback`
+            }
+          : {}),
         handler: async (response: any) => {
           try {
             setProcessing(true);

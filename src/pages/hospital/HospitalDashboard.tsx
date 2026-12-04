@@ -76,7 +76,7 @@ export const HospitalDashboard: React.FC = () => {
   const offlineTokensCount = todayTokens.filter(t => t.type === 'offline').length;
   const onlineTokensCount = todayTokens.filter(t => t.type === 'online').length;
 
-  const waitingTokens = todayTokens.filter(t => ['waiting', 'booked'].includes(t.status as string));
+  const waitingTokens = todayTokens.filter(t => ['pending_assignment', 'waiting', 'booked'].includes(t.status as string));
   const inCabinTokens = todayTokens.filter(t =>
     ['checked-in', 'in-consultation', 'in-consult', 'calling', 'arrived'].includes(t.status as string)
   );
@@ -92,7 +92,7 @@ export const HospitalDashboard: React.FC = () => {
       }
 
       // 2. Status Filter
-      if (statusFilter === 'waiting' && !['waiting', 'booked'].includes(t.status as string)) {
+      if (statusFilter === 'waiting' && !['pending_assignment', 'waiting', 'booked'].includes(t.status as string)) {
         return false;
       }
       if (statusFilter === 'in-cabin' && !['checked-in', 'in-consultation', 'in-consult', 'calling', 'arrived'].includes(t.status as string)) {
@@ -460,7 +460,18 @@ export const HospitalDashboard: React.FC = () => {
                     <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
                       {/* Token # */}
                       <td className="py-3.5 px-4 font-black text-slate-900 text-sm">
-                        #{t.tokenNo || (t as any).tokenNumber}
+                        {t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined ? (
+                          <button
+                            type="button"
+                            onClick={() => navigate('/hospital/tokens/all')}
+                            className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 cursor-pointer"
+                            title="Click to assign Token # in All Tokens"
+                          >
+                            Pending #
+                          </button>
+                        ) : (
+                          `#${t.tokenNo || (t as any).tokenNumber}`
+                        )}
                       </td>
 
                       {/* Patient Details */}
@@ -526,7 +537,7 @@ export const HospitalDashboard: React.FC = () => {
                             ? 'bg-red-100 text-red-700'
                             : 'bg-amber-50 text-amber-700 border border-amber-200/80'
                         }`}>
-                          {isDone ? 'Visited' : isCabin ? 'In Cabin' : isNotVisited ? 'Not Visited' : isCancelled ? 'Cancelled' : 'Waiting'}
+                          {isDone ? 'Visited' : isCabin ? 'In Cabin' : isNotVisited ? 'Not Visited' : isCancelled ? 'Cancelled' : t.status === 'pending_assignment' ? 'Pending #' : 'Waiting'}
                         </span>
                       </td>
 

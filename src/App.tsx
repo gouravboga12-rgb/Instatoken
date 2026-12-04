@@ -393,7 +393,7 @@ const AppContent: React.FC = () => {
   );
 
   // Always show Splash Screen for 4 seconds on customer app entry & login
-  if (showSplash && !isManagementRoute && !isConfirmationRoute && !isLegalRoute && !isAuthRoute) {
+  if (showSplash && !isManagementRoute && !isConfirmationRoute && !isLegalRoute && !isAuthRoute && !location.pathname.startsWith('/payment')) {
     return (
       <SplashScreen 
         duration={4000} 

@@ -414,13 +414,24 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
         allowsBackForwardNavigationGestures={true}
         mediaPlaybackRequiresUserAction={false}
         allowsInlineMediaPlayback={true}
+        setSupportMultipleWindows={false}
+        javaScriptCanOpenWindowsAutomatically={true}
+        thirdPartyCookiesEnabled={true}
+        sharedCookiesEnabled={true}
+        mixedContentMode="compatibility"
         onShouldStartLoadWithRequest={(request) => {
-          const url = request.url;
+          const url = request.url || '';
           if (
             url.startsWith('tel:') ||
             url.startsWith('mailto:') ||
             url.startsWith('whatsapp:') ||
             url.startsWith('intent:') ||
+            url.startsWith('upi:') ||
+            url.startsWith('tez:') ||
+            url.startsWith('phonepe:') ||
+            url.startsWith('paytmmp:') ||
+            url.startsWith('gpay:') ||
+            url.startsWith('bhim:') ||
             url.includes('api.whatsapp.com')
           ) {
             Linking.openURL(url).catch(() => {});
@@ -428,7 +439,6 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
           }
           return true;
         }}
-        userAgent="InstaToken-Android-App/1.0"
         pullToRefreshEnabled={true}
       />
     </SafeAreaView>
