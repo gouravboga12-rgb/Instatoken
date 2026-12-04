@@ -3354,7 +3354,7 @@ app.post('/api/customers/reset-password', async (req, res) => {
 // POST /api/customers/profile - Update / Save customer profile in AWS RDS
 app.post('/api/customers/profile', async (req, res) => {
   try {
-    const { id, name, phone, email, location, lat, lng, avatar, familyMembers, savedDoctors, savedHospitals, subscription, medicalRecords, oldPhone, oldEmail } = req.body;
+    const { id, name, phone, email, location, lat, lng, avatar, familyMembers, savedDoctors, savedHospitals, subscription, medicalRecords, clearedNotificationIds, notificationsClearedAt, oldPhone, oldEmail } = req.body;
     const store = await getUnifiedStore();
     store.customers = store.customers || [];
 
@@ -3400,6 +3400,12 @@ app.post('/api/customers/profile', async (req, res) => {
         price: 10
       }),
       medicalRecords: medicalRecords !== undefined ? medicalRecords : (existing?.medicalRecords || []),
+      clearedNotificationIds: Array.isArray(clearedNotificationIds)
+        ? Array.from(new Set([...(existing?.clearedNotificationIds || []), ...clearedNotificationIds])).slice(-300)
+        : (existing?.clearedNotificationIds || []),
+      notificationsClearedAt: notificationsClearedAt !== undefined
+        ? Number(notificationsClearedAt) || existing?.notificationsClearedAt || 0
+        : (existing?.notificationsClearedAt || 0),
       bookings: existing?.bookings || [],
       updatedAt: new Date().toISOString()
     };

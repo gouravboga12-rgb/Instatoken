@@ -40,6 +40,8 @@ export interface UserProfile {
   lng?: number;
   address?: string;
   avatar?: string;
+  clearedNotificationIds?: string[];
+  notificationsClearedAt?: number;
 }
 
 export interface Appointment {
@@ -403,23 +405,121 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [notifications, setNotifications] = useState<AppNotification[]>(() => {
-    const saved = localStorage.getItem('insta_notifications');
-    if (saved !== null) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {}
-    }
+    try {
+      let phoneKey = 'guest';
+      let userCleared: string[] = [];
+      const rawUser = localStorage.getItem('insta_user');
+      if (rawUser) {
+        const parsedU = JSON.parse(rawUser);
+        const digits = String(parsedU?.phone || '').replace(/\D/g, '').slice(-10);
+        if (digits) phoneKey = digits;
+        if (Array.isArray(parsedU?.clearedNotificationIds)) userCleared = parsedU.clearedNotificationIds;
+      }
+      const clearedSet = new Set([
+        ...(JSON.parse(localStorage.getItem('insta_notifications_cleared_ids') || '[]') as string[]),
+        ...(JSON.parse(localStorage.getItem(`insta_notifications_cleared_ids_${phoneKey}`) || '[]') as string[]),
+        ...userCleared
+      ]);
+      const saved = localStorage.getItem(`insta_notifications_${phoneKey}`) ?? localStorage.getItem('insta_notifications');
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((n: any) => n && n.id && !clearedSet.has(n.id));
+        }
+      }
+      const welcomeId = `notif-welcome-${phoneKey}`;
+      if (clearedSet.has(welcomeId) || clearedSet.has('notif-1')) return [];
+    } catch (e) {}
     return [
       {
         id: "notif-1",
         title: "Welcome to InstaToken!",
         message: "Book digital OPD tokens and skip waiting lines at hospitals near you.",
         type: "info",
-        timestamp: new Date().toLocaleString(),
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         read: false
       }
     ];
   });
+
+  const userRef = useRef<UserProfile | null>(user);
+  userRef.current = user;
+
+  const getNotifPhoneKey = (overridePhone?: string) => {
+    const raw = overridePhone !== undefined ? overridePhone : userRef.current?.phone;
+    const digits = raw ? String(raw).replace(/\D/g, '').slice(-10) : '';
+    return digits || 'guest';
+  };
+
+  const getClearedNotifMeta = (phoneKey?: string) => {
+    const pKey = phoneKey || getNotifPhoneKey();
+    try {
+      const globalIds = JSON.parse(localStorage.getItem('insta_notifications_cleared_ids') || '[]') as string[];
+      const scopedIds = JSON.parse(localStorage.getItem(`insta_notifications_cleared_ids_${pKey}`) || '[]') as string[];
+      const userIds = Array.isArray(userRef.current?.clearedNotificationIds) ? userRef.current!.clearedNotificationIds! : [];
+      const clearedAt = Math.max(
+        Number(localStorage.getItem('insta_notifications_cleared_at') || '0') || 0,
+        Number(localStorage.getItem(`insta_notifications_cleared_at_${pKey}`) || '0') || 0,
+        Number(userRef.current?.notificationsClearedAt || 0) || 0
+      );
+      return {
+        clearedSet: new Set([...globalIds, ...scopedIds, ...userIds]),
+        clearedAt
+      };
+    } catch {
+      return { clearedSet: new Set<string>(), clearedAt: 0 };
+    }
+  };
+
+  const persistNotifList = (list: AppNotification[], phoneKey?: string) => {
+    const pKey = phoneKey || getNotifPhoneKey();
+    try {
+      const serialized = JSON.stringify(list);
+      localStorage.setItem(`insta_notifications_${pKey}`, serialized);
+      localStorage.setItem('insta_notifications', serialized);
+    } catch (e) {}
+  };
+
+  const recordClearedNotifIds = (ids: string[], markClearAllTs: boolean = false) => {
+    const pKey = getNotifPhoneKey();
+    const { clearedSet, clearedAt } = getClearedNotifMeta(pKey);
+    const merged = Array.from(new Set([...clearedSet, ...ids.filter(Boolean)])).slice(-300);
+    const nextClearedAt = markClearAllTs ? Date.now() : clearedAt;
+    try {
+      const serializedIds = JSON.stringify(merged);
+      localStorage.setItem(`insta_notifications_cleared_ids_${pKey}`, serializedIds);
+      localStorage.setItem('insta_notifications_cleared_ids', serializedIds);
+      if (markClearAllTs) {
+        localStorage.setItem(`insta_notifications_cleared_at_${pKey}`, String(nextClearedAt));
+        localStorage.setItem('insta_notifications_cleared_at', String(nextClearedAt));
+      }
+    } catch (e) {}
+
+    // Also persist cleared notification IDs on logged-in RDS customer profile (non-blocking)
+    const activeUser = userRef.current;
+    if (activeUser && (activeUser.phone || activeUser.email)) {
+      setUser(prev => {
+        if (!prev) return null;
+        const updated = {
+          ...prev,
+          clearedNotificationIds: merged,
+          ...(markClearAllTs ? { notificationsClearedAt: nextClearedAt } : {})
+        };
+        try { localStorage.setItem('insta_user', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+      fetch('/api/customers/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: activeUser.phone,
+          email: activeUser.email,
+          clearedNotificationIds: merged,
+          ...(markClearAllTs ? { notificationsClearedAt: nextClearedAt } : {})
+        })
+      }).catch(() => {});
+    }
+  };
 
   const [customers, setCustomers] = useState<CustomerAccount[]>(() => {
     const saved = localStorage.getItem('insta_customers');
@@ -440,26 +540,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Load account-scoped notifications whenever user logs in or out
   useEffect(() => {
-    const phoneKey = user?.phone ? String(user.phone).replace(/\D/g, '').slice(-10) : 'guest';
+    const phoneKey = getNotifPhoneKey(user?.phone);
     const notifKey = `insta_notifications_${phoneKey}`;
+    const { clearedSet } = getClearedNotifMeta(phoneKey);
     try {
-      const saved = localStorage.getItem(notifKey) || (phoneKey === 'guest' ? localStorage.getItem('insta_notifications') : null);
-      if (saved) {
-        setNotifications(JSON.parse(saved));
-        return;
+      const saved = localStorage.getItem(notifKey) ?? (phoneKey === 'guest' ? localStorage.getItem('insta_notifications') : null);
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const clean = parsed.filter((n: any) => n && n.id && !clearedSet.has(n.id));
+          setNotifications(clean);
+          localStorage.setItem('insta_notifications', JSON.stringify(clean));
+          return;
+        }
       }
     } catch (e) {}
 
-    setNotifications([
+    const welcomeId = `notif-welcome-${phoneKey}`;
+    if (clearedSet.has(welcomeId) || clearedSet.has('notif-1')) {
+      setNotifications([]);
+      persistNotifList([], phoneKey);
+      return;
+    }
+
+    const initialWelcome: AppNotification[] = [
       {
-        id: `notif-welcome-${phoneKey}`,
+        id: welcomeId,
         title: "Welcome to InstaToken!",
         message: "Book digital OPD tokens and skip waiting lines at hospitals near you.",
         type: "info",
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         read: false
       }
-    ]);
+    ];
+    setNotifications(initialWelcome);
+    persistNotifList(initialWelcome, phoneKey);
   }, [user?.phone]);
 
   const [currentLocation, setCurrentLocationState] = useState<string>(() => {
@@ -911,7 +1026,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     phone: resolvedPhone,
                     email: resolvedEmail,
                     location: matched.location || prev.location,
-                    avatar: cleanAvatarUrl(matched.avatar) || cleanAvatarUrl(prev.avatar)
+                    avatar: cleanAvatarUrl(matched.avatar) || cleanAvatarUrl(prev.avatar),
+                    ...(Array.isArray(matched.clearedNotificationIds) ? { clearedNotificationIds: matched.clearedNotificationIds } : {}),
+                    ...(matched.notificationsClearedAt ? { notificationsClearedAt: matched.notificationsClearedAt } : {})
                   } : null);
                   localStorage.setItem('insta_user', JSON.stringify({
                     ...parsed,
@@ -919,8 +1036,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     phone: resolvedPhone,
                     email: resolvedEmail,
                     location: matched.location || parsed.location,
-                    avatar: cleanAvatarUrl(matched.avatar) || cleanAvatarUrl(parsed.avatar)
+                    avatar: cleanAvatarUrl(matched.avatar) || cleanAvatarUrl(parsed.avatar),
+                    ...(Array.isArray(matched.clearedNotificationIds) ? { clearedNotificationIds: matched.clearedNotificationIds } : {}),
+                    ...(matched.notificationsClearedAt ? { notificationsClearedAt: matched.notificationsClearedAt } : {})
                   }));
+                  if (Array.isArray(matched.clearedNotificationIds) && matched.clearedNotificationIds.length > 0) {
+                    const pKey = getNotifPhoneKey(resolvedPhone);
+                    const serverClearedSet = new Set(matched.clearedNotificationIds);
+                    setNotifications(prevNotifs => {
+                      const clean = prevNotifs.filter(n => !serverClearedSet.has(n.id));
+                      persistNotifList(clean, pKey);
+                      return clean;
+                    });
+                  }
                 }
               }
             } catch (e) {}
@@ -1176,11 +1304,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             read: false
           };
           setNotifications(prev => {
-            const filtered = prev.filter(n => n.id !== notifId);
+            const { clearedSet } = getClearedNotifMeta();
+            if (clearedSet.has(notifId)) return prev;
+            const filtered = prev.filter(n => n.id !== notifId && !clearedSet.has(n.id));
             const updated = [newNotif, ...filtered];
-            try {
-              localStorage.setItem('insta_notifications', JSON.stringify(updated));
-            } catch (e) {}
+            persistNotifList(updated);
             return updated;
           });
 
@@ -1198,15 +1326,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
       } else if (event.type === 'CLOUD_SYNC_UPDATED') {
-        // Backend poller found newer data — re-hydrate from updated localStorage
+        // Backend poller found newer data — re-hydrate from updated localStorage (respecting cleared IDs)
         setHospitals(getHydratedHospitals());
-        const savedNotifs = localStorage.getItem('insta_notifications');
+        const pKey = getNotifPhoneKey();
+        const { clearedSet } = getClearedNotifMeta(pKey);
+        const savedNotifs = localStorage.getItem(`insta_notifications_${pKey}`) ?? localStorage.getItem('insta_notifications');
         if (savedNotifs) {
-          try { setNotifications(JSON.parse(savedNotifs)); } catch (e) {}
+          try {
+            const parsed = JSON.parse(savedNotifs);
+            if (Array.isArray(parsed)) {
+              setNotifications(parsed.filter((n: any) => n && n.id && !clearedSet.has(n.id)));
+            }
+          } catch (e) {}
         }
 
       } else {
-        // Generic sync: reload appointments, customers, and notifications
+        // Generic sync: reload appointments, customers, and notifications (respecting cleared IDs)
         const savedAppts = localStorage.getItem('insta_appointments');
         if (savedAppts) {
           try { setAppointments(JSON.parse(savedAppts)); } catch (e) {}
@@ -1215,9 +1350,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (savedCusts) {
           try { setCustomers(JSON.parse(savedCusts)); } catch (e) {}
         }
-        const savedNotifs = localStorage.getItem('insta_notifications');
+        const pKey = getNotifPhoneKey();
+        const { clearedSet } = getClearedNotifMeta(pKey);
+        const savedNotifs = localStorage.getItem(`insta_notifications_${pKey}`) ?? localStorage.getItem('insta_notifications');
         if (savedNotifs) {
-          try { setNotifications(JSON.parse(savedNotifs)); } catch (e) {}
+          try {
+            const parsed = JSON.parse(savedNotifs);
+            if (Array.isArray(parsed)) {
+              setNotifications(parsed.filter((n: any) => n && n.id && !clearedSet.has(n.id)));
+            }
+          } catch (e) {}
         }
       }
     });
@@ -1226,16 +1368,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     fetchCloudSync().then(serverData => {
       if (serverData?.broadcastNotifications && Array.isArray(serverData.broadcastNotifications) && serverData.broadcastNotifications.length > 0) {
         setNotifications(prev => {
-          // Skip any broadcast IDs that the user has explicitly cleared
-          let clearedIds: Set<string>;
-          try {
-            clearedIds = new Set(JSON.parse(localStorage.getItem('insta_notifications_cleared_ids') || '[]') as string[]);
-          } catch (e) {
-            clearedIds = new Set();
-          }
+          const pKey = getNotifPhoneKey();
+          const { clearedSet, clearedAt } = getClearedNotifMeta(pKey);
           const readIds = new Set(prev.filter(n => n.read).map(n => n.id));
-          const filteredBroadcasts = serverData.broadcastNotifications.filter((b: any) => !clearedIds.has(b.id));
-          if (filteredBroadcasts.length === 0) return prev;
+          const filteredBroadcasts = serverData.broadcastNotifications.filter((b: any) => {
+            if (!b || !b.id || clearedSet.has(b.id)) return false;
+            if (clearedAt > 0 && b.sentAt) {
+              const sentMs = new Date(b.sentAt).getTime();
+              if (!isNaN(sentMs) && sentMs <= clearedAt) return false;
+            }
+            return true;
+          });
+          if (filteredBroadcasts.length === 0) return prev.filter(n => !clearedSet.has(n.id));
           const mappedBroadcasts: AppNotification[] = filteredBroadcasts.map((b: any) => ({
             id: b.id,
             title: b.title || (b.type === 'push' ? `Push Alert • ${b.hospitalName || 'Hospital'}` : b.type === 'call' ? `🔔 Token #${b.tokenNo} Called!` : `Hospital Alert • ${b.hospitalName || 'Hospital'}`),
@@ -1244,11 +1388,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             timestamp: b.sentAt ? new Date(b.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             read: readIds.has(b.id)
           }));
-          const existingNonBroadcast = prev.filter(n => !serverData.broadcastNotifications.some((b: any) => b.id === n.id));
+          const existingNonBroadcast = prev.filter(n => !clearedSet.has(n.id) && !serverData.broadcastNotifications.some((b: any) => b.id === n.id));
           const merged = [...mappedBroadcasts, ...existingNonBroadcast];
-          try {
-            localStorage.setItem('insta_notifications', JSON.stringify(merged));
-          } catch (e) {}
+          persistNotifList(merged, pKey);
           return merged;
         });
       }
@@ -1316,11 +1458,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
 
           setNotifications(prev => {
-            const filtered = prev.filter(n => n.id !== notifId);
+            const { clearedSet } = getClearedNotifMeta();
+            if (clearedSet.has(notifId)) return prev;
+            const filtered = prev.filter(n => n.id !== notifId && !clearedSet.has(n.id));
             const updated = [newNotif, ...filtered];
-            try {
-              localStorage.setItem('insta_notifications', JSON.stringify(updated));
-            } catch (e) {}
+            persistNotifList(updated);
             return updated;
           });
 
@@ -1398,11 +1540,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
 
           setNotifications(prev => {
-            const filtered = prev.filter(n => n.id !== notifId);
+            const { clearedSet } = getClearedNotifMeta();
+            if (clearedSet.has(notifId)) return prev;
+            const filtered = prev.filter(n => n.id !== notifId && !clearedSet.has(n.id));
             const updated = [newNotif, ...filtered];
-            try {
-              localStorage.setItem('insta_notifications', JSON.stringify(updated));
-            } catch (e) {}
+            persistNotifList(updated);
             return updated;
           });
 
@@ -1476,10 +1618,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
 
           setNotifications(prev => {
-            const updated = [newNotif, ...prev.filter(n => n.id !== notifId)];
-            try {
-              localStorage.setItem('insta_notifications', JSON.stringify(updated));
-            } catch (e) {}
+            const { clearedSet } = getClearedNotifMeta();
+            if (clearedSet.has(notifId)) return prev;
+            const updated = [newNotif, ...prev.filter(n => n.id !== notifId && !clearedSet.has(n.id))];
+            persistNotifList(updated);
             return updated;
           });
 
@@ -1523,11 +1665,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           read: false
         };
         setNotifications(prev => {
-          if (prev.some(n => n.id === notifId)) return prev;
+          const { clearedSet } = getClearedNotifMeta();
+          if (clearedSet.has(notifId) || prev.some(n => n.id === notifId)) return prev;
           const updated = [newNotif, ...prev];
-          try {
-            localStorage.setItem('insta_notifications', JSON.stringify(updated));
-          } catch (e) {}
+          persistNotifList(updated);
           return updated;
         });
       });
@@ -1555,11 +1696,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           read: false
         };
         setNotifications(prev => {
-          if (prev.some(n => n.id === notifId)) return prev;
+          const { clearedSet } = getClearedNotifMeta();
+          if (clearedSet.has(notifId) || prev.some(n => n.id === notifId)) return prev;
           const updated = [newNotif, ...prev];
-          try {
-            localStorage.setItem('insta_notifications', JSON.stringify(updated));
-          } catch {}
+          persistNotifList(updated);
           return updated;
         });
       });
@@ -1593,7 +1733,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [appointments]);
 
   useEffect(() => {
-    localStorage.setItem('insta_notifications', JSON.stringify(notifications));
+    persistNotifList(notifications);
   }, [notifications]);
 
   useEffect(() => {
@@ -2706,47 +2846,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setNotifications(prev => {
       const updated = [newNotif, ...prev.filter(n => n.id !== newNotif.id)];
-      try {
-        const phoneKey = user?.phone ? String(user.phone).replace(/\D/g, '').slice(-10) : 'guest';
-        localStorage.setItem(`insta_notifications_${phoneKey}`, JSON.stringify(updated));
-        localStorage.setItem('insta_notifications', JSON.stringify(updated));
-      } catch (e) {}
+      persistNotifList(updated);
       return updated;
     });
   };
 
   const deleteNotification = (id: string) => {
+    recordClearedNotifIds([id], false);
     setNotifications(prev => {
       const remaining = prev.filter(n => n.id !== id);
-      try {
-        const existingCleared = JSON.parse(localStorage.getItem('insta_notifications_cleared_ids') || '[]') as string[];
-        const newCleared = [...new Set([...existingCleared, id])];
-        localStorage.setItem('insta_notifications_cleared_ids', JSON.stringify(newCleared));
-        localStorage.setItem('insta_notifications', JSON.stringify(remaining));
-      } catch (e) {}
+      persistNotifList(remaining);
       return remaining;
     });
   };
 
   const clearNotifications = () => {
-    // Remember which broadcast IDs were cleared so cloud sync doesn't re-inject them
-    setNotifications(prev => {
-      try {
-        const existingCleared = JSON.parse(localStorage.getItem('insta_notifications_cleared_ids') || '[]') as string[];
-        const newCleared = [...new Set([...existingCleared, ...prev.map(n => n.id)])];
-        localStorage.setItem('insta_notifications_cleared_ids', JSON.stringify(newCleared));
-        localStorage.setItem('insta_notifications', JSON.stringify([]));
-      } catch (e) {}
-      return [];
-    });
+    const pKey = getNotifPhoneKey();
+    const idsToClear = notifications.map(n => n.id);
+    recordClearedNotifIds(idsToClear, true);
+    persistNotifList([], pKey);
+    setNotifications([]);
   };
 
   const markNotificationsAsRead = () => {
     setNotifications(prev => {
       const updated = prev.map(n => ({ ...n, read: true }));
-      try {
-        localStorage.setItem('insta_notifications', JSON.stringify(updated));
-      } catch (e) {}
+      persistNotifList(updated);
       return updated;
     });
   };

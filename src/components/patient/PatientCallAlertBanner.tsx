@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Volume2, Bell, X } from 'lucide-react';
+import { Volume2, Bell, X, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { subscribeGlobalSync } from '../../utils/syncBus';
 import io, { Socket } from 'socket.io-client';
@@ -23,7 +23,10 @@ export const PatientCallAlertBanner: React.FC = () => {
   const { user } = useApp();
   const [activeCall, setActiveCall] = useState<CallAlertPayload | null>(null);
   const [isMuted, setIsMuted] = useState(false);
+  const [bannerOffsetX, setBannerOffsetX] = useState(0);
+  const [bannerDragging, setBannerDragging] = useState(false);
   const audioIntervalRef = useRef<any>(null);
+  const swipeStartRef = useRef<{ x: number; y: number; locked: 'h' | 'v' | null } | null>(null);
 
   // Play pleasant, high-clarity calling chime using Web Audio API
   const playAlertChime = (payload?: CallAlertPayload) => {
@@ -127,6 +130,8 @@ export const PatientCallAlertBanner: React.FC = () => {
         localStorage.setItem(`dismissed_call_${activeCall.tokenId}`, 'true');
       } catch (e) {}
     }
+    setBannerOffsetX(0);
+    setBannerDragging(false);
     setActiveCall(null);
   };
 
@@ -247,9 +252,79 @@ export const PatientCallAlertBanner: React.FC = () => {
 
   if (!activeCall) return null;
 
+  const onSwipeStart = (clientX: number, clientY: number) => {
+    swipeStartRef.current = { x: clientX, y: clientY, locked: null };
+  };
+  const onSwipeMove = (clientX: number, clientY: number) => {
+    const start = swipeStartRef.current;
+    if (!start) return;
+    const dx = clientX - start.x;
+    const dy = clientY - start.y;
+    if (!start.locked) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      start.locked = Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v';
+    }
+    if (start.locked === 'h') {
+      setBannerDragging(true);
+      setBannerOffsetX(Math.max(-280, Math.min(280, dx)));
+    }
+  };
+  const onSwipeEnd = () => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    setBannerDragging(false);
+    if (!start || start.locked !== 'h') return;
+    if (Math.abs(bannerOffsetX) >= 95) {
+      setBannerOffsetX(bannerOffsetX > 0 ? 400 : -400);
+      setTimeout(() => handleDismiss(), 160);
+    } else {
+      setBannerOffsetX(0);
+    }
+  };
+
   return (
     <div className="fixed top-2 sm:top-5 left-2 right-2 sm:left-auto sm:right-6 sm:max-w-md z-[9999] animate-in fade-in slide-in-from-top-4 duration-300">
-      <div className="bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-800 text-white rounded-2xl shadow-2xl p-3.5 sm:p-4 border-2 border-amber-400 ring-4 ring-blue-500/20 backdrop-blur-md relative overflow-hidden">
+      <div className="relative rounded-2xl overflow-hidden" style={{ touchAction: 'pan-y' }}>
+        {/* Red swipe-to-dismiss reveal layer on both sides */}
+        <div
+          className={`absolute inset-0 bg-gradient-to-r from-red-600 via-red-500 to-red-600 text-white flex items-center justify-between px-5 rounded-2xl transition-opacity duration-150 ${
+            Math.abs(bannerOffsetX) > 4 ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 text-xs font-black">
+            <Trash2 size={16} /> Delete
+          </span>
+          <span className="flex items-center gap-1.5 text-xs font-black">
+            Delete <Trash2 size={16} />
+          </span>
+        </div>
+
+        <div
+          onTouchStart={(e) => {
+            if ((e.target as HTMLElement).closest('button')) return;
+            const t = e.touches[0];
+            if (t) onSwipeStart(t.clientX, t.clientY);
+          }}
+          onTouchMove={(e) => {
+            const t = e.touches[0];
+            if (t) onSwipeMove(t.clientX, t.clientY);
+          }}
+          onTouchEnd={onSwipeEnd}
+          onMouseDown={(e) => {
+            if ((e.target as HTMLElement).closest('button')) return;
+            onSwipeStart(e.clientX, e.clientY);
+          }}
+          onMouseMove={(e) => {
+            if (e.buttons !== 1) return;
+            onSwipeMove(e.clientX, e.clientY);
+          }}
+          onMouseUp={onSwipeEnd}
+          style={{
+            transform: `translateX(${bannerOffsetX}px)`,
+            transition: bannerDragging ? 'none' : 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)'
+          }}
+          className="relative z-10 bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-800 text-white rounded-2xl shadow-2xl p-3.5 sm:p-4 border-2 border-amber-400 ring-4 ring-blue-500/20 backdrop-blur-md overflow-hidden select-none"
+        >
         {/* Glow pulse background indicator */}
         <div className="absolute -top-12 -right-12 w-28 h-28 bg-amber-400/20 rounded-full blur-xl pointer-events-none animate-pulse" />
 
@@ -321,6 +396,7 @@ export const PatientCallAlertBanner: React.FC = () => {
             <Volume2 size={15} />
             <span>Play Sound</span>
           </button>
+        </div>
         </div>
       </div>
     </div>

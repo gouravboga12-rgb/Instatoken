@@ -184,19 +184,52 @@ export const runCloudSyncOnce = async (force: boolean = false): Promise<boolean>
       // Sync active broadcast notifications into patient notifications store
       if (serverData.broadcastNotifications && Array.isArray(serverData.broadcastNotifications)) {
         try {
-          const currentNotifsRaw = localStorage.getItem('insta_notifications');
+          let phoneKey = 'guest';
+          let userClearedList: string[] = [];
+          let userClearedAt = 0;
+          try {
+            const rawUser = localStorage.getItem('insta_user');
+            if (rawUser) {
+              const u = JSON.parse(rawUser);
+              const digits = String(u?.phone || '').replace(/\D/g, '').slice(-10);
+              if (digits) phoneKey = digits;
+              if (Array.isArray(u?.clearedNotificationIds)) userClearedList = u.clearedNotificationIds;
+              if (u?.notificationsClearedAt) userClearedAt = Number(u.notificationsClearedAt) || 0;
+            }
+          } catch (_e) {}
+
+          const scopedNotifKey = `insta_notifications_${phoneKey}`;
+          const scopedClearedKey = `insta_notifications_cleared_ids_${phoneKey}`;
+          const scopedClearedAtKey = `insta_notifications_cleared_at_${phoneKey}`;
+
+          const currentNotifsRaw = localStorage.getItem(scopedNotifKey) ?? localStorage.getItem('insta_notifications');
           const currentNotifs = currentNotifsRaw ? JSON.parse(currentNotifsRaw) : [];
           const readIds = new Set(currentNotifs.filter((n: any) => n.read).map((n: any) => n.id));
 
-          // Respect user's "Clear All" — never re-inject cleared broadcast IDs
+          // Respect user's delete / "Clear All" — never re-inject cleared broadcast IDs
           let clearedIds: Set<string>;
+          let clearedAt = userClearedAt;
           try {
-            clearedIds = new Set(JSON.parse(localStorage.getItem('insta_notifications_cleared_ids') || '[]') as string[]);
+            const globalCleared = JSON.parse(localStorage.getItem('insta_notifications_cleared_ids') || '[]') as string[];
+            const scopedCleared = JSON.parse(localStorage.getItem(scopedClearedKey) || '[]') as string[];
+            clearedIds = new Set([...globalCleared, ...scopedCleared, ...userClearedList]);
+            clearedAt = Math.max(
+              clearedAt,
+              Number(localStorage.getItem('insta_notifications_cleared_at') || '0') || 0,
+              Number(localStorage.getItem(scopedClearedAtKey) || '0') || 0
+            );
           } catch (_e) {
-            clearedIds = new Set();
+            clearedIds = new Set(userClearedList);
           }
 
-          const filteredBroadcasts = serverData.broadcastNotifications.filter((b: any) => !clearedIds.has(b.id));
+          const filteredBroadcasts = serverData.broadcastNotifications.filter((b: any) => {
+            if (!b || !b.id || clearedIds.has(b.id)) return false;
+            if (clearedAt > 0 && b.sentAt) {
+              const sentMs = new Date(b.sentAt).getTime();
+              if (!isNaN(sentMs) && sentMs <= clearedAt) return false;
+            }
+            return true;
+          });
           const mappedBroadcasts = filteredBroadcasts.map((b: any) => ({
             id: b.id,
             title: b.type === 'push' ? `Push Alert • ${b.hospitalName || 'Hospital'}` : `Hospital Alert • ${b.hospitalName || 'Hospital'}`,
@@ -206,11 +239,13 @@ export const runCloudSyncOnce = async (force: boolean = false): Promise<boolean>
             read: readIds.has(b.id)
           }));
 
-          const nonBroadcastNotifs = currentNotifs.filter((n: any) => !serverData.broadcastNotifications.some((b: any) => b.id === n.id));
+          const nonBroadcastNotifs = currentNotifs.filter((n: any) => !clearedIds.has(n.id) && !serverData.broadcastNotifications.some((b: any) => b.id === n.id));
           const mergedNotifs = [...mappedBroadcasts, ...nonBroadcastNotifs];
 
-          if (force || JSON.stringify(mergedNotifs) !== currentNotifsRaw) {
-            localStorage.setItem('insta_notifications', JSON.stringify(mergedNotifs));
+          const serialized = JSON.stringify(mergedNotifs);
+          if (force || serialized !== currentNotifsRaw) {
+            localStorage.setItem('insta_notifications', serialized);
+            localStorage.setItem(scopedNotifKey, serialized);
             hasChanged = true;
           }
         } catch (e) {
