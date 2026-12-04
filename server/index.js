@@ -1106,6 +1106,7 @@ function syncProfileToHospitalsList(store, hospitalId, profile) {
     id: hospitalId,
     name: profile.name,
     category: profile.type || profile.category,
+    type: profile.type || profile.category,
     address: profile.address,
     city: profile.city,
     state: profile.state,
@@ -1141,7 +1142,7 @@ function syncProfileToHospitalsList(store, hospitalId, profile) {
       reviewsCount: 120,
       distance: 2.5,
       baseWaitingTime: 20,
-      departments: [],
+      departments: store.hospitalDepartments?.[hospitalId] || [],
       doctors: [],
       gallery: [],
       timings: '09:00 AM - 08:00 PM',
@@ -1644,7 +1645,11 @@ app.post('/api/auth/hospital-otp-signup', async (req, res) => {
     store.hospitalDoctors = store.hospitalDoctors || {};
     store.hospitalDoctors[newHospitalId] = [];
     store.hospitalDepartments = store.hospitalDepartments || {};
-    store.hospitalDepartments[newHospitalId] = INITIAL_DEPARTMENTS.map(d => ({ ...d }));
+    const otpInitDepts = INITIAL_DEPARTMENTS.map(d => ({ ...d }));
+    if (category && !otpInitDepts.some(d => d.name.toLowerCase() === category.toLowerCase())) {
+      otpInitDepts.unshift({ id: `dept-primary-${newHospitalId}`, name: category, icon: '🏥', headDoctor: '', totalDoctors: 0, active: true });
+    }
+    store.hospitalDepartments[newHospitalId] = otpInitDepts;
     store.hospitalPatients = store.hospitalPatients || {};
     store.hospitalPatients[newHospitalId] = [];
     store.hospitalStaff = store.hospitalStaff || {};
@@ -1666,7 +1671,7 @@ app.post('/api/auth/hospital-otp-signup', async (req, res) => {
            ON CONFLICT (hospital_id) DO UPDATE SET profile_data = $2`,
           [newHospitalId, JSON.stringify(newProfile)]
         );
-        for (const dept of INITIAL_DEPARTMENTS) {
+        for (const dept of otpInitDepts) {
           await query(
             `INSERT INTO hospital_departments (id, hospital_id, name, icon, head_doctor, total_doctors, active, data, created_at)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
@@ -1961,7 +1966,11 @@ app.post('/api/auth/hospital-signup', async (req, res) => {
   store.hospitalDoctors = store.hospitalDoctors || {};
   store.hospitalDoctors[newHospitalId] = [];
   store.hospitalDepartments = store.hospitalDepartments || {};
-  store.hospitalDepartments[newHospitalId] = INITIAL_DEPARTMENTS.map(d => ({ ...d }));
+  const initDepts = INITIAL_DEPARTMENTS.map(d => ({ ...d }));
+  if (category && !initDepts.some(d => d.name.toLowerCase() === category.toLowerCase())) {
+    initDepts.unshift({ id: `dept-primary-${newHospitalId}`, name: category, icon: '🏥', headDoctor: '', totalDoctors: 0, active: true });
+  }
+  store.hospitalDepartments[newHospitalId] = initDepts;
   store.hospitalPatients = store.hospitalPatients || {};
   store.hospitalPatients[newHospitalId] = [];
   store.hospitalStaff = store.hospitalStaff || {};
@@ -1983,7 +1992,7 @@ app.post('/api/auth/hospital-signup', async (req, res) => {
          ON CONFLICT (hospital_id) DO UPDATE SET profile_data = $2`,
         [newHospitalId, JSON.stringify(newProfile)]
       );
-      for (const dept of INITIAL_DEPARTMENTS) {
+      for (const dept of initDepts) {
         await query(
           `INSERT INTO hospital_departments (id, hospital_id, name, icon, head_doctor, total_doctors, active, data, created_at)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())

@@ -17,6 +17,7 @@ import {
 import { LocationBanners } from './LocationBanners';
 import { AdsInquiries } from './AdsInquiries';
 import { HospitalPayoutsManagement } from './HospitalPayoutsManagement';
+import { HOSPITAL_CATEGORIES } from '../../utils/hospitalCategories';
 
 interface AdminDashboardProps {
   initialTab?: 'stats' | 'hospitals' | 'customers' | 'financials' | 'add-hospital' | 'add-doctor' | 'banners' | 'ads-inquiries' | 'hospital-payouts';
@@ -2732,11 +2733,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
                     onChange={(e) => setHospCat(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none"
                   >
-                    <option value="Multi Speciality">Multi Speciality</option>
-                    <option value="Children Hospital">Children Hospital</option>
-                    <option value="Eye Hospital">Eye Hospital</option>
-                    <option value="Dental Clinic">Dental Clinic</option>
-                    <option value="Cardiology">Cardiology</option>
+                    {HOSPITAL_CATEGORIES.map(opt => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
                   </select>
                 </div>
 

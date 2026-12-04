@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getHospitalSVGImage } from '../../utils/mockData';
+import { HOSPITAL_CATEGORIES, matchesHospitalCategoryOrSpecialty } from '../../utils/hospitalCategories';
 import { calculateDistanceKm } from '../../utils/googleMaps';
 import { Card } from '../../components/ui/Card';
 import { Search, MapPin, Star, ArrowLeft, Compass, Navigation, Bell } from 'lucide-react';
@@ -35,7 +36,7 @@ export const SearchHospitals: React.FC<SearchHospitalsProps> = ({
     if (filter !== null) setActiveFilter(filter);
   }, [searchParams]);
 
-  // Available specialties for filter dynamically derived from hospitals and departments
+  // Available specialties & hospital types dynamically derived from registered hospitals + full catalog
   const specialties = React.useMemo(() => {
     const set = new Set<string>();
     hospitals.forEach(h => {
@@ -46,8 +47,9 @@ export const SearchHospitals: React.FC<SearchHospitalsProps> = ({
         });
       }
     });
-    const defaultList = ['Multi Speciality', 'Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics', 'General Medicine'];
-    defaultList.forEach(item => set.add(item));
+    const coreSpecs = ['Multi Speciality', 'Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics', 'Gynecology', 'General Medicine', 'Ophthalmology', 'Dental'];
+    coreSpecs.forEach(item => set.add(item));
+    HOSPITAL_CATEGORIES.forEach(opt => set.add(opt.value));
     return ['All', ...Array.from(set)];
   }, [hospitals]);
 
@@ -108,7 +110,8 @@ export const SearchHospitals: React.FC<SearchHospitalsProps> = ({
           (hNorm.length >= 3 && qNorm.includes(hNorm)) ||
           hAddr.includes(qLower) || 
           hCity.includes(qLower) || 
-          hCat.includes(qLower)
+          hCat.includes(qLower) ||
+          matchesHospitalCategoryOrSpecialty(h, query)
         ) {
           return true;
         }
@@ -139,9 +142,9 @@ export const SearchHospitals: React.FC<SearchHospitalsProps> = ({
       });
     }
 
-    // 2. Specialty filter
+    // 2. Specialty / Hospital Type filter (handles category + specialty aliases like Children Hospital <-> Pediatrics)
     if (selectedSpecialty !== 'All') {
-      list = list.filter(h => h.category === selectedSpecialty || (h.departments || []).some(d => d.name === selectedSpecialty));
+      list = list.filter(h => matchesHospitalCategoryOrSpecialty(h, selectedSpecialty));
     }
 
     // 3. Radius filter (If user typed a search query, never hide matching hospitals outside the radius)

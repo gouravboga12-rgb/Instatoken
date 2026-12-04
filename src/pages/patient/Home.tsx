@@ -1064,6 +1064,7 @@ export const Home: React.FC<HomeProps> = ({
 
           <div className="flex gap-2.5 overflow-x-auto no-scrollbar py-1">
             {[
+              { id: "dept-multi", name: "Multi Speciality", icon: "🏥", bg: "bg-blue-50 text-blue-700" },
               { id: "dept-cardio", name: "Cardiology", icon: "❤️", bg: "bg-red-50 text-red-600" },
               { id: "dept-neuro", name: "Neurology", icon: "🧠", bg: "bg-purple-50 text-purple-600" },
               { id: "dept-ortho", name: "Orthopedics", icon: "🦴", bg: "bg-amber-50 text-amber-600" },
@@ -1071,7 +1072,12 @@ export const Home: React.FC<HomeProps> = ({
               { id: "dept-gynaec", name: "Gynecology", icon: "🌸", bg: "bg-rose-50 text-rose-600" },
               { id: "dept-general", name: "General Medicine", icon: "🩺", bg: "bg-blue-50 text-blue-600" },
               { id: "dept-eye", name: "Ophthalmology", icon: "👁️", bg: "bg-emerald-50 text-emerald-600" },
-              { id: "dept-dental", name: "Dental", icon: "🦷", bg: "bg-cyan-50 text-cyan-600" }
+              { id: "dept-dental", name: "Dental", icon: "🦷", bg: "bg-cyan-50 text-cyan-600" },
+              { id: "dept-derm", name: "Dermatology & Skin Clinic", icon: "✨", bg: "bg-fuchsia-50 text-fuchsia-600" },
+              { id: "dept-ent", name: "ENT Hospital", icon: "👂", bg: "bg-indigo-50 text-indigo-600" },
+              { id: "dept-gastro", name: "Gastroenterology", icon: "🩺", bg: "bg-orange-50 text-orange-600" },
+              { id: "dept-uro", name: "Urology & Nephrology", icon: "💧", bg: "bg-sky-50 text-sky-600" },
+              { id: "dept-ayush", name: "Ayurveda / Homeopathy (AYUSH)", icon: "🌿", bg: "bg-lime-50 text-lime-700" }
             ].map((spec) => (
               <button
                 key={spec.id}

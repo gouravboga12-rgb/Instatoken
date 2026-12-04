@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useHospital } from '../../context/HospitalContext';
 import { Activity, Eye, EyeOff, AlertCircle, ArrowRight, Building2, Shield, CheckCircle2, Banknote } from 'lucide-react';
 import { OTPModal } from '../../components/common/OTPModal';
+import { HOSPITAL_CATEGORIES } from '../../utils/hospitalCategories';
 
 export const HospitalSignup: React.FC = () => {
   const { updateHospitalProfile, hospitalLogin } = useHospital();
@@ -11,6 +12,7 @@ export const HospitalSignup: React.FC = () => {
   const [step, setStep] = useState<1 | 2>(1);
   const [hospName, setHospName] = useState('');
   const [category, setCategory] = useState('Multi Speciality');
+  const [customCategory, setCustomCategory] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [city, setCity] = useState('Bengaluru');
@@ -72,6 +74,7 @@ export const HospitalSignup: React.FC = () => {
     setShowOtpModal(false);
     setLoading(true);
 
+    const finalCategory = category === 'Other' ? (customCategory.trim() || 'Multi Speciality') : category;
     try {
       // 1. Call backend hospital signup endpoint
       const res = await fetch('/api/auth/hospital-signup', {
@@ -84,7 +87,7 @@ export const HospitalSignup: React.FC = () => {
           phone,
           city,
           address,
-          category,
+          category: finalCategory,
           registrationNumber: regNo || `KA/HOS/2026/${Math.floor(1000 + Math.random() * 9000)}`,
           payment_mode: paymentMode,
           token_mode: tokenMode,
@@ -121,7 +124,7 @@ export const HospitalSignup: React.FC = () => {
       updateHospitalProfile({
         id: data.user?.hospitalId,
         name: hospName,
-        type: category,
+        type: finalCategory,
         phone,
         email: email.trim().toLowerCase(),
         city,
@@ -257,17 +260,16 @@ export const HospitalSignup: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Category</label>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Hospital Type / Category *</label>
                   <select
                     value={category}
                     onChange={e => setCategory(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none bg-slate-50"
+                    className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500 bg-slate-50"
                   >
-                    <option value="Multi Speciality">Multi Speciality</option>
-                    <option value="Children Hospital">Children Hospital</option>
-                    <option value="Eye Hospital">Eye Hospital</option>
-                    <option value="Dental Clinic">Dental Clinic</option>
-                    <option value="Cardiology">Cardiology</option>
+                    {HOSPITAL_CATEGORIES.map(opt => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                    <option value="Other">Other (Specify Manually)</option>
                   </select>
                 </div>
 
@@ -279,10 +281,24 @@ export const HospitalSignup: React.FC = () => {
                     onChange={e => setCity(e.target.value)}
                     placeholder="Bengaluru"
                     required
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none bg-slate-50"
+                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500 bg-slate-50"
                   />
                 </div>
               </div>
+
+              {category === 'Other' && (
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Specify Hospital / Clinic Type *</label>
+                  <input
+                    type="text"
+                    value={customCategory}
+                    onChange={e => setCustomCategory(e.target.value)}
+                    placeholder="e.g. Rheumatology & Pain Clinic"
+                    required
+                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500 bg-slate-50"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">Contact Phone *</label>

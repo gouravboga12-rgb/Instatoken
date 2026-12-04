@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useHospital } from '../../context/HospitalContext';
 import { geocodeLocation, reverseGeocodeAddressDetails } from '../../utils/googleMaps';
 import { broadcastGlobalSync } from '../../utils/syncBus';
+import { HOSPITAL_CATEGORIES } from '../../utils/hospitalCategories';
 import {
   Building2, Save, Check, MapPin, Layers, Compass,
   ExternalLink, Sparkles, Loader2, Upload, ImageIcon, Phone,
@@ -798,7 +799,25 @@ export const HospitalSettings: React.FC = () => {
                   </div>
                   <div>
                     <label className={labelCls}>Hospital Category / Type</label>
-                    <input type="text" value={form.type} onChange={e => setForm({ ...form, type: e.target.value })} className={inputCls} placeholder="e.g. Multi Speciality Hospital" />
+                    <select
+                      value={HOSPITAL_CATEGORIES.some(c => c.value === form.type) ? form.type : 'Other'}
+                      onChange={e => setForm({ ...form, type: e.target.value === 'Other' ? '' : e.target.value })}
+                      className={inputCls}
+                    >
+                      {HOSPITAL_CATEGORIES.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                      <option value="Other">Other (Custom)</option>
+                    </select>
+                    {!HOSPITAL_CATEGORIES.some(c => c.value === form.type) && (
+                      <input
+                        type="text"
+                        value={form.type}
+                        onChange={e => setForm({ ...form, type: e.target.value })}
+                        className={`${inputCls} mt-2`}
+                        placeholder="Enter custom hospital/clinic type"
+                      />
+                    )}
                   </div>
                   <div>
                     <label className={labelCls}>Accreditation (NABH / JCI)</label>
