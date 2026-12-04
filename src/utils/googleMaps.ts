@@ -25,13 +25,35 @@ export const KNOWN_CITIES: Record<string, { lat: number; lng: number; name: stri
   'jubilee hills': { lat: 17.4319, lng: 78.4073, name: 'Jubilee Hills, Hyderabad' },
   'banjara hills': { lat: 17.4156, lng: 78.4350, name: 'Banjara Hills, Hyderabad' },
   'kukatpally': { lat: 17.4938, lng: 78.3999, name: 'Kukatpally, Hyderabad' },
+  'chaitanyapuri': { lat: 17.3679, lng: 78.5349, name: 'Chaitanyapuri, Hyderabad' },
+  'chaithanpuri': { lat: 17.3679, lng: 78.5349, name: 'Chaitanyapuri, Hyderabad' },
   'secunderabad': { lat: 17.4399, lng: 78.4983, name: 'Secunderabad, Telangana' },
   'hyderabad': { lat: 17.3850, lng: 78.4867, name: 'Hyderabad, Telangana' },
   'khammam': { lat: 17.2473, lng: 80.1514, name: 'Khammam, Telangana' },
   'warangal': { lat: 17.9689, lng: 79.5941, name: 'Warangal, Telangana' },
   'hanamkonda': { lat: 18.0135, lng: 79.5540, name: 'Hanamkonda, Warangal' },
+  'nizamabad': { lat: 18.6725, lng: 78.0941, name: 'Nizamabad, Telangana' },
+  'nalgonda': { lat: 17.0575, lng: 79.2690, name: 'Nalgonda, Telangana' },
+  'mahbubnagar': { lat: 16.7488, lng: 78.0035, name: 'Mahbubnagar, Telangana' },
+  'siddipet': { lat: 18.1018, lng: 78.8520, name: 'Siddipet, Telangana' },
+  'adilabad': { lat: 19.6641, lng: 78.5320, name: 'Adilabad, Telangana' },
+  'suryapet': { lat: 17.1314, lng: 79.6336, name: 'Suryapet, Telangana' },
+  'miryalaguda': { lat: 16.8722, lng: 79.5661, name: 'Miryalaguda, Telangana' },
+  'mancherial': { lat: 18.8756, lng: 79.4591, name: 'Mancherial, Telangana' },
   
   // Andhra Pradesh
+  'kurnool': { lat: 15.8281, lng: 78.0373, name: 'Kurnool, Andhra Pradesh' },
+  'karnool': { lat: 15.8281, lng: 78.0373, name: 'Kurnool, Andhra Pradesh' },
+  'adoni': { lat: 15.6279, lng: 77.2750, name: 'Adoni, Kurnool, Andhra Pradesh' },
+  'nandyal': { lat: 15.4777, lng: 78.4836, name: 'Nandyal, Andhra Pradesh' },
+  'tirupati': { lat: 13.6288, lng: 79.4192, name: 'Tirupati, Andhra Pradesh' },
+  'nellore': { lat: 14.4426, lng: 79.9865, name: 'Nellore, Andhra Pradesh' },
+  'kadapa': { lat: 14.4673, lng: 78.8242, name: 'Kadapa, Andhra Pradesh' },
+  'anantapur': { lat: 14.6819, lng: 77.6006, name: 'Anantapur, Andhra Pradesh' },
+  'rajahmundry': { lat: 17.0005, lng: 81.8040, name: 'Rajahmundry, Andhra Pradesh' },
+  'kakinada': { lat: 16.9891, lng: 82.2475, name: 'Kakinada, Andhra Pradesh' },
+  'eluru': { lat: 16.7107, lng: 81.0952, name: 'Eluru, Andhra Pradesh' },
+  'ongole': { lat: 15.5057, lng: 80.0499, name: 'Ongole, Andhra Pradesh' },
   'vijayawada': { lat: 16.5062, lng: 80.6480, name: 'Vijayawada, Andhra Pradesh' },
   'iti road': { lat: 16.5062, lng: 80.6480, name: 'ITI Road, Vijayawada' },
   'guntur': { lat: 16.3067, lng: 80.4365, name: 'Guntur, Andhra Pradesh' },
@@ -310,18 +332,33 @@ export async function geocodeLocation(
   const cleanQuery = query.trim().toLowerCase();
   
   // 1. Check known cities/localities first for instant responsiveness
-  for (const [key, val] of Object.entries(KNOWN_CITIES)) {
-    if (cleanQuery.includes(key) || key.includes(cleanQuery)) {
-      const parts = val.name.split(',');
-      return {
-        lat: val.lat,
-        lng: val.lng,
-        formattedAddress: val.name,
-        area: parts[0]?.trim(),
-        city: parts[1]?.trim() || 'Bengaluru',
-        state: 'Karnataka',
-        country: 'India'
-      };
+  if (cleanQuery.length >= 3) {
+    for (const [key, val] of Object.entries(KNOWN_CITIES)) {
+      if (cleanQuery.includes(key) || (cleanQuery.length >= 4 && key.includes(cleanQuery))) {
+        const parts = val.name.split(',').map(p => p.trim());
+        const lowerVal = val.name.toLowerCase();
+        const inferredState =
+          lowerVal.includes('andhra pradesh') || lowerVal.includes('vijayawada') || lowerVal.includes('visakhapatnam') || lowerVal.includes('kurnool')
+            ? 'Andhra Pradesh'
+            : lowerVal.includes('telangana') || lowerVal.includes('hyderabad') || lowerVal.includes('karimnagar') || lowerVal.includes('warangal')
+              ? 'Telangana'
+              : lowerVal.includes('tamil nadu') || lowerVal.includes('chennai')
+                ? 'Tamil Nadu'
+                : lowerVal.includes('maharashtra') || lowerVal.includes('mumbai') || lowerVal.includes('pune')
+                  ? 'Maharashtra'
+                  : lowerVal.includes('delhi')
+                    ? 'Delhi'
+                    : 'Karnataka';
+        return {
+          lat: val.lat,
+          lng: val.lng,
+          formattedAddress: val.name,
+          area: parts[0] || val.name,
+          city: parts[1] && !['andhra pradesh', 'telangana', 'karnataka', 'tamil nadu', 'maharashtra', 'delhi'].includes(parts[1].toLowerCase()) ? parts[1] : (parts[0] || 'Bengaluru'),
+          state: inferredState,
+          country: 'India'
+        };
+      }
     }
   }
 

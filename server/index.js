@@ -1602,6 +1602,7 @@ app.post('/api/auth/hospital-otp-signup', async (req, res) => {
 
     store.hospitalCredentials.push(newCred);
 
+    const resolvedCoords = await resolveHospitalCoords(city || 'Bengaluru', address || '', '');
     const newProfile = {
       id: newHospitalId,
       name: name.trim(),
@@ -1609,9 +1610,11 @@ app.post('/api/auth/hospital-otp-signup', async (req, res) => {
       phone: `+91 ${cleanPhone10}`,
       whatsapp: `+91 ${cleanPhone10}`,
       city: city || 'Bengaluru',
-      state: '',
+      state: resolvedCoords.state || '',
       area: '',
       address: address || '',
+      lat: resolvedCoords.lat,
+      lng: resolvedCoords.lng,
       type: category || 'Multi Speciality',
       ownershipType: 'Private',
       registrationNumber: registrationNumber || `REG-${Date.now()}`,
@@ -1890,6 +1893,7 @@ app.post('/api/auth/hospital-signup', async (req, res) => {
   store.hospitalCredentials = store.hospitalCredentials || [];
   store.hospitalCredentials.push(newCred);
 
+  const resolvedCoords = await resolveHospitalCoords(city || 'Bengaluru', address || '', '');
   const newProfile = {
     id: newHospitalId,
     name,
@@ -1897,7 +1901,7 @@ app.post('/api/auth/hospital-signup', async (req, res) => {
     phone: phone || '',
     whatsapp: '',
     city: city || 'Bengaluru',
-    state: '',
+    state: resolvedCoords.state || '',
     area: '',
     address: address || '',
     type: category || 'Multi Speciality',
@@ -1910,8 +1914,8 @@ app.post('/api/auth/hospital-signup', async (req, res) => {
     emergencyNumber: phone || '',
     country: 'India',
     pinCode: '',
-    lat: 17.3850,
-    lng: 78.4867,
+    lat: resolvedCoords.lat,
+    lng: resolvedCoords.lng,
     about: '',
     mission: '',
     vision: '',
@@ -2266,6 +2270,19 @@ app.post('/api/hospitals/:id/profile', requireHospitalAuth, async (req, res) => 
     profile?.address === STALE_MOCK_APOLLO_ADDRESS
   ) {
     return res.json({ success: true, hospitalId: id, profile: currentProfile, hospitals: store.hospitals });
+  }
+
+  // Auto-resolve coordinates if missing or stuck on the old Hyderabad signup placeholder when city/address differs
+  const isDefaultHydPlaceholder = Number(profile?.lat) === 17.385 && Number(profile?.lng) === 78.4867;
+  const cityOrAddrLower = `${profile?.city || ''} ${profile?.address || ''}`.toLowerCase();
+  const isNonHyderabad = Boolean(cityOrAddrLower.trim()) && !cityOrAddrLower.includes('hyderabad') && !cityOrAddrLower.includes('secunderabad');
+  if (profile && ((!profile.lat || !profile.lng) || (isDefaultHydPlaceholder && isNonHyderabad))) {
+    const resolved = await resolveHospitalCoords(profile.city, profile.address, profile.state);
+    if (resolved.lat && resolved.lng) {
+      profile.lat = resolved.lat;
+      profile.lng = resolved.lng;
+      if (!profile.state && resolved.state) profile.state = resolved.state;
+    }
   }
 
   store.hospitalProfiles[id] = profile;
@@ -7281,6 +7298,74 @@ function normalizeGeo(str) {
   if (cleaned === 'bengaluru' || cleaned === 'bangalore') cleaned = 'bengaluru';
   if (cleaned === 'chaitanyapuri' || cleaned === 'chaithanpuri') cleaned = 'hyderabad';
   return cleaned;
+}
+
+const CITY_COORDS_MAP = {
+  adoni: { lat: 15.6279, lng: 77.2750, state: 'Andhra Pradesh' },
+  kurnool: { lat: 15.8281, lng: 78.0373, state: 'Andhra Pradesh' },
+  karnool: { lat: 15.8281, lng: 78.0373, state: 'Andhra Pradesh' },
+  nandyal: { lat: 15.4777, lng: 78.4836, state: 'Andhra Pradesh' },
+  tirupati: { lat: 13.6288, lng: 79.4192, state: 'Andhra Pradesh' },
+  nellore: { lat: 14.4426, lng: 79.9865, state: 'Andhra Pradesh' },
+  kadapa: { lat: 14.4673, lng: 78.8242, state: 'Andhra Pradesh' },
+  anantapur: { lat: 14.6819, lng: 77.6006, state: 'Andhra Pradesh' },
+  rajahmundry: { lat: 17.0005, lng: 81.8040, state: 'Andhra Pradesh' },
+  kakinada: { lat: 16.9891, lng: 82.2475, state: 'Andhra Pradesh' },
+  eluru: { lat: 16.7107, lng: 81.0952, state: 'Andhra Pradesh' },
+  ongole: { lat: 15.5057, lng: 80.0499, state: 'Andhra Pradesh' },
+  vijayawada: { lat: 16.5062, lng: 80.6480, state: 'Andhra Pradesh' },
+  guntur: { lat: 16.3067, lng: 80.4365, state: 'Andhra Pradesh' },
+  visakhapatnam: { lat: 17.6868, lng: 83.2185, state: 'Andhra Pradesh' },
+  vizag: { lat: 17.6868, lng: 83.2185, state: 'Andhra Pradesh' },
+  hyderabad: { lat: 17.3850, lng: 78.4867, state: 'Telangana' },
+  secunderabad: { lat: 17.4399, lng: 78.4983, state: 'Telangana' },
+  karimnagar: { lat: 18.4386, lng: 79.1288, state: 'Telangana' },
+  warangal: { lat: 17.9689, lng: 79.5941, state: 'Telangana' },
+  hanamkonda: { lat: 18.0135, lng: 79.5540, state: 'Telangana' },
+  khammam: { lat: 17.2473, lng: 80.1514, state: 'Telangana' },
+  nizamabad: { lat: 18.6725, lng: 78.0941, state: 'Telangana' },
+  nalgonda: { lat: 17.0575, lng: 79.2690, state: 'Telangana' },
+  mahbubnagar: { lat: 16.7488, lng: 78.0035, state: 'Telangana' },
+  siddipet: { lat: 18.1018, lng: 78.8520, state: 'Telangana' },
+  adilabad: { lat: 19.6641, lng: 78.5320, state: 'Telangana' },
+  bengaluru: { lat: 12.9716, lng: 77.5946, state: 'Karnataka' },
+  bangalore: { lat: 12.9716, lng: 77.5946, state: 'Karnataka' },
+  chennai: { lat: 13.0827, lng: 80.2707, state: 'Tamil Nadu' },
+  mumbai: { lat: 19.0760, lng: 72.8777, state: 'Maharashtra' },
+  pune: { lat: 18.5204, lng: 73.8567, state: 'Maharashtra' },
+  delhi: { lat: 28.7041, lng: 77.1025, state: 'Delhi' }
+};
+
+async function resolveHospitalCoords(city, address, state) {
+  const combined = `${address || ''} ${city || ''} ${state || ''}`.toLowerCase();
+  for (const [key, coords] of Object.entries(CITY_COORDS_MAP)) {
+    if (combined.includes(key)) {
+      return { lat: coords.lat, lng: coords.lng, state: state || coords.state };
+    }
+  }
+  const q = [address, city, state, 'India'].filter(Boolean).join(', ').trim();
+  if (q && q !== 'India') {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const nomRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1`,
+        { headers: { 'User-Agent': 'InstaToken/1.0' }, signal: controller.signal }
+      );
+      clearTimeout(timeoutId);
+      if (nomRes.ok) {
+        const nomData = await nomRes.json();
+        if (Array.isArray(nomData) && nomData.length > 0) {
+          return {
+            lat: parseFloat(nomData[0].lat),
+            lng: parseFloat(nomData[0].lon),
+            state: state || ''
+          };
+        }
+      }
+    } catch (e) {}
+  }
+  return { lat: null, lng: null, state: state || '' };
 }
 
 function matchBannerLocation(banner, userLoc) {

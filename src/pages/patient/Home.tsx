@@ -4,11 +4,11 @@ import { getHospitalSVGImage } from '../../utils/mockData';
 import { calculateDistanceKm } from '../../utils/googleMaps';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { 
-  MapPin, Bell, User, Search, Star, 
+import {
+  MapPin, Bell, User, Search, Star,
   ChevronRight, ChevronLeft,
   ShieldAlert, Award, Loader2, FileText,
-  Menu, BellRing, ShieldCheck, 
+  Menu, BellRing, ShieldCheck,
   Zap, ChevronDown, Building2, Share2,
   Users, ArrowRight, Navigation,
   X, Home as HomeIcon, LogOut, RotateCw
@@ -24,12 +24,12 @@ interface HomeProps {
   onOpenNotifications: () => void;
 }
 
-export const Home: React.FC<HomeProps> = ({ 
-  onSearchSelect, 
-  onHospitalSelect, 
-  onOpenNotifications 
+export const Home: React.FC<HomeProps> = ({
+  onSearchSelect,
+  onHospitalSelect,
+  onOpenNotifications
 }) => {
-  const { user, hospitals, notifications, currentLocation, setCurrentLocation, detectAndSetLocation, addNotification, userCoords, activeBanners } = useApp();
+  const { user, hospitals, notifications, currentLocation, setCurrentLocation, detectAndSetLocation, addNotification, userCoords, searchRadiusKm, userGeoHierarchy, activeBanners } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -245,6 +245,60 @@ export const Home: React.FC<HomeProps> = ({
     }
   };
 
+  const effectiveRadiusKm = searchRadiusKm || 50;
+
+  const nearbyHospitals = useMemo(() => {
+    const normLoc = (s?: string) =>
+      (s || '')
+        .toLowerCase()
+        .replace(/karnool|kurnol/g, 'kurnool')
+        .replace(/bangalore/g, 'bengaluru')
+        .replace(/secunderabad/g, 'hyderabad')
+        .replace(/vizag/g, 'visakhapatnam')
+        .replace(/[^a-z0-9]/g, '');
+
+    const userTokens = [
+      userGeoHierarchy?.city,
+      userGeoHierarchy?.district,
+      userGeoHierarchy?.mandal,
+      ...(currentLocation || '').split(/[,\s]+/)
+    ]
+      .map(normLoc)
+      .filter(t => t.length >= 3);
+
+    return hospitals
+      .map((h) => {
+        const hasCoords = Boolean(h.lat && h.lng && Number(h.lat) !== 0 && Number(h.lng) !== 0);
+        const hCityNorm = normLoc(h.city);
+        const hAddrNorm = normLoc(h.address);
+
+        const cityMatches = userTokens.some(tok =>
+          (hCityNorm && (hCityNorm.includes(tok) || tok.includes(hCityNorm))) ||
+          (hAddrNorm && hAddrNorm.includes(tok))
+        );
+
+        let dynamicDistance: number | null = Infinity;
+        let hasExactDistance = false;
+
+        if (userCoords && hasCoords) {
+          dynamicDistance = calculateDistanceKm(userCoords.lat, userCoords.lng, Number(h.lat), Number(h.lng));
+          hasExactDistance = true;
+        } else if (cityMatches) {
+          dynamicDistance = null;
+        }
+
+        return {
+          ...h,
+          distance: dynamicDistance ?? 0,
+          rawDistance: dynamicDistance,
+          cityMatches,
+          hasExactDistance
+        };
+      })
+      .filter(h => (h.rawDistance !== null && h.rawDistance <= effectiveRadiusKm) || h.cityMatches)
+      .sort((a, b) => (a.rawDistance ?? 0) - (b.rawDistance ?? 0));
+  }, [hospitals, userCoords, effectiveRadiusKm, currentLocation, userGeoHierarchy]);
+
   const isComingSoonCity = currentLocation.includes('Vijayawada');
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -269,7 +323,7 @@ export const Home: React.FC<HomeProps> = ({
   if (isComingSoonCity) {
     return (
       <div className="pb-24 bg-slate-50 min-h-screen md:min-h-0 md:pb-6">
-        
+
         {/* Top Location & Notification Header (Image 2 style - visible on mobile) */}
         <div className="md:hidden bg-blue-600 text-white px-5 pt-9 pb-4 flex items-center justify-between shadow-md">
           <div>
@@ -278,7 +332,7 @@ export const Home: React.FC<HomeProps> = ({
               <span className="font-extrabold text-sm tracking-tight">{currentLocation}</span>
               <ChevronDown size={14} className="text-white/80" />
             </div>
-            <button 
+            <button
               onClick={() => setShowLocationSelect(!showLocationSelect)}
               className="text-[10px] text-blue-100 underline hover:text-white mt-0.5 font-medium block cursor-pointer"
             >
@@ -287,7 +341,7 @@ export const Home: React.FC<HomeProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
-            <button 
+            <button
               onClick={onOpenNotifications}
               className="relative w-9 h-9 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center transition-all cursor-pointer"
             >
@@ -298,7 +352,7 @@ export const Home: React.FC<HomeProps> = ({
                 </span>
               )}
             </button>
-            <button 
+            <button
               onClick={() => navigate('/profile')}
               className="w-9 h-9 bg-white text-blue-600 rounded-full flex items-center justify-center font-bold text-sm shadow-sm cursor-pointer"
             >
@@ -311,11 +365,11 @@ export const Home: React.FC<HomeProps> = ({
 
           {/* 3D Hospital Island Artwork Banner (Image 2 style) */}
           <div className="bg-gradient-to-b from-sky-50 via-blue-50/50 to-white rounded-3xl p-6 flex flex-col items-center text-center border border-sky-100 shadow-sm relative overflow-hidden">
-            
+
             {/* 3D Illustration Graphic */}
             <div className="w-56 h-48 relative mb-2 flex items-center justify-center">
               <div className="absolute inset-0 bg-blue-200/30 rounded-full blur-2xl transform scale-75" />
-              
+
               {/* Floating 3D Hospital Graphics */}
               <div className="relative z-10 flex flex-col items-center">
                 <div className="w-44 h-32 bg-white rounded-2xl border-2 border-slate-100 shadow-xl p-3 flex flex-col justify-between items-center relative transform hover:scale-105 transition-transform">
@@ -353,15 +407,15 @@ export const Home: React.FC<HomeProps> = ({
             </h2>
 
             <p className="text-slate-500 text-xs leading-relaxed max-w-md mt-2 font-medium">
-              InstaToken is currently available in selected cities. We are expanding rapidly across India. 
+              InstaToken is currently available in selected cities. We are expanding rapidly across India.
               We haven't partnered with hospitals in <strong>{currentLocation}</strong> yet. Be the first to know when we launch.
             </p>
 
             {/* Action Buttons */}
             <div className="w-full space-y-2.5 mt-5">
-              <Button 
-                variant="primary" 
-                size="lg" 
+              <Button
+                variant="primary"
+                size="lg"
                 fullWidth
                 onClick={handleNotifyMe}
                 className="bg-blue-600 hover:bg-blue-700 py-3 text-xs font-extrabold flex items-center justify-center gap-2 rounded-2xl shadow-md shadow-blue-500/20 cursor-pointer"
@@ -370,9 +424,9 @@ export const Home: React.FC<HomeProps> = ({
                 <span>{notified ? "You'll be notified! ✓" : "Notify Me"}</span>
               </Button>
 
-              <Button 
-                variant="secondary" 
-                size="lg" 
+              <Button
+                variant="secondary"
+                size="lg"
                 fullWidth
                 onClick={() => setShowLocationSelect(true)}
                 className="bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 py-3 text-xs font-extrabold flex items-center justify-center gap-2 rounded-2xl cursor-pointer"
@@ -430,7 +484,7 @@ export const Home: React.FC<HomeProps> = ({
                 </p>
               </div>
             </div>
-            <button 
+            <button
               onClick={() => {
                 setRecommended(true);
                 addNotification("Hospital Recommended!", "Thank you! Our BD team will contact this hospital.", "success");
@@ -456,7 +510,7 @@ export const Home: React.FC<HomeProps> = ({
               </div>
             </div>
 
-            <button 
+            <button
               onClick={() => {
                 if (navigator.share) {
                   navigator.share({ title: "InstaToken", text: "Join InstaToken to book OPD tokens!", url: window.location.href });
@@ -482,7 +536,7 @@ export const Home: React.FC<HomeProps> = ({
                 { q: "When will InstaToken launch?", a: "We are expanding to Vijayawada in Q3 2026. Stay tuned for early launch rewards!" }
               ].map((faq, idx) => (
                 <div key={idx} className="bg-white border border-slate-150 rounded-2xl overflow-hidden shadow-2xs">
-                  <button 
+                  <button
                     onClick={() => setOpenFaqIndex(openFaqIndex === idx ? null : idx)}
                     className="w-full p-3.5 text-left text-xs font-extrabold text-slate-800 flex justify-between items-center cursor-pointer hover:bg-slate-50"
                   >
@@ -509,19 +563,19 @@ export const Home: React.FC<HomeProps> = ({
   // RENDER 2: MAIN PATIENT HOME PAGE (Matching Image 5)
   // ─────────────────────────────────────────────────────────────────────────────
   return (
-    <div 
+    <div
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       className="pb-24 bg-slate-50 min-h-screen md:bg-transparent md:min-h-0 md:pb-6 relative"
     >
-      
+
       {/* 1. Header Bar (Image 5 style: Menu, InstaToken, Location dropdown, Bell badge, Cart - visible on mobile) */}
       <div className="md:hidden sticky top-0 bg-white/95 backdrop-blur-md px-5 pt-11 pb-3 flex items-center justify-between border-b border-slate-100 z-30">
-        
+
         {/* Left Side: Hamburger & Logo with Location */}
         <div className="flex items-center gap-3">
-          <button 
+          <button
             onClick={() => setIsMobileMenuOpen(true)}
             className="p-1 text-slate-700 hover:text-blue-600 transition-colors cursor-pointer"
             aria-label="Open Navigation Menu"
@@ -535,7 +589,7 @@ export const Home: React.FC<HomeProps> = ({
             </div>
 
             {/* Location Selector Pill */}
-            <button 
+            <button
               type="button"
               onClick={() => setShowLocationSelect(!showLocationSelect)}
               className="flex items-center text-slate-600 text-[10px] font-extrabold mt-0.5 hover:text-blue-600 transition-colors cursor-pointer"
@@ -549,7 +603,7 @@ export const Home: React.FC<HomeProps> = ({
 
         {/* Right Side Icons: Manual Refresh & Notification Bell */}
         <div className="flex items-center gap-1.5">
-          <button 
+          <button
             type="button"
             onClick={handleManualRefresh}
             title="Refresh latest updates"
@@ -557,7 +611,7 @@ export const Home: React.FC<HomeProps> = ({
           >
             <RotateCw size={17} className={isRefreshing ? 'animate-spin text-blue-600' : 'text-slate-600'} />
           </button>
-          <button 
+          <button
             onClick={onOpenNotifications}
             className="relative p-2 text-slate-700 hover:text-blue-600 transition-colors cursor-pointer"
           >
@@ -580,20 +634,20 @@ export const Home: React.FC<HomeProps> = ({
       )}
 
       <div className="px-5 md:px-0 mt-4 md:mt-0 w-full space-y-6">
-        
+
         {/* 2. Search Bar with Solid Blue Search Button (Image 5 style) */}
         <form onSubmit={handleSearchSubmit} className="relative flex items-center gap-2">
           <div className="relative flex-1">
             <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input 
-              type="text" 
+            <input
+              type="text"
               placeholder="Search hospitals, doctors, specialties..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-2xl shadow-2xs text-xs font-semibold placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition-all"
             />
           </div>
-          <button 
+          <button
             type="submit"
             className="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-xs font-extrabold cursor-pointer shadow-md shadow-blue-500/20 transition-all"
           >
@@ -607,7 +661,7 @@ export const Home: React.FC<HomeProps> = ({
           const isUploadedFlyer = currentBanner.isLocationTargeted || /\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(currentBanner.image || '');
 
           return (
-            <div 
+            <div
               className="relative rounded-3xl overflow-hidden shadow-xl text-white aspect-[16/9] sm:aspect-[16/7] md:aspect-[21/8] min-h-[230px] max-h-[440px] p-4 sm:p-6 md:p-8 flex flex-col justify-between transition-all duration-700 group cursor-pointer border border-slate-800/40 w-full"
               onClick={() => handleBannerClick(currentBanner)}
             >
@@ -625,15 +679,15 @@ export const Home: React.FC<HomeProps> = ({
                   />
                 ) : (
                   <>
-                    <img 
-                      src={currentBanner.image} 
-                      alt="" 
+                    <img
+                      src={currentBanner.image}
+                      alt=""
                       aria-hidden="true"
-                      className="absolute inset-0 w-full h-full object-cover blur-lg opacity-40 scale-110 pointer-events-none" 
+                      className="absolute inset-0 w-full h-full object-cover blur-lg opacity-40 scale-110 pointer-events-none"
                     />
-                    <img 
+                    <img
                       key={currentBanner.id}
-                      src={currentBanner.image} 
+                      src={currentBanner.image}
                       alt={currentBanner.title}
                       className="relative w-full h-full object-cover md:object-cover sm:object-contain object-center group-hover:scale-102 transition-transform duration-700 ease-out"
                       onError={(e) => {
@@ -645,15 +699,14 @@ export const Home: React.FC<HomeProps> = ({
               </div>
 
               {/* Gradient Overlay: soft bottom vignette allowing flyer contents to remain clearly visible */}
-              <div className={`absolute inset-0 z-10 ${
-                isUploadedFlyer 
-                  ? 'bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-black/20' 
+              <div className={`absolute inset-0 z-10 ${isUploadedFlyer
+                  ? 'bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-black/20'
                   : 'bg-gradient-to-r from-slate-950/90 via-slate-950/70 to-transparent md:bg-gradient-to-t md:from-slate-950/90 md:via-transparent'
-              }`} />
+                }`} />
 
               {/* Left Arrow Navigation Button */}
               {displayBanners.length > 1 && (
-                <button 
+                <button
                   onClick={(e) => {
                     e.stopPropagation();
                     setCurrentSlide((prev) => (prev - 1 + displayBanners.length) % displayBanners.length);
@@ -667,7 +720,7 @@ export const Home: React.FC<HomeProps> = ({
 
               {/* Right Arrow Navigation Button */}
               {displayBanners.length > 1 && (
-                <button 
+                <button
                   onClick={(e) => {
                     e.stopPropagation();
                     setCurrentSlide((prev) => (prev + 1) % displayBanners.length);
@@ -729,8 +782,8 @@ export const Home: React.FC<HomeProps> = ({
 
                 {/* Banner CTA Button */}
                 <div className="shrink-0">
-                  <Button 
-                    variant="secondary" 
+                  <Button
+                    variant="secondary"
                     size="sm"
                     className="bg-white text-blue-600 hover:bg-blue-50 font-black text-xs py-2 px-4 rounded-xl shadow-lg border-none flex items-center gap-1.5 cursor-pointer"
                   >
@@ -750,9 +803,8 @@ export const Home: React.FC<HomeProps> = ({
                         e.stopPropagation();
                         setCurrentSlide(i);
                       }}
-                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                        i === currentSlide ? 'w-5 bg-blue-500' : 'w-1.5 bg-white/50 hover:bg-white/80'
-                      }`}
+                      className={`h-1.5 rounded-full transition-all cursor-pointer ${i === currentSlide ? 'w-5 bg-blue-500' : 'w-1.5 bg-white/50 hover:bg-white/80'
+                        }`}
                       aria-label={`Go to slide ${i + 1}`}
                     />
                   ))}
@@ -798,8 +850,8 @@ export const Home: React.FC<HomeProps> = ({
         <div>
           <div className="flex justify-between items-center mb-2.5">
             <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Popular Specialties</h3>
-            <button 
-              onClick={() => onSearchSelect()} 
+            <button
+              onClick={() => onSearchSelect()}
               className="text-[11px] font-extrabold text-blue-600 hover:underline cursor-pointer"
             >
               View All &gt;
@@ -829,128 +881,149 @@ export const Home: React.FC<HomeProps> = ({
           </div>
         </div>
 
-        {/* 6. Nearby Hospitals Section (Location-Based Filter within 50 km) */}
+        {/* 6. Nearby Hospitals Section (Location-Based Filter within radius / city) */}
         <div>
           <div className="flex justify-between items-center mb-3">
             <div className="flex items-center gap-2">
               <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Nearby Hospitals</h3>
               <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
-                Within 50 km
+                Within {effectiveRadiusKm} km
               </span>
             </div>
-            <button 
-              onClick={() => onSearchSelect()} 
+            <button
+              onClick={() => onSearchSelect()}
               className="text-[11px] font-extrabold text-blue-600 hover:underline cursor-pointer"
             >
               Explore All &gt;
             </button>
           </div>
 
-          <div className="space-y-4">
-            {hospitals
-              .map((h) => {
-                let dynamicDistance = h.distance;
-                if (userCoords && h.lat && h.lng) {
-                  dynamicDistance = calculateDistanceKm(userCoords.lat, userCoords.lng, h.lat, h.lng);
-                }
-                return { ...h, distance: dynamicDistance };
-              })
-              .sort((a, b) => a.distance - b.distance)
-              .slice(0, 3).map((hosp) => {
-              return (
-                <Card 
-                  key={hosp.id} 
-                  hoverable 
-                  padding="none" 
-                  onClick={() => onHospitalSelect(hosp.id)}
-                  className="overflow-hidden bg-white border border-slate-150 rounded-3xl shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
+          {nearbyHospitals.length === 0 ? (
+            <Card className="p-6 text-center bg-white border border-slate-150 rounded-3xl space-y-3">
+              <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+                <MapPin size={20} />
+              </div>
+              <div className="space-y-1">
+                <h4 className="text-sm font-black text-slate-900">
+                  No partner hospitals found within {effectiveRadiusKm} km of {currentLocation}
+                </h4>
+                <p className="text-xs text-slate-500 font-medium">
+                  Try another nearby city or browse all available hospitals on InstaToken.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button
+                  onClick={() => onSearchSelect()}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black cursor-pointer border-none"
                 >
-                  <div>
-                    {/* Image Container with Badges Overlay */}
-                    <div className="h-44 sm:h-52 w-full relative bg-slate-100">
-                      <img 
-                        src={hosp.image} 
-                        alt={hosp.name} 
-                        className="w-full h-full object-cover"
-                        onError={(e) => { (e.target as HTMLImageElement).src = getHospitalSVGImage(hosp.name); }}
-                      />
-                      {/* Gradient Overlay for text readability */}
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
-                      
-                      {/* Top Row: Verified Badge (Left) & Star Rating (Right) */}
-                      <div className="absolute top-3.5 left-3.5 right-3.5 flex justify-between items-center">
-                        <span className="bg-white/95 backdrop-blur-md text-emerald-700 font-extrabold text-[9px] px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm border border-emerald-50">
-                          <span className="w-3.5 h-3.5 bg-emerald-500 text-white rounded-full text-[8px] font-black inline-flex items-center justify-center">✓</span>
-                          Verified
-                        </span>
-                        
-                        <span className="bg-black/40 backdrop-blur-md text-white font-extrabold text-[9px] px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm border border-white/10">
-                          <Star size={10} className="fill-amber-400 text-amber-400" />
-                          <span>{hosp.rating}</span>
-                        </span>
+                  Explore All Hospitals →
+                </button>
+                <button
+                  onClick={() => setShowLocationSelect(true)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer border-none"
+                >
+                  Change Location
+                </button>
+              </div>
+            </Card>
+          ) : (
+          <div className="space-y-4">
+            {nearbyHospitals.slice(0, 3).map((hosp) => {
+                return (
+                  <Card
+                    key={hosp.id}
+                    hoverable
+                    padding="none"
+                    onClick={() => onHospitalSelect(hosp.id)}
+                    className="overflow-hidden bg-white border border-slate-150 rounded-3xl shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
+                  >
+                    <div>
+                      {/* Image Container with Badges Overlay */}
+                      <div className="h-44 sm:h-52 w-full relative bg-slate-100">
+                        <img
+                          src={hosp.image}
+                          alt={hosp.name}
+                          className="w-full h-full object-cover"
+                          onError={(e) => { (e.target as HTMLImageElement).src = getHospitalSVGImage(hosp.name); }}
+                        />
+                        {/* Gradient Overlay for text readability */}
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
+
+                        {/* Top Row: Verified Badge (Left) & Star Rating (Right) */}
+                        <div className="absolute top-3.5 left-3.5 right-3.5 flex justify-between items-center">
+                          <span className="bg-white/95 backdrop-blur-md text-emerald-700 font-extrabold text-[9px] px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm border border-emerald-50">
+                            <span className="w-3.5 h-3.5 bg-emerald-500 text-white rounded-full text-[8px] font-black inline-flex items-center justify-center">✓</span>
+                            Verified
+                          </span>
+
+                          <span className="bg-black/40 backdrop-blur-md text-white font-extrabold text-[9px] px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm border border-white/10">
+                            <Star size={10} className="fill-amber-400 text-amber-400" />
+                            <span>{hosp.rating}</span>
+                          </span>
+                        </div>
+
+                        {/* Bottom Text Overlay: Hospital Name & Address */}
+                        <div className="absolute bottom-3.5 left-3.5 right-3.5 text-white">
+                          <h4 className="font-extrabold text-sm sm:text-base tracking-tight truncate leading-none">
+                            {hosp.name}
+                          </h4>
+                          <p className="text-[10px] text-slate-200 font-medium truncate mt-1.5">
+                            {hosp.address}
+                          </p>
+                        </div>
                       </div>
 
-                      {/* Bottom Text Overlay: Hospital Name & Address */}
-                      <div className="absolute bottom-3.5 left-3.5 right-3.5 text-white">
-                        <h4 className="font-extrabold text-sm sm:text-base tracking-tight truncate leading-none">
-                          {hosp.name}
-                        </h4>
-                        <p className="text-[10px] text-slate-200 font-medium truncate mt-1.5">
-                          {hosp.address}
-                        </p>
+                      {/* Body Info */}
+                      <div className="p-3.5">
+                        {/* Category & Distance Row */}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="bg-blue-50/90 text-blue-700 font-black text-[11.5px] sm:text-xs px-3 py-1 rounded-xl border border-blue-200/80 shadow-2xs">
+                            {hosp.category}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50/90 text-blue-700 border border-blue-200/80 text-[11px] font-extrabold shadow-2xs">
+                            <MapPin size={13} className="text-blue-600 shrink-0" />
+                            <span>{hosp.hasExactDistance ? `${hosp.distance} km away` : (hosp.city || 'Nearby')}</span>
+                          </span>
+                        </div>
                       </div>
                     </div>
 
-                    {/* Body Info */}
-                    <div className="p-3.5">
-                      {/* Category & Distance Row */}
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="bg-blue-50/90 text-blue-700 font-black text-[11.5px] sm:text-xs px-3 py-1 rounded-xl border border-blue-200/80 shadow-2xs">
-                          {hosp.category}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50/90 text-blue-700 border border-blue-200/80 text-[11px] font-extrabold shadow-2xs">
-                          <MapPin size={13} className="text-blue-600 shrink-0" />
-                          <span>{hosp.distance} km away</span>
-                        </span>
+                    {/* Bottom Doctor Preview & Book OPD Token Strip */}
+                    <div className="bg-slate-50/80 px-3 sm:px-4 py-2.5 border-t border-slate-100 flex items-center justify-between gap-1.5 sm:gap-2 mt-2">
+                      <span className="text-[11px] sm:text-xs text-slate-500 font-bold tracking-tight truncate min-w-0">
+                        {hosp.doctors.length} {hosp.doctors.length === 1 ? 'Doctor' : 'Doctors'} Available
+                      </span>
+                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                        <a
+                          href={hosp.lat && hosp.lng
+                            ? `https://www.google.com/maps/dir/?api=1&destination=${hosp.lat},${hosp.lng}`
+                            : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hosp.name + ' ' + hosp.address)}`
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-[11px] sm:text-xs font-bold text-slate-600 hover:text-blue-600 bg-white border border-slate-200 hover:border-blue-300 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl flex items-center gap-1 transition-all cursor-pointer shrink-0"
+                          title="Open in Google Maps"
+                        >
+                          <Navigation size={11} className="text-blue-600 fill-blue-600" />
+                          <span>Map</span>
+                        </a>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onHospitalSelect(hosp.id);
+                          }}
+                          className="text-[11px] sm:text-xs text-white font-extrabold bg-blue-600 hover:bg-blue-700 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl flex items-center gap-1 cursor-pointer shadow-sm shadow-blue-500/25 hover:shadow-blue-500/40 transition-all hover:scale-105 active:scale-95 shrink-0 whitespace-nowrap"
+                        >
+                          Book Token Now
+                        </button>
                       </div>
                     </div>
-                  </div>
-
-                  {/* Bottom Doctor Preview & Book OPD Token Strip */}
-                  <div className="bg-slate-50/80 px-3 sm:px-4 py-2.5 border-t border-slate-100 flex items-center justify-between gap-1.5 sm:gap-2 mt-2">
-                    <span className="text-[11px] sm:text-xs text-slate-500 font-bold tracking-tight truncate min-w-0">
-                      {hosp.doctors.length} {hosp.doctors.length === 1 ? 'Doctor' : 'Doctors'} Available
-                    </span>
-                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                      <a 
-                        href={hosp.lat && hosp.lng 
-                          ? `https://www.google.com/maps/dir/?api=1&destination=${hosp.lat},${hosp.lng}`
-                          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hosp.name + ' ' + hosp.address)}`
-                        } 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="text-[11px] sm:text-xs font-bold text-slate-600 hover:text-blue-600 bg-white border border-slate-200 hover:border-blue-300 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl flex items-center gap-1 transition-all cursor-pointer shrink-0"
-                        title="Open in Google Maps"
-                      >
-                        <Navigation size={11} className="text-blue-600 fill-blue-600" />
-                        <span>Map</span>
-                      </a>
-                      <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onHospitalSelect(hosp.id);
-                        }}
-                        className="text-[11px] sm:text-xs text-white font-extrabold bg-blue-600 hover:bg-blue-700 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl flex items-center gap-1 cursor-pointer shadow-sm shadow-blue-500/25 hover:shadow-blue-500/40 transition-all hover:scale-105 active:scale-95 shrink-0 whitespace-nowrap"
-                      >
-                        Book Token Now
-                      </button>
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
+                  </Card>
+                );
+              })}
           </div>
+          )}
         </div>
 
       </div>
@@ -959,14 +1032,14 @@ export const Home: React.FC<HomeProps> = ({
       {isMobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex">
           {/* Backdrop Blur Overlay */}
-          <div 
+          <div
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
             onClick={() => setIsMobileMenuOpen(false)}
           />
 
           {/* Slide-over Drawer Panel */}
           <div className="relative w-80 max-w-[85vw] bg-white h-full shadow-2xl z-50 flex flex-col justify-between overflow-y-auto animate-in slide-in-from-left duration-300">
-            
+
             {/* Top Branding & Profile Header */}
             <div>
               {/* Header */}
@@ -975,7 +1048,7 @@ export const Home: React.FC<HomeProps> = ({
                   <img src="/logo.png" className="h-8 rounded-lg object-contain" alt="InstaToken Logo" />
                 </div>
 
-                <button 
+                <button
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-all cursor-pointer"
                 >
@@ -987,7 +1060,7 @@ export const Home: React.FC<HomeProps> = ({
               {user ? (
                 <div className="p-4 bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-700 text-white flex items-center gap-3">
                   <div className="w-12 h-12 rounded-full border-2 border-white overflow-hidden bg-white/20 shrink-0 shadow-sm flex items-center justify-center font-black text-lg">
-                    <img 
+                    <img
                       src={`https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=ffffff&color=2563EB&size=200&bold=true`}
                       alt={user.name}
                       className="w-full h-full object-cover"
@@ -999,7 +1072,7 @@ export const Home: React.FC<HomeProps> = ({
                       <span className="w-3.5 h-3.5 bg-white text-blue-600 rounded-full text-[9px] font-black inline-flex items-center justify-center shrink-0">✓</span>
                     </h4>
                     <p className="text-[10px] text-blue-100 font-medium truncate">{user.phone || user.email}</p>
-                    <button 
+                    <button
                       onClick={() => { setIsMobileMenuOpen(false); navigate('/profile'); }}
                       className="mt-1 text-[9.5px] font-black text-amber-300 hover:underline transition-all cursor-pointer block"
                     >
@@ -1013,7 +1086,7 @@ export const Home: React.FC<HomeProps> = ({
                     <h4 className="font-extrabold text-sm">Welcome to InstaToken</h4>
                     <p className="text-[10px] text-blue-100 font-medium mt-0.5">Skip hospital lines & track live queue</p>
                   </div>
-                  <button 
+                  <button
                     onClick={() => { setIsMobileMenuOpen(false); navigate('/signin'); }}
                     className="px-3.5 py-1.5 bg-white hover:bg-blue-50 text-blue-700 rounded-xl text-xs font-black shadow-xs transition-colors border-none cursor-pointer shrink-0"
                   >
@@ -1025,7 +1098,7 @@ export const Home: React.FC<HomeProps> = ({
               {/* All Pages Navigation List */}
               <div className="p-3 space-y-1">
                 <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest px-3 py-1.5">All Pages & Features</p>
-                
+
                 {[
                   { label: "Home Page", path: "/", icon: <HomeIcon size={18} className="text-blue-600" /> },
                   { label: "Nearby Hospitals", path: "/search", icon: <MapPin size={18} className="text-emerald-600" /> },
@@ -1040,11 +1113,10 @@ export const Home: React.FC<HomeProps> = ({
                         setIsMobileMenuOpen(false);
                         navigate(item.path);
                       }}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer text-left border-none ${
-                        isActive 
-                          ? 'bg-blue-50 text-blue-600 font-black shadow-2xs' 
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer text-left border-none ${isActive
+                          ? 'bg-blue-50 text-blue-600 font-black shadow-2xs'
                           : 'text-slate-700 hover:bg-slate-50'
-                      }`}
+                        }`}
                     >
                       {item.icon}
                       <span className="flex-1">{item.label}</span>
@@ -1078,7 +1150,7 @@ export const Home: React.FC<HomeProps> = ({
       {showLocationSelect && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-slate-100">
-            
+
             {/* Modal Header */}
             <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
@@ -1167,11 +1239,10 @@ export const Home: React.FC<HomeProps> = ({
                             setShowLocationSelect(false);
                             setLocationSearchQuery('');
                           }}
-                          className={`w-full text-left p-2.5 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer border transition-colors ${
-                            isSel
+                          className={`w-full text-left p-2.5 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer border transition-colors ${isSel
                               ? 'bg-blue-50 border-blue-200 text-blue-700'
                               : 'bg-white hover:bg-slate-50 border-slate-100 text-slate-700'
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2 truncate">
                             <MapPin size={13} className="text-blue-600 shrink-0" />
@@ -1198,11 +1269,10 @@ export const Home: React.FC<HomeProps> = ({
                             setCurrentLocation(cityItem.name);
                             setShowLocationSelect(false);
                           }}
-                          className={`text-left p-2.5 rounded-xl text-xs font-bold cursor-pointer transition-all border flex items-center justify-between ${
-                            isSelected
+                          className={`text-left p-2.5 rounded-xl text-xs font-bold cursor-pointer transition-all border flex items-center justify-between ${isSelected
                               ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                               : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200/60'
-                          }`}
+                            }`}
                         >
                           <span className="truncate">{cityItem.name}</span>
                           {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0 ml-1" />}

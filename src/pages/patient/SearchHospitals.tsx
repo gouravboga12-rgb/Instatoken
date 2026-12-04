@@ -62,10 +62,25 @@ export const SearchHospitals: React.FC<SearchHospitalsProps> = ({
 
   // Filter & sort logic
   const getFilteredHospitals = () => {
+    const locTokens = (currentLocation || '')
+      .toLowerCase()
+      .replace(/karnool|kurnol/g, 'kurnool')
+      .replace(/bangalore/g, 'bengaluru')
+      .split(/[,\s]+/)
+      .map(s => s.replace(/[^a-z0-9]/g, ''))
+      .filter(s => s.length >= 3);
+
     let list = hospitals.map(h => {
+      const hasCoords = Boolean(h.lat && h.lng && Number(h.lat) !== 0 && Number(h.lng) !== 0);
+      const hCity = (h.city || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const hAddr = (h.address || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const cityMatch = locTokens.some(tok => (hCity && (hCity.includes(tok) || tok.includes(hCity))) || (hAddr && hAddr.includes(tok)));
+
       let dynamicDistance = h.distance;
-      if (userCoords && h.lat && h.lng) {
-        dynamicDistance = calculateDistanceKm(userCoords.lat, userCoords.lng, h.lat, h.lng);
+      if (userCoords && hasCoords) {
+        dynamicDistance = calculateDistanceKm(userCoords.lat, userCoords.lng, Number(h.lat), Number(h.lng));
+      } else if (!hasCoords) {
+        dynamicDistance = cityMatch ? 5 : 9999;
       }
       return { ...h, distance: dynamicDistance };
     });
