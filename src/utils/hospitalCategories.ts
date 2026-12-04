@@ -1,7 +1,11 @@
 export interface HospitalCategoryOption {
+  id?: string;
   value: string;
   label: string;
   aliases: string[];
+  icon?: string;
+  active?: boolean;
+  sort_order?: number;
 }
 
 export const HOSPITAL_CATEGORIES: HospitalCategoryOption[] = [
@@ -34,7 +38,11 @@ export const HOSPITAL_CATEGORIES: HospitalCategoryOption[] = [
 
 const norm = (str?: string) => (str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-export function matchesHospitalCategoryOrSpecialty(hospital: any, selected: string): boolean {
+export function matchesHospitalCategoryOrSpecialty(
+  hospital: any,
+  selected: string,
+  categoriesList?: HospitalCategoryOption[]
+): boolean {
   if (!selected || selected === 'All') return true;
   const selLower = selected.toLowerCase().trim();
   const selNorm = norm(selected);
@@ -45,10 +53,12 @@ export function matchesHospitalCategoryOrSpecialty(hospital: any, selected: stri
     return true;
   }
 
-  // Match across HOSPITAL_CATEGORIES aliases (e.g. Children Hospital <-> Pediatrics, Eye Hospital <-> Ophthalmology)
-  for (const opt of HOSPITAL_CATEGORIES) {
+  // Match across active/seeded categories + aliases
+  const activeCatalog = (categoriesList && categoriesList.length > 0) ? categoriesList : HOSPITAL_CATEGORIES;
+  for (const opt of activeCatalog) {
     const optNorm = norm(opt.value);
-    const groupTerms = [optNorm, ...opt.aliases.map(norm)];
+    const labelNorm = norm(opt.label);
+    const groupTerms = [optNorm, labelNorm, ...(opt.aliases || []).map(norm)].filter(Boolean);
     const selInGroup = groupTerms.some(t => t === selNorm || (t.length >= 3 && selNorm.includes(t)) || (selNorm.length >= 3 && t.includes(selNorm)));
     const catInGroup = groupTerms.some(t => t === hCatNorm || (t.length >= 3 && hCatNorm.includes(t)) || (hCatNorm.length >= 3 && t.includes(hCatNorm)));
     if (selInGroup && catInGroup) {

@@ -17,10 +17,12 @@ import {
 import { LocationBanners } from './LocationBanners';
 import { AdsInquiries } from './AdsInquiries';
 import { HospitalPayoutsManagement } from './HospitalPayoutsManagement';
-import { HOSPITAL_CATEGORIES } from '../../utils/hospitalCategories';
+import { HospitalCategories } from './HospitalCategories';
+import { HOSPITAL_CATEGORIES, type HospitalCategoryOption } from '../../utils/hospitalCategories';
+import { Layers } from 'lucide-react';
 
 interface AdminDashboardProps {
-  initialTab?: 'stats' | 'hospitals' | 'customers' | 'financials' | 'add-hospital' | 'add-doctor' | 'banners' | 'ads-inquiries' | 'hospital-payouts';
+  initialTab?: 'stats' | 'hospitals' | 'customers' | 'financials' | 'add-hospital' | 'add-doctor' | 'banners' | 'ads-inquiries' | 'hospital-payouts' | 'categories';
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) => {
@@ -29,19 +31,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
   const { 
     hospitals, appointments, customers, addHospital, addDoctor, 
     toggleDisableHospital, deleteHospital, toggleCustomerStatus, addNotification,
-    platformFeePercent, setPlatformFeePercent, logout
+    platformFeePercent, setPlatformFeePercent, logout, hospitalCategories
   } = useApp();
 
   const [hospitalToDelete, setHospitalToDelete] = useState<any | null>(null);
   const [isDeletingHosp, setIsDeletingHosp] = useState(false);
 
   const [adminTab, setAdminTab] = useState<
-    'stats' | 'hospitals' | 'customers' | 'financials' | 'add-hospital' | 'add-doctor' | 'banners' | 'ads-inquiries' | 'hospital-payouts'
+    'stats' | 'hospitals' | 'customers' | 'financials' | 'add-hospital' | 'add-doctor' | 'banners' | 'ads-inquiries' | 'hospital-payouts' | 'categories'
   >(() => {
     if (initialTab) return initialTab;
     if (location.pathname === '/admin/banners') return 'banners';
     if (location.pathname === '/admin/ads-inquiries') return 'ads-inquiries';
     if (location.pathname === '/admin/payouts') return 'hospital-payouts';
+    if (location.pathname === '/admin/categories') return 'categories';
     return 'stats';
   });
 
@@ -556,6 +559,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
                 Hospital
               </span>
             </button>
+
+            <button
+              onClick={() => setAdminTab('categories')}
+              className={`w-full text-left px-3.5 py-2 text-xs font-bold rounded-xl flex items-center justify-between transition-all cursor-pointer border-none ${
+                adminTab === 'categories' ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <Layers size={15} /> Hospital Categories
+              </div>
+              <span className="bg-purple-500/20 text-[9px] font-extrabold px-2 py-0.5 rounded-full text-purple-300">
+                {(hospitalCategories || HOSPITAL_CATEGORIES).length}
+              </span>
+            </button>
           </div>
         </div>
 
@@ -603,7 +620,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
 
           {/* Mobile Nav Tabs */}
           <div className="flex overflow-x-auto px-2 border-b border-slate-800 text-[10px] font-bold uppercase tracking-wider no-scrollbar">
-            {(['stats', 'hospitals', 'customers', 'banners', 'ads-inquiries', 'financials', 'hospital-payouts'] as const).map(tab => (
+            {(['stats', 'hospitals', 'categories', 'customers', 'banners', 'ads-inquiries', 'financials', 'hospital-payouts'] as const).map(tab => (
               <button
                 key={tab}
                 onClick={() => setAdminTab(tab)}
@@ -611,7 +628,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
                   adminTab === tab ? 'border-blue-500 text-blue-400' : 'border-transparent text-slate-400'
                 }`}
               >
-                {tab === 'stats' ? 'Overview' : tab === 'hospitals' ? 'Hospitals' : tab === 'customers' ? 'Customers' : tab === 'banners' ? 'Banners' : tab === 'ads-inquiries' ? 'Ads Inquiries' : tab === 'financials' ? 'Revenue' : 'Payouts'}
+                {tab === 'stats' ? 'Overview' : tab === 'hospitals' ? 'Hospitals' : tab === 'categories' ? 'Categories' : tab === 'customers' ? 'Customers' : tab === 'banners' ? 'Banners' : tab === 'ads-inquiries' ? 'Ads Inquiries' : tab === 'financials' ? 'Revenue' : 'Payouts'}
               </button>
             ))}
           </div>
@@ -2733,7 +2750,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
                     onChange={(e) => setHospCat(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none"
                   >
-                    {HOSPITAL_CATEGORIES.map(opt => (
+                    {(hospitalCategories && hospitalCategories.length > 0 ? hospitalCategories : HOSPITAL_CATEGORIES).map((opt: HospitalCategoryOption) => (
                       <option key={opt.value} value={opt.value}>{opt.label}</option>
                     ))}
                   </select>
@@ -2984,6 +3001,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
         {adminTab === 'ads-inquiries' && (
           <div className="animate-in fade-in duration-200">
             <AdsInquiries />
+          </div>
+        )}
+
+        {/* ── TAB: HOSPITAL CATEGORIES CATALOG ──────────────────────────── */}
+        {adminTab === 'categories' && (
+          <div className="animate-in fade-in duration-200">
+            <HospitalCategories />
           </div>
         )}
 

@@ -16,7 +16,7 @@ export const SearchHospitals: React.FC<SearchHospitalsProps> = ({
   onHospitalSelect, 
   defaultFilter = '' 
 }) => {
-  const { hospitals, searchRadiusKm, setSearchRadiusKm, userCoords, currentLocation, addNotification } = useApp();
+  const { hospitals, searchRadiusKm, setSearchRadiusKm, userCoords, currentLocation, addNotification, hospitalCategories } = useApp();
   const [notified, setNotified] = useState(false);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -49,9 +49,9 @@ export const SearchHospitals: React.FC<SearchHospitalsProps> = ({
     });
     const coreSpecs = ['Multi Speciality', 'Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics', 'Gynecology', 'General Medicine', 'Ophthalmology', 'Dental'];
     coreSpecs.forEach(item => set.add(item));
-    HOSPITAL_CATEGORIES.forEach(opt => set.add(opt.value));
+    (hospitalCategories && hospitalCategories.length > 0 ? hospitalCategories : HOSPITAL_CATEGORIES).forEach(opt => set.add(opt.value));
     return ['All', ...Array.from(set)];
-  }, [hospitals]);
+  }, [hospitals, hospitalCategories]);
 
   const normalizeSearch = (str: string) => {
     return (str || '')
@@ -111,7 +111,7 @@ export const SearchHospitals: React.FC<SearchHospitalsProps> = ({
           hAddr.includes(qLower) || 
           hCity.includes(qLower) || 
           hCat.includes(qLower) ||
-          matchesHospitalCategoryOrSpecialty(h, query)
+          matchesHospitalCategoryOrSpecialty(h, query, hospitalCategories)
         ) {
           return true;
         }
@@ -142,9 +142,9 @@ export const SearchHospitals: React.FC<SearchHospitalsProps> = ({
       });
     }
 
-    // 2. Specialty / Hospital Type filter (handles category + specialty aliases like Children Hospital <-> Pediatrics)
+    // 2. Specialty / Hospital Type filter (handles category + dynamic Admin aliases)
     if (selectedSpecialty !== 'All') {
-      list = list.filter(h => matchesHospitalCategoryOrSpecialty(h, selectedSpecialty));
+      list = list.filter(h => matchesHospitalCategoryOrSpecialty(h, selectedSpecialty, hospitalCategories));
     }
 
     // 3. Radius filter (If user typed a search query, never hide matching hospitals outside the radius)

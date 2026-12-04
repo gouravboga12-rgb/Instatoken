@@ -12,6 +12,11 @@ export interface GeoLocationDetails {
   mandal?: string;
   city?: string;
   village?: string;
+  area?: string;
+  nearbyArea?: string;
+  houseNumber?: string;
+  street?: string;
+  pinCode?: string;
   formattedAddress?: string;
   lat?: number;
   lng?: number;
@@ -26,6 +31,8 @@ export interface BannerRecord {
   badge?: string;
   linkUrl?: string;
   ctaText?: string;
+  showCtaButton?: boolean;
+  showOverlayText?: boolean;
   hospitalId?: string;
   destinationType?: 'hospital' | 'custom';
   status: 'active' | 'inactive';

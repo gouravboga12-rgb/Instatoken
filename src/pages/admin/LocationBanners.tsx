@@ -56,13 +56,15 @@ export const LocationBanners: React.FC = () => {
     mandal: string;
     displayPanels: ('customer' | 'hospital')[];
     priority: number;
+    showCtaButton: boolean;
+    showOverlayText: boolean;
   }>({
     title: '',
     description: '',
     image: '',
     mediaType: 'image',
     badge: 'HEALTH CAMP',
-    ctaText: 'Book OPD Token',
+    ctaText: 'Explore',
     destinationType: 'custom',
     hospitalId: '',
     linkUrl: '/search',
@@ -73,7 +75,9 @@ export const LocationBanners: React.FC = () => {
     district: 'Hyderabad',
     mandal: '',
     displayPanels: ['customer', 'hospital'],
-    priority: 1
+    priority: 1,
+    showCtaButton: true,
+    showOverlayText: false
   });
 
   const [formError, setFormError] = useState<string | null>(null);
@@ -349,7 +353,7 @@ export const LocationBanners: React.FC = () => {
       image: '',
       mediaType: 'image',
       badge: 'HEALTH CAMP',
-      ctaText: 'Book OPD Token',
+      ctaText: 'Explore',
       destinationType: 'custom',
       hospitalId: '',
       linkUrl: '/search',
@@ -360,7 +364,9 @@ export const LocationBanners: React.FC = () => {
       district: 'Hyderabad',
       mandal: '',
       displayPanels: ['customer', 'hospital'],
-      priority: 1
+      priority: 1,
+      showCtaButton: true,
+      showOverlayText: false
     });
     setHospitalSearch('');
     setIsHospitalDropdownOpen(false);
@@ -393,7 +399,9 @@ export const LocationBanners: React.FC = () => {
       district: b.district || 'Hyderabad',
       mandal: b.mandal || '',
       displayPanels: b.displayPanels || ['customer', 'hospital'],
-      priority: b.priority || 1
+      priority: b.priority || 1,
+      showCtaButton: b.showCtaButton !== false,
+      showOverlayText: Boolean(b.showOverlayText)
     });
     setHospitalSearch('');
     setIsHospitalDropdownOpen(false);
@@ -432,8 +440,9 @@ export const LocationBanners: React.FC = () => {
       return;
     }
 
-    const resolvedLink = formData.hospitalId 
-      ? `/hospital-details/${formData.hospitalId}` 
+    const isHospitalCampaign = formData.destinationType === 'hospital' && Boolean(formData.hospitalId);
+    const resolvedLink = isHospitalCampaign
+      ? `/hospital-details/${formData.hospitalId}`
       : (formData.linkUrl.trim() || '/search');
 
     const isVid = formData.mediaType === 'video' || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(imageTrimmed);
@@ -446,9 +455,9 @@ export const LocationBanners: React.FC = () => {
       image: imageTrimmed,
       mediaType: isVid ? 'video' : 'image',
       badge: formData.badge.trim() || 'LOCAL HEALTH UPDATE',
-      ctaText: formData.ctaText.trim() || 'Book OPD Token',
-      hospitalId: formData.hospitalId || null,
-      destinationType: formData.hospitalId ? 'hospital' : formData.destinationType,
+      ctaText: formData.ctaText.trim() || 'Explore',
+      hospitalId: isHospitalCampaign ? formData.hospitalId : null,
+      destinationType: isHospitalCampaign ? 'hospital' : 'custom',
       linkUrl: resolvedLink,
       status: formData.status,
       targetLevel: resolvedTargetLevel,
@@ -458,7 +467,9 @@ export const LocationBanners: React.FC = () => {
       mandal: hasMandal ? formData.mandal.trim() : null,
       village: null,
       displayPanels: formData.displayPanels || ['customer', 'hospital'],
-      priority: 1
+      priority: 1,
+      showCtaButton: formData.showCtaButton,
+      showOverlayText: formData.showOverlayText
     };
 
     setIsSubmitting(true);
@@ -1424,164 +1435,257 @@ export const LocationBanners: React.FC = () => {
                 </div>
               </div>
 
-              {/* Step 4: Button Action, Hospital Redirection & URL Options */}
+              {/* Step 4: Ad Destination Type, Display Options & Redirect URL */}
               <div className="space-y-4 pt-3 border-t border-slate-100">
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                   <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center">4</span>
-                  Banner Action & Hospital Redirection (Optional)
+                  Campaign Type, Redirection &amp; Poster Overlay Options
                 </h4>
 
-                {/* Option 1: Searchable Registered Hospital Dropdown */}
-                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                {/* Campaign Destination Toggle: Partner Hospital vs External / Brand Ad */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormData(prev => ({
+                        ...prev,
+                        destinationType: 'hospital',
+                        ctaText: prev.ctaText === 'Explore' ? 'Book OPD Token' : prev.ctaText
+                      }));
+                      fetchHospitals();
+                    }}
+                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                      formData.destinationType === 'hospital'
+                        ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-500/15'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <p className="text-xs font-black text-slate-900 flex items-center gap-1.5">
                       <Building2 size={14} className="text-blue-600" />
-                      Link to a Registered Hospital (Optional)
-                    </label>
-                    {formData.hospitalId && (
-                      <button
-                        type="button"
-                        onClick={handleClearHospital}
-                        className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer"
-                      >
-                        ✕ Remove Hospital Link
-                      </button>
+                      Partner Hospital Ad
+                    </p>
+                    <p className="text-[10px] text-slate-500 font-semibold mt-0.5">
+                      Link directly to a registered hospital&apos;s OPD booking page
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormData(prev => ({
+                        ...prev,
+                        destinationType: 'custom',
+                        hospitalId: '',
+                        linkUrl: prev.linkUrl.startsWith('/hospital-details/') ? 'https://' : (prev.linkUrl || 'https://'),
+                        ctaText: prev.ctaText === 'Book OPD Token' ? 'Explore' : prev.ctaText
+                      }));
+                      setIsHospitalDropdownOpen(false);
+                    }}
+                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                      formData.destinationType === 'custom'
+                        ? 'bg-indigo-50 border-indigo-500 ring-2 ring-indigo-500/15'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <p className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                      <Globe size={14} className="text-indigo-600" />
+                      External / Non-Hospital Brand Ad
+                    </p>
+                    <p className="text-[10px] text-slate-500 font-semibold mt-0.5">
+                      Run third-party ads, labs, pharma, or any website/WhatsApp link
+                    </p>
+                  </button>
+                </div>
+
+                {/* Option 1: Searchable Registered Hospital Dropdown (shown when Partner Hospital Ad selected) */}
+                {formData.destinationType === 'hospital' && (
+                  <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                        <Building2 size={14} className="text-blue-600" />
+                        Select Partner Hospital
+                      </label>
+                      {formData.hospitalId && (
+                        <button
+                          type="button"
+                          onClick={handleClearHospital}
+                          className="text-[11px] font-bold text-red-600 hover:text-red-700 cursor-pointer"
+                        >
+                          ✕ Remove Hospital Link
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 font-medium">
+                      Patients clicking this banner redirect directly to this hospital&apos;s OPD token page.
+                    </p>
+
+                    {formData.hospitalId ? (
+                      (() => {
+                        const selHosp = hospitals.find(h => h.id === formData.hospitalId);
+                        return (
+                          <div className="p-3 bg-white border border-blue-200 rounded-xl flex items-center justify-between shadow-xs">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-black text-sm shrink-0">
+                                <Building2 size={20} />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-extrabold text-slate-900 text-xs truncate">{selHosp?.name || 'Partner Hospital'}</span>
+                                  <span className="text-[9px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.2 rounded-full shrink-0">
+                                    ✓ Linked
+                                  </span>
+                                </div>
+                                <p className="text-[10px] text-slate-500 font-medium truncate">
+                                  {selHosp?.city || 'Location'} · {selHosp?.type || 'Multi Speciality'}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setIsHospitalDropdownOpen(!isHospitalDropdownOpen)}
+                              className="text-xs font-bold text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-lg hover:bg-blue-50 cursor-pointer shrink-0"
+                            >
+                              Change
+                            </button>
+                          </div>
+                        );
+                      })()
+                    ) : (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setIsHospitalDropdownOpen(!isHospitalDropdownOpen)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 flex items-center justify-between hover:border-slate-300 transition-colors cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2">
+                            <Building2 size={14} className="text-slate-400" />
+                            <span>Choose a Registered Hospital...</span>
+                          </span>
+                          <ChevronDown size={15} className={`text-slate-400 transition-transform ${isHospitalDropdownOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Searchable Hospital Dropdown Menu */}
+                    {isHospitalDropdownOpen && (
+                      <div className="mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-fadeIn z-30">
+                        <div className="p-2.5 border-b border-slate-100 bg-slate-50/50">
+                          <div className="relative">
+                            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <input
+                              type="text"
+                              autoFocus
+                              value={hospitalSearch}
+                              onChange={e => setHospitalSearch(e.target.value)}
+                              placeholder="Search hospital name, city, or specialty..."
+                              className="w-full pl-8 pr-3 py-2 text-xs font-bold bg-white rounded-xl border border-slate-200 text-slate-900 focus:outline-none focus:border-blue-500"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 p-1">
+                          {filteredHospitals.length > 0 ? (
+                            filteredHospitals.map(h => (
+                              <div
+                                key={h.id}
+                                onClick={() => handleSelectHospital(h)}
+                                className={`p-2.5 rounded-xl flex items-center justify-between hover:bg-blue-50 cursor-pointer transition-colors ${
+                                  formData.hospitalId === h.id ? 'bg-blue-50/80' : ''
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center font-black text-xs shrink-0">
+                                    <Building2 size={15} />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="font-extrabold text-slate-900 text-xs truncate">{h.name}</p>
+                                    <p className="text-[10px] text-slate-500 font-medium truncate">
+                                      {h.city || 'Location'} · {h.type || 'Hospital'}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <span className="text-[9px] font-black bg-blue-50 text-blue-700 border border-blue-100 px-2 py-0.5 rounded-full">
+                                    Registered Partner
+                                  </span>
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="p-4 text-center text-xs font-bold text-slate-400">
+                              No registered hospitals found matching &quot;{hospitalSearch}&quot;.
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-500 font-medium">
-                    When patients click this banner, automatically redirect them to this hospital's OPD booking page.
-                  </p>
+                )}
 
-                  {/* Selected Hospital Display or Dropdown Toggle */}
-                  {formData.hospitalId ? (
-                    (() => {
-                      const selHosp = hospitals.find(h => h.id === formData.hospitalId);
-                      return (
-                        <div className="p-3 bg-white border border-blue-200 rounded-xl flex items-center justify-between shadow-xs">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-black text-sm shrink-0">
-                              <Building2 size={20} />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-extrabold text-slate-900 text-xs truncate">{selHosp?.name || 'Partner Hospital'}</span>
-                                <span className="text-[9px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.2 rounded-full shrink-0">
-                                  ✓ Linked
-                                </span>
-                              </div>
-                              <p className="text-[10px] text-slate-500 font-medium truncate">
-                                {selHosp?.city || 'Location'} · {selHosp?.type || 'Multi Speciality'}
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setIsHospitalDropdownOpen(!isHospitalDropdownOpen)}
-                            className="text-xs font-bold text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-lg hover:bg-blue-50 cursor-pointer shrink-0"
-                          >
-                            Change
-                          </button>
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() => setIsHospitalDropdownOpen(!isHospitalDropdownOpen)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 flex items-center justify-between hover:border-slate-300 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Building2 size={14} className="text-slate-400" />
-                          <span>Select a Registered Hospital (Optional)...</span>
-                        </span>
-                        <ChevronDown size={15} className={`text-slate-400 transition-transform ${isHospitalDropdownOpen ? 'rotate-180' : ''}`} />
-                      </button>
+                {/* Creative Display Toggles: Keep poster clean with only optional Action Button */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                  <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={formData.showCtaButton}
+                      onChange={e => setFormData({ ...formData, showCtaButton: e.target.checked })}
+                      className="mt-0.5 w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-extrabold text-slate-800 block">Show Action Button</span>
+                      <span className="text-[10px] text-slate-500 font-medium">
+                        Uncheck to display poster cleanly without any button overlay
+                      </span>
                     </div>
-                  )}
+                  </label>
 
-                  {/* Searchable Hospital Dropdown Menu */}
-                  {isHospitalDropdownOpen && (
-                    <div className="mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-fadeIn z-30">
-                      <div className="p-2.5 border-b border-slate-100 bg-slate-50/50">
-                        <div className="relative">
-                          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                          <input
-                            type="text"
-                            autoFocus
-                            value={hospitalSearch}
-                            onChange={e => setHospitalSearch(e.target.value)}
-                            placeholder="Search hospital name, city, or specialty..."
-                            className="w-full pl-8 pr-3 py-2 text-xs font-bold bg-white rounded-xl border border-slate-200 text-slate-900 focus:outline-none focus:border-blue-500"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 p-1">
-                        {filteredHospitals.length > 0 ? (
-                          filteredHospitals.map(h => (
-                            <div
-                              key={h.id}
-                              onClick={() => handleSelectHospital(h)}
-                              className={`p-2.5 rounded-xl flex items-center justify-between hover:bg-blue-50 cursor-pointer transition-colors ${
-                                formData.hospitalId === h.id ? 'bg-blue-50/80' : ''
-                              }`}
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center font-black text-xs shrink-0">
-                                  <Building2 size={15} />
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="font-extrabold text-slate-900 text-xs truncate">{h.name}</p>
-                                  <p className="text-[10px] text-slate-500 font-medium truncate">
-                                    {h.city || 'Location'} · {h.type || 'Hospital'}
-                                  </p>
-                                </div>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <span className="text-[9px] font-black bg-blue-50 text-blue-700 border border-blue-100 px-2 py-0.5 rounded-full">
-                                  Registered Partner
-                                </span>
-                              </div>
-                            </div>
-                          ))
-                        ) : (
-                          <div className="p-4 text-center text-xs font-bold text-slate-400">
-                            No registered hospitals found matching "{hospitalSearch}".
-                          </div>
-                        )}
-                      </div>
+                  <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={formData.showOverlayText}
+                      onChange={e => setFormData({ ...formData, showOverlayText: e.target.checked })}
+                      className="mt-0.5 w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                    />
+                    <div>
+                      <span className="text-xs font-extrabold text-slate-800 block">Show Title &amp; Badges Overlay</span>
+                      <span className="text-[10px] text-slate-500 font-medium">
+                        Keep unchecked when your poster image already contains text
+                      </span>
                     </div>
-                  )}
+                  </label>
                 </div>
 
                 {/* Option 2: Button Label & Redirect URL Field */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-extrabold text-slate-700 mb-1">Button Label</label>
-                    <input
-                      type="text"
-                      value={formData.ctaText}
-                      onChange={e => setFormData({ ...formData, ctaText: e.target.value })}
-                      placeholder="Book OPD Token"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-800"
-                    />
-                  </div>
+                  {formData.showCtaButton && (
+                    <div>
+                      <label className="block text-xs font-extrabold text-slate-700 mb-1">Action Button Label</label>
+                      <input
+                        type="text"
+                        value={formData.ctaText}
+                        onChange={e => setFormData({ ...formData, ctaText: e.target.value })}
+                        placeholder="e.g. Explore, Explore Clinics, Done"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-800"
+                      />
+                    </div>
+                  )}
 
-                  <div>
+                  <div className={formData.showCtaButton ? '' : 'sm:col-span-2'}>
                     <label className="block text-xs font-extrabold text-slate-700 mb-1">
-                      Redirect URL (Page or Link) *
+                      Redirect URL (Page, External Website, tel:, or WhatsApp) *
                     </label>
                     <input
                       type="text"
                       required
                       value={formData.linkUrl}
                       onChange={e => setFormData({ ...formData, linkUrl: e.target.value })}
-                      placeholder="e.g. /search, /hospital-details/..., or https://..."
+                      placeholder="e.g. /search, https://example.com, https://wa.me/91..., or tel:+91..."
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800"
                     />
                     <span className="text-[10px] text-slate-400 font-medium block mt-0.5">
-                      {formData.hospitalId ? 'Auto-linked to selected hospital OPD page' : 'Enter /search, /bookings, or full URL https://...'}
+                      {formData.destinationType === 'hospital' && formData.hospitalId
+                        ? 'Auto-linked to selected hospital OPD booking page'
+                        : 'Supports internal routes (/search), external links (https://...), WhatsApp, or tel: links'}
                     </span>
                   </div>
                 </div>

@@ -3,9 +3,10 @@ import io from 'socket.io-client';
 import { HOSPITALS, DEPARTMENTS, HEALTH_ARTICLES, MOCK_CUSTOMERS, DEFAULT_MEDICAL_RECORDS } from '../utils/mockData';
 import type { Hospital, Doctor, HealthArticle, CustomerAccount, MedicalRecord } from '../utils/mockData';
 import { broadcastGlobalSync, subscribeGlobalSync, formatTimeSlot, fetchCloudSync } from '../utils/syncBus';
-import { geocodeLocation, reverseGeocode, reverseGeocodeAddressDetails } from '../utils/googleMaps';
+import { geocodeLocation, reverseGeocode, reverseGeocodeAddressDetails, formatUberRapidoAddress } from '../utils/googleMaps';
 import { INDIAN_STATES, getDistricts } from '../utils/geoHierarchy';
 import type { GeoLocationDetails, BannerRecord } from '../utils/geoHierarchy';
+import { HOSPITAL_CATEGORIES, type HospitalCategoryOption } from '../utils/hospitalCategories';
 import { verifyCustomerOtpClient } from '../utils/otpService';
 
 export interface FamilyMember {
@@ -174,6 +175,8 @@ interface AppContextType {
   setUserGeoHierarchy: (geo: GeoLocationDetails | null) => void;
   activeBanners: BannerRecord[];
   fetchActiveBanners: (geo?: GeoLocationDetails) => Promise<BannerRecord[]>;
+  hospitalCategories: HospitalCategoryOption[];
+  refreshHospitalCategories: () => Promise<void>;
   refreshAppointments: () => Promise<Appointment[]>;
   medicalRecords: MedicalRecord[];
   uploadMedicalRecord: (record: Omit<MedicalRecord, 'id' | 'uploadedAt'>, file?: File) => Promise<MedicalRecord>;
@@ -505,6 +508,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [activeBanners, setActiveBanners] = useState<BannerRecord[]>([]);
+  const [hospitalCategories, setHospitalCategories] = useState<HospitalCategoryOption[]>(HOSPITAL_CATEGORIES);
+
+  const refreshHospitalCategories = async () => {
+    try {
+      const res = await fetch('/api/hospital-categories');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.categories) && data.categories.length > 0) {
+          setHospitalCategories(data.categories);
+        }
+      }
+    } catch (e) {}
+  };
+
+  useEffect(() => {
+    refreshHospitalCategories();
+  }, []);
   const userGeoHierarchyRef = useRef<GeoLocationDetails | null>(userGeoHierarchy);
   useEffect(() => {
     userGeoHierarchyRef.current = userGeoHierarchy;
@@ -526,6 +546,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...(targetGeo.mandal ? { mandal: targetGeo.mandal } : {}),
         ...(targetGeo.village ? { village: targetGeo.village } : {}),
         ...(targetGeo.city ? { city: targetGeo.city } : {}),
+        ...(targetGeo.pinCode ? { pinCode: targetGeo.pinCode } : {}),
         ...(targetGeo.formattedAddress ? { address: targetGeo.formattedAddress } : {})
       });
 
@@ -1022,6 +1043,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (event.type === 'BANNERS_UPDATED') {
         fetchActiveBanners(userGeoHierarchy || undefined);
 
+      } else if (event.type === 'HOSPITAL_CATEGORIES_UPDATED') {
+        refreshHospitalCategories();
+
       } else if (event.type === 'HOSPITAL_DELETED') {
         const deletedHospId = event.data?.id || event.data?.hospitalId;
         if (deletedHospId) {
@@ -1507,6 +1531,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Live Location Banners sync on Admin publish / update / toggle / delete
       socket.on('banners_updated', () => {
         fetchActiveBanners(userGeoHierarchyRef.current || undefined);
+      });
+
+      // Live Hospital Categories sync when Admin adds / edits / deletes a category
+      socket.on('hospital_categories_updated', () => {
+        refreshHospitalCategories();
       });
 
       // Live City Launch Waitlist Alert when a hospital joins the patient's city
@@ -3038,19 +3067,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setUserCoords(coords);
     localStorage.setItem('insta_user_coords', JSON.stringify(coords));
 
-    // Reverse geocode with Nominatim / Google Geocoding API / known cities
-    const areaName = await reverseGeocode(latitude, longitude);
+    // Single reverse geocode call (prevents Nominatim duplicate-request throttling)
+    const details = await reverseGeocodeAddressDetails(latitude, longitude);
+    const formatted = formatUberRapidoAddress(details);
+    const areaName = (formatted && formatted.length > 5)
+      ? formatted
+      : (details.address || (details.area && details.city ? `${details.area}, ${details.city}` : details.city || 'Current Location'));
+
     setCurrentLocationState(areaName);
     localStorage.setItem('insta_location', areaName);
 
-    // Extract structured 5-level hierarchy
-    const details = await reverseGeocodeAddressDetails(latitude, longitude);
     const geoObj: GeoLocationDetails = {
       country: details.country || 'India',
       state: details.state || 'Telangana',
       district: details.district || details.city || 'Hyderabad',
       mandal: details.mandal || '',
       village: details.village || details.area || '',
+      area: details.area || '',
+      nearbyArea: details.nearbyArea || '',
+      houseNumber: details.houseNumber || details.streetNumber || '',
+      street: details.street || '',
+      pinCode: details.pinCode || '',
       city: details.city || 'Hyderabad',
       formattedAddress: areaName,
       lat: latitude,
@@ -3454,6 +3491,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setUserGeoHierarchy,
       activeBanners,
       fetchActiveBanners,
+      hospitalCategories,
+      refreshHospitalCategories,
       refreshAppointments,
       medicalRecords,
       uploadMedicalRecord,

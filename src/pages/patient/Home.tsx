@@ -29,7 +29,7 @@ export const Home: React.FC<HomeProps> = ({
   onHospitalSelect,
   onOpenNotifications
 }) => {
-  const { user, hospitals, notifications, currentLocation, setCurrentLocation, detectAndSetLocation, addNotification, userCoords, searchRadiusKm, userGeoHierarchy, activeBanners } = useApp();
+  const { user, hospitals, notifications, currentLocation, setCurrentLocation, detectAndSetLocation, addNotification, userCoords, searchRadiusKm, userGeoHierarchy, activeBanners, hospitalCategories } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -209,7 +209,9 @@ export const Home: React.FC<HomeProps> = ({
           description: b.description,
           image: b.image,
           mediaType: b.mediaType || (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(b.image || '') ? 'video' : 'image'),
-          cta: b.ctaText || 'Book Token',
+          cta: b.ctaText || 'Explore',
+          showCtaButton: b.showCtaButton !== false,
+          showOverlayText: Boolean(b.showOverlayText),
           targetLevel: b.targetLevel,
           linkUrl: b.hospitalId ? `/hospital-details/${b.hospitalId}` : (b.linkUrl || '/search'),
           isLocationTargeted: true,
@@ -221,6 +223,8 @@ export const Home: React.FC<HomeProps> = ({
     return featuredBanners.map(b => ({
       ...b,
       mediaType: 'image' as const,
+      showCtaButton: true,
+      showOverlayText: true,
       isLocationTargeted: false,
       targetLevel: 'district' as const,
       description: 'Instant token booking & live OPD queue tracking.',
@@ -248,6 +252,8 @@ export const Home: React.FC<HomeProps> = ({
     const target = b.linkUrl || (b.isLocationTargeted ? '/search' : `/hospital-details/${b.id}`);
     if (target.startsWith('http://') || target.startsWith('https://')) {
       window.open(target, '_blank', 'noopener,noreferrer');
+    } else if (target.startsWith('tel:') || target.startsWith('mailto:')) {
+      window.location.href = target;
     } else {
       navigate(target);
     }
@@ -439,6 +445,56 @@ export const Home: React.FC<HomeProps> = ({
             </div>
             <span className="text-xs font-black text-blue-600">GPS →</span>
           </button>
+
+          {/* Structured Detected Address Breakdown (Zomato / Rapido style) */}
+          {userGeoHierarchy && (
+            userGeoHierarchy.houseNumber ||
+            userGeoHierarchy.street ||
+            userGeoHierarchy.area ||
+            userGeoHierarchy.nearbyArea ||
+            userGeoHierarchy.city ||
+            userGeoHierarchy.mandal ||
+            userGeoHierarchy.district ||
+            userGeoHierarchy.state ||
+            userGeoHierarchy.pinCode
+          ) && (
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Detected Address Details</p>
+                {userGeoHierarchy.pinCode && (
+                  <span className="text-[10px] font-black text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full">
+                    PIN {userGeoHierarchy.pinCode}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                {userGeoHierarchy.houseNumber && (
+                  <div><span className="text-slate-400 font-semibold">House No:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.houseNumber}</span></div>
+                )}
+                {userGeoHierarchy.street && (
+                  <div><span className="text-slate-400 font-semibold">Street:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.street}</span></div>
+                )}
+                {userGeoHierarchy.area && (
+                  <div><span className="text-slate-400 font-semibold">Area:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.area}</span></div>
+                )}
+                {userGeoHierarchy.nearbyArea && (
+                  <div><span className="text-slate-400 font-semibold">Nearby:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.nearbyArea}</span></div>
+                )}
+                {userGeoHierarchy.city && (
+                  <div><span className="text-slate-400 font-semibold">City / Village:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.city}</span></div>
+                )}
+                {userGeoHierarchy.mandal && (
+                  <div><span className="text-slate-400 font-semibold">Mandal:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.mandal}</span></div>
+                )}
+                {userGeoHierarchy.district && (
+                  <div><span className="text-slate-400 font-semibold">District:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.district}</span></div>
+                )}
+                {userGeoHierarchy.state && (
+                  <div><span className="text-slate-400 font-semibold">State:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.state}</span></div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Dynamic Suggestions or Popular Cities */}
           {locationSearchQuery.trim() ? (
@@ -902,10 +958,12 @@ export const Home: React.FC<HomeProps> = ({
                 )}
               </div>
 
-              {/* Gradient Overlay: soft bottom vignette allowing flyer contents to remain clearly visible */}
-              <div className={`absolute inset-0 z-10 ${isUploadedFlyer
-                  ? 'bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-black/20'
-                  : 'bg-gradient-to-r from-slate-950/90 via-slate-950/70 to-transparent md:bg-gradient-to-t md:from-slate-950/90 md:via-transparent'
+              {/* Gradient Overlay: crisp poster view when overlay text is hidden */}
+              <div className={`absolute inset-0 z-10 ${currentBanner.showOverlayText
+                  ? (isUploadedFlyer
+                      ? 'bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-black/20'
+                      : 'bg-gradient-to-r from-slate-950/90 via-slate-950/70 to-transparent md:bg-gradient-to-t md:from-slate-950/90 md:via-transparent')
+                  : 'bg-gradient-to-t from-slate-950/35 via-transparent to-transparent'
                 }`} />
 
               {/* Left Arrow Navigation Button */}
@@ -936,65 +994,71 @@ export const Home: React.FC<HomeProps> = ({
                 </button>
               )}
 
-              {/* Top Badges Header */}
-              <div className="relative z-20 flex items-center justify-between gap-2 px-12 sm:px-14 md:px-16">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="bg-blue-600/90 backdrop-blur-md text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg border border-blue-400/30 shadow-md">
-                    {currentBanner.badge}
-                  </span>
-                  {(currentBanner.mediaType === 'video' || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(currentBanner.image || '')) && (
-                    <span className="bg-purple-600/90 backdrop-blur-md text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg border border-purple-400/30 shadow-md flex items-center gap-1">
-                      🎬 VIDEO
+              {/* Top Badges Header (only when Admin enables overlay text or on built-in hospital showcase) */}
+              {currentBanner.showOverlayText && (
+                <div className="relative z-20 flex items-center justify-between gap-2 px-12 sm:px-14 md:px-16">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="bg-blue-600/90 backdrop-blur-md text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg border border-blue-400/30 shadow-md">
+                      {currentBanner.badge}
                     </span>
-                  )}
-                  {currentBanner.isLocationTargeted && (
-                    <span className="bg-emerald-600/90 backdrop-blur-md text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg border border-emerald-400/30 shadow-md flex items-center gap-1">
-                      <MapPin size={10} />
-                      {currentBanner.location}
+                    {(currentBanner.mediaType === 'video' || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(currentBanner.image || '')) && (
+                      <span className="bg-purple-600/90 backdrop-blur-md text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg border border-purple-400/30 shadow-md flex items-center gap-1">
+                        🎬 VIDEO
+                      </span>
+                    )}
+                    {currentBanner.isLocationTargeted && (
+                      <span className="bg-emerald-600/90 backdrop-blur-md text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg border border-emerald-400/30 shadow-md flex items-center gap-1">
+                        <MapPin size={10} />
+                        {currentBanner.location}
+                      </span>
+                    )}
+                    <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-md">
+                      <Star size={11} className="fill-slate-950 text-slate-950" />
+                      {currentBanner.rating} ({currentBanner.reviews})
                     </span>
-                  )}
-                  <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-md">
-                    <Star size={11} className="fill-slate-950 text-slate-950" />
-                    {currentBanner.rating} ({currentBanner.reviews})
-                  </span>
-                </div>
+                  </div>
 
-                <div className="hidden sm:flex bg-slate-900/80 backdrop-blur-md px-3 py-1 rounded-full border border-white/20 text-[10px] font-extrabold items-center gap-1.5 shadow-sm">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                  <span className="text-emerald-300">Live OPD Active</span>
+                  <div className="hidden sm:flex bg-slate-900/80 backdrop-blur-md px-3 py-1 rounded-full border border-white/20 text-[10px] font-extrabold items-center gap-1.5 shadow-sm">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                    <span className="text-emerald-300">Live OPD Active</span>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Bottom Main Content */}
-              <div className="relative z-20 flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-12 sm:px-14 md:px-16 pt-2">
-                <div className="max-w-xl space-y-1">
-                  <h2 className="text-lg sm:text-2xl md:text-3xl font-black font-heading leading-tight tracking-tight drop-shadow-md text-white">
-                    {currentBanner.title}
-                  </h2>
+              <div className={`relative z-20 flex ${currentBanner.showOverlayText ? 'flex-col sm:flex-row sm:items-end justify-between' : 'mt-auto justify-end items-end'} gap-3 px-10 sm:px-14 md:px-16 pt-2 pb-1`}>
+                {currentBanner.showOverlayText && (
+                  <div className="max-w-xl space-y-1">
+                    <h2 className="text-lg sm:text-2xl md:text-3xl font-black font-heading leading-tight tracking-tight drop-shadow-md text-white">
+                      {currentBanner.title}
+                    </h2>
 
-                  <p className="text-slate-200 text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 drop-shadow-sm">
-                    <MapPin size={12} className="shrink-0 text-blue-400" />
-                    <span className="truncate">{currentBanner.location}</span>
-                  </p>
-
-                  {currentBanner.description && (
-                    <p className="text-slate-300 text-[10px] sm:text-xs line-clamp-1 leading-relaxed drop-shadow-xs max-w-md">
-                      {currentBanner.description}
+                    <p className="text-slate-200 text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 drop-shadow-sm">
+                      <MapPin size={12} className="shrink-0 text-blue-400" />
+                      <span className="truncate">{currentBanner.location}</span>
                     </p>
-                  )}
-                </div>
 
-                {/* Banner CTA Button */}
-                <div className="shrink-0">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="bg-white text-blue-600 hover:bg-blue-50 font-black text-xs py-2 px-4 rounded-xl shadow-lg border-none flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>{currentBanner.cta || 'Book Token Now'}</span>
-                    <ArrowRight size={13} />
-                  </Button>
-                </div>
+                    {currentBanner.description && (
+                      <p className="text-slate-300 text-[10px] sm:text-xs line-clamp-1 leading-relaxed drop-shadow-xs max-w-md">
+                        {currentBanner.description}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Optional Banner CTA Button */}
+                {currentBanner.showCtaButton !== false && (
+                  <div className="shrink-0">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="bg-white text-blue-600 hover:bg-blue-50 font-black text-xs py-2 px-4 rounded-xl shadow-lg border-none flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>{currentBanner.cta || 'Explore'}</span>
+                      <ArrowRight size={13} />
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {/* Slider Dots */}
@@ -1063,22 +1127,27 @@ export const Home: React.FC<HomeProps> = ({
           </div>
 
           <div className="flex gap-2.5 overflow-x-auto no-scrollbar py-1">
-            {[
-              { id: "dept-multi", name: "Multi Speciality", icon: "🏥", bg: "bg-blue-50 text-blue-700" },
-              { id: "dept-cardio", name: "Cardiology", icon: "❤️", bg: "bg-red-50 text-red-600" },
-              { id: "dept-neuro", name: "Neurology", icon: "🧠", bg: "bg-purple-50 text-purple-600" },
-              { id: "dept-ortho", name: "Orthopedics", icon: "🦴", bg: "bg-amber-50 text-amber-600" },
-              { id: "dept-pedia", name: "Pediatrics", icon: "👶", bg: "bg-pink-50 text-pink-600" },
-              { id: "dept-gynaec", name: "Gynecology", icon: "🌸", bg: "bg-rose-50 text-rose-600" },
-              { id: "dept-general", name: "General Medicine", icon: "🩺", bg: "bg-blue-50 text-blue-600" },
-              { id: "dept-eye", name: "Ophthalmology", icon: "👁️", bg: "bg-emerald-50 text-emerald-600" },
-              { id: "dept-dental", name: "Dental", icon: "🦷", bg: "bg-cyan-50 text-cyan-600" },
-              { id: "dept-derm", name: "Dermatology & Skin Clinic", icon: "✨", bg: "bg-fuchsia-50 text-fuchsia-600" },
-              { id: "dept-ent", name: "ENT Hospital", icon: "👂", bg: "bg-indigo-50 text-indigo-600" },
-              { id: "dept-gastro", name: "Gastroenterology", icon: "🩺", bg: "bg-orange-50 text-orange-600" },
-              { id: "dept-uro", name: "Urology & Nephrology", icon: "💧", bg: "bg-sky-50 text-sky-600" },
-              { id: "dept-ayush", name: "Ayurveda / Homeopathy (AYUSH)", icon: "🌿", bg: "bg-lime-50 text-lime-700" }
-            ].map((spec) => (
+            {(hospitalCategories && hospitalCategories.length > 0
+              ? hospitalCategories
+                  .filter(c => c.active !== false)
+                  .map(c => ({ id: `cat-${c.value}`, name: c.label, icon: c.icon || '🏥' }))
+              : [
+                  { id: "dept-multi", name: "Multi Speciality", icon: "🏥" },
+                  { id: "dept-cardio", name: "Cardiology", icon: "❤️" },
+                  { id: "dept-neuro", name: "Neurology", icon: "🧠" },
+                  { id: "dept-ortho", name: "Orthopedics", icon: "🦴" },
+                  { id: "dept-pedia", name: "Pediatrics", icon: "👶" },
+                  { id: "dept-gynaec", name: "Gynecology", icon: "🌸" },
+                  { id: "dept-general", name: "General Medicine", icon: "🩺" },
+                  { id: "dept-eye", name: "Ophthalmology", icon: "👁️" },
+                  { id: "dept-dental", name: "Dental", icon: "🦷" },
+                  { id: "dept-derm", name: "Dermatology & Skin Clinic", icon: "✨" },
+                  { id: "dept-ent", name: "ENT Hospital", icon: "👂" },
+                  { id: "dept-gastro", name: "Gastroenterology", icon: "🩺" },
+                  { id: "dept-uro", name: "Urology & Nephrology", icon: "💧" },
+                  { id: "dept-ayush", name: "Ayurveda / Homeopathy (AYUSH)", icon: "🌿" }
+                ]
+            ).map((spec) => (
               <button
                 key={spec.id}
                 onClick={() => onSearchSelect(spec.name)}

@@ -329,6 +329,30 @@ testConnection().then(async (connected) => {
           created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
         );
       `).catch(() => {});
+      await query(`
+        CREATE TABLE IF NOT EXISTS hospital_categories (
+          id VARCHAR(100) PRIMARY KEY,
+          value VARCHAR(150) NOT NULL UNIQUE,
+          label VARCHAR(200) NOT NULL,
+          aliases JSONB DEFAULT '[]',
+          icon VARCHAR(32) DEFAULT '🏥',
+          active BOOLEAN DEFAULT TRUE,
+          sort_order INTEGER DEFAULT 100,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+      `).catch(() => {});
+      const catCountRes = await query(`SELECT COUNT(*)::int AS cnt FROM hospital_categories`).catch(() => ({ rows: [{ cnt: 1 }] }));
+      if ((catCountRes.rows[0]?.cnt || 0) === 0) {
+        for (let i = 0; i < INITIAL_HOSPITAL_CATEGORIES.length; i++) {
+          const c = INITIAL_HOSPITAL_CATEGORIES[i];
+          await query(
+            `INSERT INTO hospital_categories (id, value, label, aliases, icon, active, sort_order)
+             VALUES ($1, $2, $3, $4, $5, true, $6) ON CONFLICT (value) DO NOTHING`,
+            [c.id, c.value, c.label, JSON.stringify(c.aliases || []), c.icon || '🏥', i + 1]
+          ).catch(() => {});
+        }
+      }
     } catch (e) {
       console.warn('Could not auto-add payment columns to hospitals:', e.message);
     }
@@ -477,6 +501,34 @@ const INITIAL_PROFILE = {
   ],
   brandColor: '#2563EB',
 };
+
+const INITIAL_HOSPITAL_CATEGORIES = [
+  { id: 'cat-multi', value: 'Multi Speciality', label: 'Multi Speciality Hospital', aliases: ['multi', 'multispeciality', 'multispecialty', 'general medicine'], icon: '🏥' },
+  { id: 'cat-super', value: 'Super Speciality', label: 'Super Speciality Hospital', aliases: ['super', 'superspeciality', 'tertiary'], icon: '🏨' },
+  { id: 'cat-general', value: 'General Hospital', label: 'General Hospital', aliases: ['general', 'general medicine', 'physician'], icon: '🩺' },
+  { id: 'cat-clinic', value: 'General Clinic / Polyclinic', label: 'General Clinic / Polyclinic', aliases: ['clinic', 'polyclinic', 'general medicine', 'family medicine'], icon: '🩺' },
+  { id: 'cat-child', value: 'Children Hospital', label: 'Children / Pediatrics Hospital', aliases: ['children', 'pediatric', 'pediatrics', 'paediatric', 'paediatrics', 'child', 'neonatal', 'nicu'], icon: '👶' },
+  { id: 'cat-maternity', value: 'Maternity & Gynecology', label: 'Maternity & Gynecology Hospital', aliases: ['maternity', 'gynecology', 'gynaecology', 'obstetrics', 'obgyn', 'women'], icon: '🌸' },
+  { id: 'cat-eye', value: 'Eye Hospital', label: 'Eye Hospital (Ophthalmology)', aliases: ['eye', 'ophthalmology', 'vision', 'retina', 'cataract'], icon: '👁️' },
+  { id: 'cat-dental', value: 'Dental Clinic', label: 'Dental Clinic / Hospital', aliases: ['dental', 'dentist', 'orthodontics', 'oral'], icon: '🦷' },
+  { id: 'cat-cardio', value: 'Cardiology', label: 'Cardiology / Heart Hospital', aliases: ['cardiology', 'heart', 'cardiac'], icon: '❤️' },
+  { id: 'cat-ortho', value: 'Orthopedic Hospital', label: 'Orthopedic & Joint Care', aliases: ['orthopedic', 'orthopedics', 'ortho', 'bone', 'joint', 'spine'], icon: '🦴' },
+  { id: 'cat-neuro', value: 'Neurology & Spine', label: 'Neurology & Neurosurgery', aliases: ['neurology', 'neuro', 'brain', 'spine', 'neurosurgery'], icon: '🧠' },
+  { id: 'cat-derm', value: 'Dermatology & Skin Clinic', label: 'Dermatology / Skin & Hair Clinic', aliases: ['dermatology', 'skin', 'hair', 'cosmetology'], icon: '✨' },
+  { id: 'cat-ent', value: 'ENT Hospital', label: 'ENT (Ear, Nose & Throat)', aliases: ['ent', 'ear', 'nose', 'throat', 'otolaryngology'], icon: '👂' },
+  { id: 'cat-gastro', value: 'Gastroenterology', label: 'Gastroenterology & Liver Care', aliases: ['gastro', 'gastroenterology', 'liver', 'digestive'], icon: '🩺' },
+  { id: 'cat-uro', value: 'Urology & Nephrology', label: 'Urology, Kidney & Dialysis Care', aliases: ['urology', 'nephrology', 'kidney', 'dialysis', 'renal'], icon: '💧' },
+  { id: 'cat-onco', value: 'Oncology / Cancer Care', label: 'Oncology / Cancer Hospital', aliases: ['oncology', 'cancer', 'chemotherapy', 'radiation'], icon: '🎗️' },
+  { id: 'cat-pulmo', value: 'Pulmonology & Chest Care', label: 'Pulmonology & Chest Hospital', aliases: ['pulmonology', 'chest', 'respiratory', 'lungs', 'asthma'], icon: '🫁' },
+  { id: 'cat-diab', value: 'Diabetology & Endocrinology', label: 'Diabetes & Endocrinology Clinic', aliases: ['diabetes', 'diabetology', 'endocrinology', 'thyroid'], icon: '🩸' },
+  { id: 'cat-psych', value: 'Psychiatry & Mental Health', label: 'Psychiatry & Mental Wellness', aliases: ['psychiatry', 'mental', 'psychology', 'counseling'], icon: '🧘' },
+  { id: 'cat-ivf', value: 'IVF & Fertility Center', label: 'IVF & Fertility Center', aliases: ['ivf', 'fertility', 'reproductive'], icon: '🤱' },
+  { id: 'cat-physio', value: 'Physiotherapy & Rehab', label: 'Physiotherapy & Rehabilitation', aliases: ['physiotherapy', 'physio', 'rehab', 'rehabilitation'], icon: '🏃' },
+  { id: 'cat-diag', value: 'Diagnostic & Pathology', label: 'Diagnostic & Pathology Center', aliases: ['diagnostic', 'diagnostics', 'pathology', 'lab', 'scan', 'imaging'], icon: '🔬' },
+  { id: 'cat-ayush', value: 'Ayurveda / Homeopathy (AYUSH)', label: 'Ayurveda / Homeopathy / Unani', aliases: ['ayurveda', 'homeopathy', 'unani', 'siddha', 'ayush', 'naturopathy'], icon: '🌿' },
+  { id: 'cat-emerg', value: 'Emergency & Trauma Center', label: 'Emergency & Trauma Center', aliases: ['emergency', 'trauma', 'critical care', 'icu'], icon: '🚑' },
+  { id: 'cat-surg', value: 'Surgical & Laparoscopy', label: 'Surgical & Laparoscopy Hospital', aliases: ['surgery', 'surgical', 'laparoscopy'], icon: '⚕️' }
+];
 
 const INITIAL_DEPARTMENTS = [
   { id: 'dept-cardio', name: 'Cardiology', icon: '❤️', headDoctor: '', totalDoctors: 0, active: true },
@@ -7612,8 +7664,8 @@ app.get('/api/banners/active', async (req, res) => {
   const store = await getUnifiedStore();
   const allBanners = store.locationBanners || INITIAL_LOCATION_BANNERS;
 
-  const { panel = 'customer', country = 'India', state, district, mandal, village, city, address } = req.query;
-  const todayStr = new Date().toISOString().split('T')[0];
+  const { panel = 'customer', country = 'India', state, district, mandal, village, city, address, pinCode } = req.query;
+  const todayStr = getNowIST().dateStr;
 
   const userLocation = {
     country,
@@ -7622,7 +7674,8 @@ app.get('/api/banners/active', async (req, res) => {
     mandal,
     village,
     city,
-    address
+    address,
+    pinCode
   };
 
   const levelWeight = {
@@ -7694,7 +7747,9 @@ app.post('/api/banners', async (req, res) => {
       mediaType: isVideo ? 'video' : (bannerData.mediaType || 'image'),
       badge: bannerData.badge || 'LOCAL HEALTH UPDATE',
       linkUrl: bannerData.linkUrl || '/search',
-      ctaText: bannerData.ctaText || 'Book Token',
+      ctaText: bannerData.ctaText !== undefined ? bannerData.ctaText : 'Explore',
+      showCtaButton: bannerData.showCtaButton !== false,
+      showOverlayText: Boolean(bannerData.showOverlayText),
       hospitalId: bannerData.hospitalId || null,
       destinationType: bannerData.destinationType || (bannerData.hospitalId ? 'hospital' : 'custom'),
       status: initialStatus,
@@ -8020,6 +8075,8 @@ app.post('/api/ads-inquiries/:id/approve', async (req, res) => {
       link: targetLink,
       linkUrl: targetLink,
       ctaText: inquiry.ctaText || 'Book Token',
+      showCtaButton: true,
+      showOverlayText: false,
       hospitalId: inquiry.hospitalId || null,
       destinationType: inquiry.hospitalId ? 'hospital' : 'custom',
       status: 'active',
@@ -8081,32 +8138,214 @@ app.post('/api/tokens', (req, res) => {
   res.json({ success: true, tokens });
 });
 
-// Proxy Reverse Geocode endpoint
+// ─── Hospital Categories Management API (Admin + Signup + Settings + Search) ──
+app.get('/api/hospital-categories', async (req, res) => {
+  const showAll = req.query.all === 'true';
+  if (isDbConnected) {
+    try {
+      const q = showAll
+        ? `SELECT id, value, label, aliases, icon, active, sort_order, created_at, updated_at FROM hospital_categories ORDER BY sort_order ASC, label ASC`
+        : `SELECT id, value, label, aliases, icon, active, sort_order FROM hospital_categories WHERE active = true ORDER BY sort_order ASC, label ASC`;
+      const dbRes = await query(q);
+      if (dbRes.rows.length > 0) {
+        const categories = dbRes.rows.map(r => ({
+          ...r,
+          aliases: Array.isArray(r.aliases) ? r.aliases : (typeof r.aliases === 'string' ? JSON.parse(r.aliases) : [])
+        }));
+        return res.json({ success: true, categories });
+      }
+    } catch (e) {}
+  }
+
+  const store = await getUnifiedStore();
+  let categories = (store.hospitalCategories && store.hospitalCategories.length > 0)
+    ? store.hospitalCategories
+    : INITIAL_HOSPITAL_CATEGORIES.map((c, idx) => ({ ...c, active: true, sort_order: idx + 1 }));
+  if (!showAll) {
+    categories = categories.filter(c => c.active !== false);
+  }
+  return res.json({ success: true, categories });
+});
+
+app.post('/api/hospital-categories', async (req, res) => {
+  try {
+    const { value, label, aliases = [], icon = '🏥', active = true } = req.body || {};
+    const cleanValue = String(value || label || '').trim();
+    const cleanLabel = String(label || cleanValue).trim();
+    if (!cleanValue) {
+      return res.status(400).json({ success: false, message: 'Category name is required.' });
+    }
+
+    const parsedAliases = Array.isArray(aliases)
+      ? aliases.map(a => String(a).trim()).filter(Boolean)
+      : String(aliases || '').split(',').map(a => a.trim()).filter(Boolean);
+
+    const newCat = {
+      id: `cat-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 5)}`,
+      value: cleanValue,
+      label: cleanLabel,
+      aliases: parsedAliases,
+      icon: icon || '🏥',
+      active: active !== false,
+      sort_order: 200
+    };
+
+    const store = await getUnifiedStore();
+    store.hospitalCategories = (store.hospitalCategories && store.hospitalCategories.length > 0)
+      ? store.hospitalCategories
+      : INITIAL_HOSPITAL_CATEGORIES.map((c, idx) => ({ ...c, active: true, sort_order: idx + 1 }));
+
+    const exists = store.hospitalCategories.some(c => c.value.toLowerCase() === cleanValue.toLowerCase());
+    if (exists) {
+      return res.status(409).json({ success: false, message: `Category "${cleanValue}" already exists.` });
+    }
+
+    if (isDbConnected) {
+      const dupDb = await query(`SELECT id FROM hospital_categories WHERE LOWER(value) = LOWER($1) LIMIT 1`, [cleanValue]).catch(() => ({ rows: [] }));
+      if (dupDb.rows.length > 0) {
+        return res.status(409).json({ success: false, message: `Category "${cleanValue}" already exists.` });
+      }
+      await query(
+        `INSERT INTO hospital_categories (id, value, label, aliases, icon, active, sort_order, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())`,
+        [newCat.id, newCat.value, newCat.label, JSON.stringify(newCat.aliases), newCat.icon, newCat.active, newCat.sort_order]
+      );
+    }
+
+    store.hospitalCategories.push(newCat);
+    await saveUnifiedStore(store);
+    io.emit('hospital_categories_updated', { action: 'create', category: newCat });
+
+    return res.status(201).json({ success: true, category: newCat });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to add category' });
+  }
+});
+
+app.put('/api/hospital-categories/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { value, label, aliases, icon, active } = req.body || {};
+    const store = await getUnifiedStore();
+    store.hospitalCategories = (store.hospitalCategories && store.hospitalCategories.length > 0)
+      ? store.hospitalCategories
+      : INITIAL_HOSPITAL_CATEGORIES.map((c, idx) => ({ ...c, active: true, sort_order: idx + 1 }));
+
+    let oldVal = '';
+    const idx = store.hospitalCategories.findIndex(c => c.id === id);
+    if (idx !== -1) oldVal = store.hospitalCategories[idx].value;
+
+    const cleanValue = value !== undefined ? String(value).trim() : oldVal;
+    const cleanLabel = label !== undefined ? String(label).trim() : (store.hospitalCategories[idx]?.label || cleanValue);
+    const parsedAliases = aliases !== undefined
+      ? (Array.isArray(aliases) ? aliases.map(a => String(a).trim()).filter(Boolean) : String(aliases).split(',').map(a => a.trim()).filter(Boolean))
+      : (store.hospitalCategories[idx]?.aliases || []);
+
+    const updated = {
+      ...(store.hospitalCategories[idx] || { id }),
+      id,
+      value: cleanValue || cleanLabel,
+      label: cleanLabel || cleanValue,
+      aliases: parsedAliases,
+      icon: icon !== undefined ? icon : (store.hospitalCategories[idx]?.icon || '🏥'),
+      active: active !== undefined ? Boolean(active) : (store.hospitalCategories[idx]?.active !== false)
+    };
+
+    if (idx !== -1) store.hospitalCategories[idx] = updated;
+    else store.hospitalCategories.push(updated);
+
+    // If category value renamed, propagate to hospitals using the old value
+    if (oldVal && cleanValue && oldVal !== cleanValue) {
+      store.hospitals = (store.hospitals || []).map(h =>
+        (h.category === oldVal || h.type === oldVal) ? { ...h, category: cleanValue, type: cleanValue } : h
+      );
+      if (store.hospitalProfiles) {
+        Object.keys(store.hospitalProfiles).forEach(hid => {
+          const prof = store.hospitalProfiles[hid];
+          if (prof && (prof.type === oldVal || prof.category === oldVal)) {
+            prof.type = cleanValue;
+            prof.category = cleanValue;
+          }
+        });
+      }
+    }
+
+    if (isDbConnected) {
+      await query(
+        `UPDATE hospital_categories SET value=$1, label=$2, aliases=$3, icon=$4, active=$5, updated_at=NOW() WHERE id=$6`,
+        [updated.value, updated.label, JSON.stringify(updated.aliases), updated.icon, updated.active, id]
+      );
+    }
+
+    await saveUnifiedStore(store);
+    io.emit('hospital_categories_updated', { action: 'update', category: updated });
+    return res.json({ success: true, category: updated });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to update category' });
+  }
+});
+
+app.delete('/api/hospital-categories/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const store = await getUnifiedStore();
+    if (store.hospitalCategories) {
+      store.hospitalCategories = store.hospitalCategories.filter(c => c.id !== id);
+    }
+    if (isDbConnected) {
+      await query(`DELETE FROM hospital_categories WHERE id = $1`, [id]);
+    }
+    await saveUnifiedStore(store);
+    io.emit('hospital_categories_updated', { action: 'delete', id });
+    return res.json({ success: true, deletedId: id });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to delete category' });
+  }
+});
+
+// Proxy Reverse Geocode endpoint (with 60s coordinate cache for Zomato/Rapido-grade speed & reliability)
+const reverseGeoCache = new Map();
 app.get('/api/reverse-geocode', async (req, res) => {
   const { lat, lng } = req.query;
   if (!lat || !lng) {
     return res.status(400).json({ success: false, message: 'lat and lng query parameters required' });
   }
+  const cacheKey = `${Number(lat).toFixed(4)},${Number(lng).toFixed(4)}`;
+  const cached = reverseGeoCache.get(cacheKey);
+  if (cached && (Date.now() - cached.ts) < 60000) {
+    return res.json(cached.payload);
+  }
+
   const key = process.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyBxRr6Tj-K-hk1xpqp9ltZrAw5yiwv2Y6A';
   try {
     const gRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${key}`);
     const gData = await gRes.json();
     if (gData.status === 'OK' && gData.results && gData.results.length > 0) {
-      return res.json({ success: true, result: gData.results[0] });
+      // Pick the most detailed street_address/premise/sublocality result rather than a generic plus_code
+      const best =
+        gData.results.find(r => r.types?.some(t => ['street_address', 'premise', 'subpremise'].includes(t))) ||
+        gData.results.find(r => r.types?.some(t => ['route', 'sublocality_level_2', 'sublocality_level_1', 'neighborhood'].includes(t))) ||
+        gData.results.find(r => !r.types?.includes('plus_code')) ||
+        gData.results[0];
+      const payload = { success: true, result: best };
+      reverseGeoCache.set(cacheKey, { ts: Date.now(), payload });
+      return res.json(payload);
     }
   } catch (err) {
     console.warn('Server reverse-geocode error:', err.message);
   }
 
-  // Fallback to high-detail Nominatim OpenStreetMap (Rapido/Uber style)
+  // Fallback to high-detail Nominatim OpenStreetMap (Rapido/Zomato style)
   try {
-    const nRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`, {
+    const nRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&extratags=1&namedetails=1`, {
       headers: { 'User-Agent': 'InstaToken-Healthcare/1.0', 'Accept-Language': 'en' }
     });
     if (nRes.ok) {
       const nData = await nRes.json();
       if (nData && (nData.address || nData.display_name)) {
-        return res.json({ success: true, nominatim: nData });
+        const payload = { success: true, nominatim: nData };
+        reverseGeoCache.set(cacheKey, { ts: Date.now(), payload });
+        return res.json(payload);
       }
     }
   } catch (nErr) {

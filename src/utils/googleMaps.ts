@@ -101,6 +101,7 @@ export interface ReverseGeocodeDetails {
   city: string;
   state: string;
   area: string;
+  nearbyArea?: string;
   district?: string;
   mandal?: string;
   village?: string;
@@ -150,18 +151,15 @@ function extractGoogleAddressComponents(result: any, lat: number, lng: number): 
   const sub2 = getComp('sublocality_level_2');
   const sub = getComp('sublocality');
   const neighborhood = getComp('neighborhood');
+  const pointOfInterest = getComp('point_of_interest', 'landmark');
   const route = getComp('route');
 
-  let area = '';
-  if (sub1 && sub2 && !sub1.toLowerCase().includes(sub2.toLowerCase())) {
-    area = `${sub1} ${sub2}`;
-  } else {
-    area = sub1 || sub || neighborhood || sub2 || route || '';
-  }
+  const area = sub1 || sub || neighborhood || route || '';
+  const nearbyArea = [pointOfInterest, sub2, neighborhood].find(v => v && v.toLowerCase() !== area.toLowerCase()) || '';
 
   const district = rawDistrict || city;
   const mandal = rawMandal || sub1 || '';
-  const village = sub2 || neighborhood || area || '';
+  const village = sub2 || getComp('locality') || area || '';
 
   const country = getComp('country') || 'India';
   const address = result.formatted_address || '';
@@ -171,6 +169,7 @@ function extractGoogleAddressComponents(result: any, lat: number, lng: number): 
     city,
     state,
     area,
+    nearbyArea,
     district,
     mandal,
     village,
@@ -186,29 +185,27 @@ function extractGoogleAddressComponents(result: any, lat: number, lng: number): 
 
 function extractNominatimAddressComponents(data: any, lat: number, lng: number): ReverseGeocodeDetails {
   const a = data.address || {};
-  const houseNumber = a.house_number || a.building || '';
+  const houseNumber = a.house_number || a.building || a.house_name || '';
   const streetNumber = a.house_number || '';
-  const street = a.road || '';
+  const street = a.road || a.pedestrian || a.footway || '';
   const pinCode = a.postcode || '';
   const state = a.state || '';
-  const city = a.city || a.town || a.village || a.county || '';
+  const city = a.city || a.town || a.village || a.state_district || a.county || '';
   
-  const suburb = a.suburb || '';
-  const neighbourhood = a.neighbourhood || '';
+  const suburb = a.suburb || a.city_district || '';
+  const neighbourhood = a.neighbourhood || a.quarter || '';
   const residential = a.residential || '';
-  const cityDistrict = a.city_district || '';
-  const road = a.road || '';
+  const hamlet = a.hamlet || '';
+  const amenityOrLandmark = a.amenity || a.commercial || a.retail || '';
 
-  let area = '';
-  if (neighbourhood && suburb && !neighbourhood.toLowerCase().includes(suburb.toLowerCase())) {
-    area = `${neighbourhood}, ${suburb}`;
-  } else {
-    area = neighbourhood || suburb || residential || cityDistrict || road || '';
-  }
+  const area = neighbourhood || suburb || residential || hamlet || street || '';
+  const nearbyArea = [amenityOrLandmark, residential, hamlet, suburb]
+    .find(v => v && v.toLowerCase() !== area.toLowerCase()) || '';
 
-  const district = a.state_district || a.county || a.city_district || city || '';
-  const mandal = a.subdistrict || a.municipality || a.taluk || suburb || '';
-  const village = a.village || a.hamlet || a.neighbourhood || area || '';
+  const rawCounty = a.county || '';
+  const district = a.state_district || (!rawCounty.toLowerCase().includes('mandal') && !rawCounty.toLowerCase().includes('taluk') ? rawCounty : '') || city || '';
+  const mandal = a.subdistrict || a.municipality || a.taluk || (rawCounty.toLowerCase().includes('mandal') || rawCounty.toLowerCase().includes('taluk') ? rawCounty : '') || suburb || '';
+  const village = a.village || hamlet || a.town || a.city || area || '';
 
   const country = a.country || 'India';
   const address = data.display_name || '';
@@ -218,6 +215,7 @@ function extractNominatimAddressComponents(data: any, lat: number, lng: number):
     city,
     state,
     area,
+    nearbyArea,
     district,
     mandal,
     village,
@@ -529,13 +527,6 @@ export async function reverseGeocodeAddressDetails(
  * (Street, Door/House No, Area, Mandal, Village, District, City, State, Pincode)
  */
 export function formatUberRapidoAddress(details: ReverseGeocodeDetails): string {
-  // If we already have a detailed display_name from Nominatim or formatted_address from Google:
-  if (details.address && details.address.includes(',')) {
-    // Clean redundant trailing ", India" for cleaner Uber-like display
-    return details.address.replace(/,\s*India$/i, '').trim();
-  }
-
-  // Construct from specific structural components
   const parts: string[] = [];
   const house = details.houseNumber || details.streetNumber || '';
   const street = details.street || '';
@@ -545,31 +536,43 @@ export function formatUberRapidoAddress(details: ReverseGeocodeDetails): string 
     parts.push(house || street);
   }
 
+  if (details.area && !parts.some(p => p.toLowerCase().includes(details.area!.toLowerCase()))) {
+    parts.push(details.area);
+  }
+
+  if (details.nearbyArea && !parts.some(p => p.toLowerCase().includes(details.nearbyArea!.toLowerCase()))) {
+    parts.push(details.nearbyArea);
+  }
+
   if (details.village && !parts.some(p => p.toLowerCase().includes(details.village!.toLowerCase()))) {
     parts.push(details.village);
   }
 
-  if (details.area && !parts.some(p => p.toLowerCase().includes(details.area.toLowerCase()))) {
-    parts.push(details.area);
+  if (details.city && !parts.some(p => p.toLowerCase().includes(details.city!.toLowerCase()))) {
+    parts.push(details.city);
   }
 
   if (details.mandal && !parts.some(p => p.toLowerCase().includes(details.mandal!.toLowerCase()))) {
-    parts.push(`${details.mandal} Mandal`);
+    parts.push(details.mandal.toLowerCase().includes('mandal') ? details.mandal : `${details.mandal} Mandal`);
   }
 
-  if (details.district && details.city && details.district.toLowerCase() !== details.city.toLowerCase()) {
-    parts.push(`${details.city}, ${details.district} District`);
-  } else if (details.city) {
-    parts.push(details.city);
-  } else if (details.district) {
-    parts.push(details.district);
+  if (details.district && !parts.some(p => p.toLowerCase().includes(details.district!.toLowerCase()))) {
+    parts.push(details.district.toLowerCase().includes('district') ? details.district : `${details.district} District`);
   }
 
   if (details.state) {
     parts.push(details.pinCode ? `${details.state} - ${details.pinCode}` : details.state);
+  } else if (details.pinCode) {
+    parts.push(details.pinCode);
   }
 
-  return parts.filter(Boolean).join(', ');
+  const structured = parts.filter(Boolean).join(', ');
+  if (structured.length >= 6) return structured;
+
+  if (details.address && details.address.includes(',')) {
+    return details.address.replace(/,\s*India$/i, '').trim();
+  }
+  return structured || details.city || 'Current Location';
 }
 
 /**

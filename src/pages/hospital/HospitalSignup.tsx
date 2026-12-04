@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useHospital } from '../../context/HospitalContext';
 import { Activity, Eye, EyeOff, AlertCircle, ArrowRight, Building2, Shield, CheckCircle2, Banknote } from 'lucide-react';
 import { OTPModal } from '../../components/common/OTPModal';
-import { HOSPITAL_CATEGORIES } from '../../utils/hospitalCategories';
+import { HOSPITAL_CATEGORIES, type HospitalCategoryOption } from '../../utils/hospitalCategories';
 
 export const HospitalSignup: React.FC = () => {
   const { updateHospitalProfile, hospitalLogin } = useHospital();
@@ -11,8 +11,20 @@ export const HospitalSignup: React.FC = () => {
 
   const [step, setStep] = useState<1 | 2>(1);
   const [hospName, setHospName] = useState('');
+  const [categoryOptions, setCategoryOptions] = useState<HospitalCategoryOption[]>(HOSPITAL_CATEGORIES);
   const [category, setCategory] = useState('Multi Speciality');
   const [customCategory, setCustomCategory] = useState('');
+
+  useEffect(() => {
+    fetch('/api/hospital-categories')
+      .then(r => r.json())
+      .then(data => {
+        if (data?.success && Array.isArray(data.categories) && data.categories.length > 0) {
+          setCategoryOptions(data.categories);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [city, setCity] = useState('Bengaluru');
@@ -266,7 +278,7 @@ export const HospitalSignup: React.FC = () => {
                     onChange={e => setCategory(e.target.value)}
                     className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500 bg-slate-50"
                   >
-                    {HOSPITAL_CATEGORIES.map(opt => (
+                    {categoryOptions.map(opt => (
                       <option key={opt.value} value={opt.value}>{opt.label}</option>
                     ))}
                     <option value="Other">Other (Specify Manually)</option>

@@ -540,6 +540,7 @@ const AppContent: React.FC = () => {
           <Route path="/admin/banners" element={<AdminGuard><AdminDashboard initialTab="banners" /></AdminGuard>} />
           <Route path="/admin/ads-inquiries" element={<AdminGuard><AdminDashboard initialTab="ads-inquiries" /></AdminGuard>} />
           <Route path="/admin/payouts" element={<AdminGuard><AdminDashboard initialTab="hospital-payouts" /></AdminGuard>} />
+          <Route path="/admin/categories" element={<AdminGuard><AdminDashboard initialTab="categories" /></AdminGuard>} />
 
           {/* Patient Login & Hospital Panel routes */}
           <Route 

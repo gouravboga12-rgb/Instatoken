@@ -168,5 +168,18 @@ CREATE TABLE IF NOT EXISTS location_banners (
 );
 
 CREATE INDEX IF NOT EXISTS idx_banners_status ON location_banners (status);
+
+-- ─── Hospital Categories / Types Catalog ─────────────────────────────────────
+CREATE TABLE IF NOT EXISTS hospital_categories (
+    id VARCHAR(100) PRIMARY KEY,
+    value VARCHAR(150) NOT NULL UNIQUE,
+    label VARCHAR(200) NOT NULL,
+    aliases JSONB DEFAULT '[]',
+    icon VARCHAR(32) DEFAULT '🏥',
+    active BOOLEAN DEFAULT TRUE,
+    sort_order INTEGER DEFAULT 100,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
 CREATE INDEX IF NOT EXISTS idx_banners_geo ON location_banners (target_level, state, district, mandal, village);
 

@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useHospital } from '../../context/HospitalContext';
 import { geocodeLocation, reverseGeocodeAddressDetails } from '../../utils/googleMaps';
 import { broadcastGlobalSync } from '../../utils/syncBus';
-import { HOSPITAL_CATEGORIES } from '../../utils/hospitalCategories';
+import { HOSPITAL_CATEGORIES, type HospitalCategoryOption } from '../../utils/hospitalCategories';
 import {
   Building2, Save, Check, MapPin, Layers, Compass,
   ExternalLink, Sparkles, Loader2, Upload, ImageIcon, Phone,
@@ -82,6 +82,19 @@ export const HospitalSettings: React.FC = () => {
   const [payoutSaving, setPayoutSaving] = useState(false);
   const [payoutSuccess, setPayoutSuccess] = useState('');
   const [payoutError, setPayoutError] = useState('');
+
+  // Dynamic Hospital Categories loaded from backend
+  const [categoryOptions, setCategoryOptions] = useState<HospitalCategoryOption[]>(HOSPITAL_CATEGORIES);
+  useEffect(() => {
+    fetch('/api/hospital-categories')
+      .then(r => r.json())
+      .then(data => {
+        if (data?.success && Array.isArray(data.categories) && data.categories.length > 0) {
+          setCategoryOptions(data.categories);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Load payout settings on mount
   useEffect(() => {
@@ -491,7 +504,8 @@ export const HospitalSettings: React.FC = () => {
     }
     const lat = parseFloat(form.lat) || 12.9348;
     const lng = parseFloat(form.lng) || 77.6189;
-    const updated = { ...form, id: hospitalProfile?.id, lat, lng };
+    const resolvedType = (form.type || 'Multi Speciality').trim();
+    const updated = { ...form, type: resolvedType, category: resolvedType, id: hospitalProfile?.id, lat, lng };
     // updateHospitalProfile calls updateHospital in AppContext → propagates globally
     updateHospitalProfile(updated);
 
@@ -800,16 +814,16 @@ export const HospitalSettings: React.FC = () => {
                   <div>
                     <label className={labelCls}>Hospital Category / Type</label>
                     <select
-                      value={HOSPITAL_CATEGORIES.some(c => c.value === form.type) ? form.type : 'Other'}
+                      value={categoryOptions.some(c => c.value === form.type) ? form.type : 'Other'}
                       onChange={e => setForm({ ...form, type: e.target.value === 'Other' ? '' : e.target.value })}
                       className={inputCls}
                     >
-                      {HOSPITAL_CATEGORIES.map(opt => (
+                      {categoryOptions.map(opt => (
                         <option key={opt.value} value={opt.value}>{opt.label}</option>
                       ))}
                       <option value="Other">Other (Custom)</option>
                     </select>
-                    {!HOSPITAL_CATEGORIES.some(c => c.value === form.type) && (
+                    {!categoryOptions.some(c => c.value === form.type) && (
                       <input
                         type="text"
                         value={form.type}
