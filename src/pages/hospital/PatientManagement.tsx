@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useHospital } from '../../context/HospitalContext';
 import type { PatientRecord } from '../../context/HospitalContext';
 import { resolveAvatarSrc, getInitialsAvatarUrl } from '../../utils/avatarUpload';
+import { getISTDateOffset, normalizeDateToIST } from '../../utils/timeZone';
 import {
   Search, Plus, Calendar, User, Phone, MapPin, ShieldAlert, FileText,
   Stethoscope, Users, CheckCircle2, Clock, Ticket,
@@ -43,7 +44,7 @@ export const PatientManagement: React.FC = () => {
   const [quickTokenDoctorId, setQuickTokenDoctorId] = useState(doctors[0]?.id || '');
   const [quickTokenSession, setQuickTokenSession] = useState<'morning' | 'afternoon' | 'evening'>('morning');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getISTDateOffset(0);
 
   // Refresh patients from backend on demand
   const handleRefresh = async () => {
@@ -83,13 +84,13 @@ export const PatientManagement: React.FC = () => {
       if (selectedStatusFilter !== 'all') {
         const patientTokens = tokens.filter(t => t.patientPhone === p.phone);
         if (selectedStatusFilter === 'today') {
-          const hasToday = patientTokens.some(t => t.bookingDate === todayStr);
+          const hasToday = patientTokens.some(t => normalizeDateToIST(t.bookingDate) === todayStr);
           if (!hasToday) return false;
         } else if (selectedStatusFilter === 'completed') {
           const hasCompleted = patientTokens.some(t => t.status === 'completed');
           if (!hasCompleted) return false;
         } else if (selectedStatusFilter === 'waiting') {
-          const hasWaiting = patientTokens.some(t => ['booked', 'waiting', 'checked-in', 'in-cabin'].includes(t.status));
+          const hasWaiting = patientTokens.some(t => ['pending_assignment', 'booked', 'waiting', 'checked-in', 'in-cabin', 'calling', 'arrived', 'in-consultation'].includes(t.status));
           if (!hasWaiting) return false;
         }
       }

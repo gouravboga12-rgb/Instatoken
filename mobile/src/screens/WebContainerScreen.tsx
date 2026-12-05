@@ -81,23 +81,6 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
       backAction
     );
 
-    // Listen for foreground FCM push arrival in Patient mode and speak call announcement
-    const receivedSub = Notifications.addNotificationReceivedListener(notification => {
-      if (role === 'hospital') return;
-      const data: any = notification?.request?.content?.data || {};
-      if (data?.type === 'TOKEN_CALLED') {
-        try {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-          const tok = data.tokenNo || '';
-          const doc = String(data.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
-          Speech.speak(`Token ${tok}, Doctor ${doc} is calling.`, {
-            language: 'en-IN',
-            rate: 0.95,
-          });
-        } catch (e) {}
-      }
-    });
-
     // Listen for notification taps to route patient to appointment pass
     const responseSub = Notifications.addNotificationResponseReceivedListener(response => {
       const data = response.notification.request.content.data;
@@ -112,7 +95,6 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
 
     return () => {
       backHandler.remove();
-      receivedSub.remove();
       responseSub.remove();
     };
   }, [canGoBack]);
@@ -120,7 +102,8 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
   const registerPushToken = async (
     patientPhone?: string,
     patientTokenId?: string,
-    clientRole: 'patient' | 'hospital' = 'patient'
+    clientRole: 'patient' | 'hospital' = 'patient',
+    hospitalId?: string
   ) => {
     try {
       const { status } = await Notifications.getPermissionsAsync();
@@ -132,6 +115,7 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
             fcmToken,
             phone: clientRole === 'patient' ? patientPhone || undefined : undefined,
             tokenId: clientRole === 'patient' ? patientTokenId || undefined : undefined,
+            hospitalId: clientRole === 'hospital' ? hospitalId || undefined : undefined,
             platform: Platform.OS,
             role: clientRole,
           });
@@ -264,7 +248,7 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
         await registerPushToken(data.phone, data.tokenId, 'patient');
       } else if (data.type === 'HOSPITAL_LOGGED_IN') {
         await AsyncStorage.setItem('saved_active_role', 'hospital');
-        await registerPushToken(undefined, undefined, 'hospital');
+        await registerPushToken(undefined, undefined, 'hospital', data.hospitalId);
       } else if (data.type === 'SHARE') {
         try {
           await Share.share({
