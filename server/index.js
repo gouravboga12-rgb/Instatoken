@@ -8430,23 +8430,25 @@ app.get('/api/reverse-geocode', async (req, res) => {
     return res.json(cached.payload);
   }
 
-  const key = process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyAhzBf_hSAowF38zm2v7Kow0tbCLOy2l0c';
-  try {
-    const gRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${key}`);
-    const gData = await gRes.json();
-    if (gData.status === 'OK' && gData.results && gData.results.length > 0) {
-      // Pick the most detailed street_address/premise/sublocality result rather than a generic plus_code
-      const best =
-        gData.results.find(r => r.types?.some(t => ['street_address', 'premise', 'subpremise'].includes(t))) ||
-        gData.results.find(r => r.types?.some(t => ['route', 'sublocality_level_2', 'sublocality_level_1', 'neighborhood'].includes(t))) ||
-        gData.results.find(r => !r.types?.includes('plus_code')) ||
-        gData.results[0];
-      const payload = { success: true, result: best };
-      reverseGeoCache.set(cacheKey, { ts: Date.now(), payload });
-      return res.json(payload);
+  const key = process.env.GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY || '';
+  if (key) {
+    try {
+      const gRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${key}`);
+      const gData = await gRes.json();
+      if (gData.status === 'OK' && gData.results && gData.results.length > 0) {
+        // Pick the most detailed street_address/premise/sublocality result rather than a generic plus_code
+        const best =
+          gData.results.find(r => r.types?.some(t => ['street_address', 'premise', 'subpremise'].includes(t))) ||
+          gData.results.find(r => r.types?.some(t => ['route', 'sublocality_level_2', 'sublocality_level_1', 'neighborhood'].includes(t))) ||
+          gData.results.find(r => !r.types?.includes('plus_code')) ||
+          gData.results[0];
+        const payload = { success: true, result: best };
+        reverseGeoCache.set(cacheKey, { ts: Date.now(), payload });
+        return res.json(payload);
+      }
+    } catch (err) {
+      console.warn('Server reverse-geocode error:', err.message);
     }
-  } catch (err) {
-    console.warn('Server reverse-geocode error:', err.message);
   }
 
   // Fallback to high-detail Nominatim OpenStreetMap (Rapido/Zomato style)
@@ -8516,15 +8518,17 @@ app.get('/api/geocode', async (req, res) => {
   if (!queryParam) {
     return res.status(400).json({ success: false, message: 'query parameter required' });
   }
-  const key = process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyAhzBf_hSAowF38zm2v7Kow0tbCLOy2l0c';
-  try {
-    const gRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(queryParam)}&key=${key}`);
-    const gData = await gRes.json();
-    if (gData.status === 'OK' && gData.results && gData.results.length > 0) {
-      return res.json({ success: true, result: gData.results[0] });
+  const key = process.env.GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY || '';
+  if (key) {
+    try {
+      const gRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(queryParam)}&key=${key}`);
+      const gData = await gRes.json();
+      if (gData.status === 'OK' && gData.results && gData.results.length > 0) {
+        return res.json({ success: true, result: gData.results[0] });
+      }
+    } catch (err) {
+      console.warn('Server geocode error:', err.message);
     }
-  } catch (err) {
-    console.warn('Server geocode error:', err.message);
   }
   res.json({ success: false });
 });
