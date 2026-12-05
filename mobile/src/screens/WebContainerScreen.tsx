@@ -81,6 +81,23 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
       backAction
     );
 
+    // Listen for foreground FCM push arrival in Patient mode and speak call announcement
+    const receivedSub = Notifications.addNotificationReceivedListener(notification => {
+      if (role === 'hospital') return;
+      const data: any = notification?.request?.content?.data || {};
+      if (data?.type === 'TOKEN_CALLED') {
+        try {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          const tok = data.tokenNo || '';
+          const doc = String(data.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
+          Speech.speak(`Token ${tok}, Doctor ${doc} is calling.`, {
+            language: 'en-IN',
+            rate: 0.95,
+          });
+        } catch (e) {}
+      }
+    });
+
     // Listen for notification taps to route patient to appointment pass
     const responseSub = Notifications.addNotificationResponseReceivedListener(response => {
       const data = response.notification.request.content.data;
@@ -95,6 +112,7 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
 
     return () => {
       backHandler.remove();
+      receivedSub.remove();
       responseSub.remove();
     };
   }, [canGoBack]);

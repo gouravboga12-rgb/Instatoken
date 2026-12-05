@@ -25,6 +25,8 @@ export const PatientCallAlertBanner: React.FC = () => {
   const [bannerOffsetX, setBannerOffsetX] = useState(0);
   const [bannerDragging, setBannerDragging] = useState(false);
   const swipeStartRef = useRef<{ x: number; y: number; locked: 'h' | 'v' | null } | null>(null);
+  const lastTriggeredKeyRef = useRef<string>('');
+  const repeatVoiceTimerRef = useRef<any>(null);
 
   const getDismissKey = (payload: CallAlertPayload) => `dismissed_call_${payload.tokenId}_${payload.calledAt || 'active'}`;
 
@@ -73,16 +75,20 @@ export const PatientCallAlertBanner: React.FC = () => {
       return;
     }
 
-    // Check if user already dismissed this specific call event
+    const callKey = getDismissKey(payload);
+    // Deduplicate identical event fired from both AppContext sync bus and local socket
+    if (lastTriggeredKeyRef.current === callKey) {
+      return;
+    }
+
+    // Check if user already dismissed this specific call event (same calledAt)
     try {
-      if (
-        localStorage.getItem(getDismissKey(payload)) === 'true' ||
-        localStorage.getItem(`dismissed_call_${payload.tokenId}`) === 'true'
-      ) {
+      if (localStorage.getItem(callKey) === 'true') {
         return;
       }
     } catch (e) {}
 
+    lastTriggeredKeyRef.current = callKey;
     setActiveCall(payload);
 
     // Play chime + voice announcement strictly for this target patient
@@ -102,13 +108,23 @@ export const PatientCallAlertBanner: React.FC = () => {
         navigator.vibrate([350, 150, 350, 150, 450]);
       }
     } catch (e) { }
+
+    // Single gentle follow-up chime/voice after 4s if banner hasn't been dismissed
+    if (repeatVoiceTimerRef.current) clearTimeout(repeatVoiceTimerRef.current);
+    repeatVoiceTimerRef.current = setTimeout(() => {
+      try {
+        if (localStorage.getItem(callKey) !== 'true') {
+          playPatientCallSoundAndVoice(payload);
+        }
+      } catch (e) {}
+    }, 4000);
   };
 
   const handleDismiss = () => {
+    if (repeatVoiceTimerRef.current) clearTimeout(repeatVoiceTimerRef.current);
     if (activeCall) {
       try {
         localStorage.setItem(getDismissKey(activeCall), 'true');
-        localStorage.setItem(`dismissed_call_${activeCall.tokenId}`, 'true');
       } catch (e) {}
     }
     setBannerOffsetX(0);
@@ -225,6 +241,7 @@ export const PatientCallAlertBanner: React.FC = () => {
     }
 
     return () => {
+      if (repeatVoiceTimerRef.current) clearTimeout(repeatVoiceTimerRef.current);
       unsubscribeSync();
       if (socket) socket.disconnect();
     };
