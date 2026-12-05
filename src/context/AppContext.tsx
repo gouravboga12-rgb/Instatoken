@@ -1429,6 +1429,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const onManagementRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
         if (myPhone && !onManagementRoute) {
           socket.emit('join_patient', { phone: myPhone });
+          try {
+            (window as any).ReactNativeWebView?.postMessage(JSON.stringify({
+              type: 'REGISTER_PUSH',
+              phone: myPhone,
+              role: 'patient'
+            }));
+          } catch (e) {}
         }
       });
 

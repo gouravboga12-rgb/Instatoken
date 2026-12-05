@@ -105,6 +105,20 @@ async function sendFcmCallingAlert(phone, tokenId, callPayload) {
 
     const response = await admin.messaging().sendEachForMulticast(message);
     console.log(`📲 [FCM] Sent doctor calling push to ${response.successCount}/${tokenList.length} device(s) for patient ${cleanPhone}`);
+    if (response.failureCount > 0 && Array.isArray(response.responses)) {
+      const deadTokens = [];
+      response.responses.forEach((resp, idx) => {
+        if (!resp.success && resp.error) {
+          console.warn(`⚠️ [FCM] Token[${idx}] failed:`, resp.error.code, resp.error.message);
+          if (resp.error.code === 'messaging/registration-token-not-registered' || resp.error.code === 'messaging/invalid-registration-token') {
+            deadTokens.push(tokenList[idx]);
+          }
+        }
+      });
+      if (deadTokens.length > 0 && isDbConnected) {
+        query(`DELETE FROM fcm_tokens WHERE token = ANY($1::text[])`, [deadTokens]).catch(() => {});
+      }
+    }
   } catch (err) {
     console.warn('⚠️ [FCM] Send push error:', err.message);
   }
@@ -4483,8 +4497,8 @@ app.post('/api/notifications/register-token', async (req, res) => {
         INSERT INTO fcm_tokens (token, phone, token_id, hospital_id, platform, role, updated_at)
         VALUES ($1, $2, $3, $4, $5, $6, NOW())
         ON CONFLICT (token) DO UPDATE SET
-          phone = EXCLUDED.phone,
-          token_id = EXCLUDED.token_id,
+          phone = CASE WHEN EXCLUDED.role = 'hospital' THEN NULL ELSE COALESCE(EXCLUDED.phone, fcm_tokens.phone) END,
+          token_id = CASE WHEN EXCLUDED.role = 'hospital' THEN NULL ELSE COALESCE(EXCLUDED.token_id, fcm_tokens.token_id) END,
           hospital_id = EXCLUDED.hospital_id,
           platform = EXCLUDED.platform,
           role = EXCLUDED.role,
