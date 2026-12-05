@@ -16,6 +16,7 @@ import { WebView } from 'react-native-webview';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { GOOGLE_WEB_CLIENT_ID } from '../context/AuthContext';
 import * as Haptics from 'expo-haptics';
+import * as Speech from 'expo-speech';
 import * as Notifications from 'expo-notifications';
 import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -89,8 +90,8 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
       }
     });
 
-    // Auto-register device push token with backend
-    registerPushToken();
+    // Auto-register device push token strictly with active portal role
+    registerPushToken(undefined, undefined, role === 'hospital' ? 'hospital' : 'patient');
 
     return () => {
       backHandler.remove();
@@ -259,8 +260,17 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
           Linking.openURL(data.url).catch(() => {});
         }
       } else if (data.type === 'HAPTIC_CHIME' || data.type === 'TOKEN_CALLED') {
+        if (role === 'hospital') return;
         try {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          if (data.payload) {
+            const tok = data.payload.tokenNo || '';
+            const doc = (data.payload.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
+            Speech.speak(`Token ${tok}, Doctor ${doc} is calling.`, {
+              language: 'en-IN',
+              rate: 0.95,
+            });
+          }
         } catch (e) {
           // ignore
         }

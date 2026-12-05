@@ -1426,7 +1426,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       socket.on('connect', () => {
-        if (myPhone) {
+        const onManagementRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
+        if (myPhone && !onManagementRoute) {
           socket.emit('join_patient', { phone: myPhone });
         }
       });
@@ -1488,8 +1489,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       socket.on('token_readmitted', ({ tokenId, token: readmittedTok }: { tokenId: string; token: any }) => {
         if (!readmittedTok) return;
+        const onManagementRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
         const targetPhone = String(readmittedTok.patientPhone || readmittedTok.phone || '').replace(/\D/g, '').slice(-10);
-        const matchesUser = Boolean(myPhone && targetPhone === myPhone);
+        const matchesUser = !onManagementRoute && Boolean(myPhone && targetPhone === myPhone);
 
         setAppointments(prev => {
           let matched = false;
@@ -1585,8 +1587,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Method 2: Real-time Manual Token Number Assigned by Hospital
       socket.on('token_number_assigned', (payload: any) => {
         if (!payload || !payload.tokenId) return;
+        const onManagementRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
         const targetPhone = String(payload.patientPhone || '').replace(/\D/g, '').slice(-10);
-        const matchesUser = !myPhone || !targetPhone || targetPhone === myPhone;
+        const matchesUser = !onManagementRoute && Boolean(myPhone && targetPhone && targetPhone === myPhone);
         const newTokNo = payload.tokenNumber ?? payload.tokenNo;
 
         setAppointments(prev => {

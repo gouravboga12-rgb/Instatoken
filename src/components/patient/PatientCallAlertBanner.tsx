@@ -28,7 +28,51 @@ export const PatientCallAlertBanner: React.FC = () => {
 
   const getDismissKey = (payload: CallAlertPayload) => `dismissed_call_${payload.tokenId}_${payload.calledAt || 'active'}`;
 
+  const playPatientCallSoundAndVoice = (payload: CallAlertPayload) => {
+    // 1. Crisp chime via Web Audio API
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        const notes = [659.25, 830.61, 987.77, 1318.51];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = ctx.currentTime + idx * 0.16;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.28, start);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.5);
+        });
+      }
+    } catch (e) {}
+
+    // 2. Voice announcement on browser/WebView for the called patient
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const tokNo = payload?.tokenNo || '';
+        const docClean = (payload?.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
+        const msg = new SpeechSynthesisUtterance(`Token ${tokNo}, Doctor ${docClean} is calling.`);
+        msg.rate = 0.95;
+        msg.lang = 'en-IN';
+        window.speechSynthesis.speak(msg);
+      }
+    } catch (e) {}
+  };
+
   const triggerAlertSequence = (payload: CallAlertPayload) => {
+    if (typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'))) {
+      return;
+    }
+
     // Check if user already dismissed this specific call event
     try {
       if (
@@ -41,7 +85,10 @@ export const PatientCallAlertBanner: React.FC = () => {
 
     setActiveCall(payload);
 
-    // Bridge to native Android/iOS app via WebView (triggers device haptic vibration)
+    // Play chime + voice announcement strictly for this target patient
+    playPatientCallSoundAndVoice(payload);
+
+    // Bridge to native Android/iOS app via WebView (triggers haptic + native Speech)
     try {
       (window as any).ReactNativeWebView?.postMessage(JSON.stringify({
         type: 'TOKEN_CALLED',

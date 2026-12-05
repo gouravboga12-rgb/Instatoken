@@ -11,7 +11,6 @@ import {
   Wallet, CreditCard, Banknote, UserCheck, UserX, ShieldCheck
 } from 'lucide-react';
 import { TokenPaymentModal } from '../../components/hospital/TokenPaymentModal';
-import { broadcastGlobalSync } from '../../utils/syncBus';
 import { getNowIST, getISTDateOffset, normalizeDateToIST, formatISTShortDate, isSessionExpiredInIST } from '../../utils/timeZone';
 import { resolveAvatarSrc, getInitialsAvatarUrl } from '../../utils/avatarUpload';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
@@ -1181,42 +1180,6 @@ const WalkInGenerator: React.FC<{
       )}
     </div>
   );
-};
-
-// ─── Web Audio Dual-Chime Sound Generator ──────────────────────────────────
-const playCallingChime = () => {
-  try {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
-    const now = ctx.currentTime;
-
-    // Chime Note 1: E5 (659.25 Hz)
-    const osc1 = ctx.createOscillator();
-    const gain1 = ctx.createGain();
-    osc1.type = 'sine';
-    osc1.frequency.setValueAtTime(659.25, now);
-    gain1.gain.setValueAtTime(0.22, now);
-    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-    osc1.connect(gain1);
-    gain1.connect(ctx.destination);
-    osc1.start(now);
-    osc1.stop(now + 0.55);
-
-    // Chime Note 2: A5 (880 Hz) - pleasant chime interval
-    const osc2 = ctx.createOscillator();
-    const gain2 = ctx.createGain();
-    osc2.type = 'sine';
-    osc2.frequency.setValueAtTime(880, now + 0.26);
-    gain2.gain.setValueAtTime(0.28, now + 0.26);
-    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
-    osc2.connect(gain2);
-    gain2.connect(ctx.destination);
-    osc2.start(now + 0.26);
-    osc2.stop(now + 0.85);
-  } catch (err) {
-    console.warn('Could not play calling chime:', err);
-  }
 };
 
 // ─── Call Confirmation Modal Component ─────────────────────────────────────
@@ -2445,11 +2408,9 @@ const TokenTable: React.FC<{
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                playCallingChime();
-                              }}
+                              onClick={() => callPatientToken(t.id)}
                               className="p-1.5 text-amber-600 hover:bg-amber-50 border border-amber-300 rounded-lg cursor-pointer"
-                              title="Re-play calling sound chime"
+                              title="Re-call patient (alerts patient device only)"
                             >
                               <Volume2 size={13} />
                             </button>
@@ -2586,21 +2547,12 @@ const TokenTable: React.FC<{
           </table>
         </div>
 
-        {/* Calling Confirmation Sound Modal */}
+        {/* Calling Confirmation Modal (silent on Hospital Panel; alerts only target patient) */}
         {callConfirmToken && (
           <CallConfirmationModal
             token={callConfirmToken}
             onConfirm={() => {
-              playCallingChime();
               callPatientToken(callConfirmToken.id);
-              broadcastGlobalSync('HOSPITAL_TOKEN_CALLED', {
-                tokenNo: callConfirmToken.tokenNo,
-                patientName: callConfirmToken.patientName,
-                patientPhone: callConfirmToken.patientPhone || (callConfirmToken as any).phone,
-                doctorName: callConfirmToken.doctorName,
-                hospitalName: hospitalProfile?.name,
-                hospitalId: callConfirmToken.hospitalId
-              });
               setCallConfirmToken(null);
             }}
             onClose={() => setCallConfirmToken(null)}

@@ -58,7 +58,7 @@ async function sendFcmCallingAlert(phone, tokenId, callPayload) {
     if (isDbConnected) {
       try {
         const dbRes = await query(
-          `SELECT token FROM fcm_tokens WHERE (phone IS NOT NULL AND phone = $1) OR (token_id IS NOT NULL AND token_id = $2)`,
+          `SELECT token FROM fcm_tokens WHERE (role IS NULL OR role = 'patient') AND ((phone IS NOT NULL AND phone = $1) OR (token_id IS NOT NULL AND token_id = $2))`,
           [cleanPhone || 'invalid_phone', cleanTokenId || 'invalid_token']
         );
         dbRes.rows.forEach(r => tokens.add(r.token));
@@ -125,7 +125,7 @@ async function sendPatientFcmPush(phone, tokenId, title, body, dataPayload = {})
     if (isDbConnected) {
       try {
         const dbRes = await query(
-          `SELECT token FROM fcm_tokens WHERE (phone IS NOT NULL AND phone = $1) OR (token_id IS NOT NULL AND token_id = $2)`,
+          `SELECT token FROM fcm_tokens WHERE (role IS NULL OR role = 'patient') AND ((phone IS NOT NULL AND phone = $1) OR (token_id IS NOT NULL AND token_id = $2))`,
           [cleanPhone || 'invalid_phone', cleanTokenId || 'invalid_token']
         );
         dbRes.rows.forEach(r => tokens.add(r.token));
