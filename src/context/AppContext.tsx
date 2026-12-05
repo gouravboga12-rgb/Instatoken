@@ -959,7 +959,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             return myPhones.length > 0 && myPhones.includes(aPhone);
           });
 
-          if (activeCalling) {
+          const isMgmtRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
+          if (activeCalling && !isMgmtRoute) {
             const rawDoc = activeCalling.doctorName || 'Doctor';
             const cleanDoc = rawDoc.replace(/^Dr\.?\s*/i, '');
             const notifId = `notif-call-${activeCalling.id}`;
