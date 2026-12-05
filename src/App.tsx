@@ -349,24 +349,8 @@ const AppContent: React.FC = () => {
     !location.pathname.startsWith('/hospitals')
   ) || isAdminRoute;
 
-  // App load Splash Screen state - ONLY for customer/patient entry, under 1s (400ms)
-  const [showSplash, setShowSplash] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const path = window.location.pathname;
-    const isMgmt = (
-      path === '/login' ||
-      path === '/signin' ||
-      path.startsWith('/hospital/') ||
-      path === '/hospital' ||
-      path.startsWith('/hospital-login') ||
-      path.startsWith('/hospital-signup') ||
-      path.startsWith('/admin')
-    ) && !path.startsWith('/hospital-details') && !path.startsWith('/hospitals');
-    if (isMgmt) {
-      return false;
-    }
-    return !sessionStorage.getItem('insta_splash_viewed');
-  });
+  // Splash Screen shows ONLY immediately after a patient logs in (never on notification/deep-link entry)
+  const [showSplash, setShowSplash] = useState<boolean>(false);
 
   // Onboarding completion state
   const [onboarded, setOnboarded] = useState<boolean>(() => {
@@ -425,9 +409,11 @@ const AppContent: React.FC = () => {
   if (!user && !isManagementRoute && !isConfirmationRoute && !isLegalRoute && !isAuthRoute) {
     return (
       <Login 
-        onSuccess={() => {
-          try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
-          setShowSplash(true);
+        onSuccess={(method) => {
+          if (method === 'otp') {
+            try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
+            setShowSplash(true);
+          }
           const params = new URLSearchParams(window.location.search);
           const redirectUrl = params.get('redirect') || '/';
           navigate(redirectUrl, { replace: true });
@@ -548,9 +534,11 @@ const AppContent: React.FC = () => {
             path="/signin" 
             element={
               <Login 
-                onSuccess={() => {
-                  try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
-                  setShowSplash(true);
+                onSuccess={(method) => {
+                  if (method === 'otp') {
+                    try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
+                    setShowSplash(true);
+                  }
                   const params = new URLSearchParams(window.location.search);
                   const redirectUrl = params.get('redirect') || '/';
                   navigate(redirectUrl, { replace: true });
@@ -562,9 +550,11 @@ const AppContent: React.FC = () => {
             path="/login" 
             element={
               <Login 
-                onSuccess={() => {
-                  try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
-                  setShowSplash(true);
+                onSuccess={(method) => {
+                  if (method === 'otp') {
+                    try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
+                    setShowSplash(true);
+                  }
                   const params = new URLSearchParams(window.location.search);
                   const redirectUrl = params.get('redirect') || '/';
                   navigate(redirectUrl, { replace: true });

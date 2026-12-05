@@ -10,7 +10,7 @@ import {
   Wallet, MapPin, AlertTriangle, CheckCircle2, X
 } from 'lucide-react';
 import { TokenPaymentModal } from '../../components/hospital/TokenPaymentModal';
-import { getNowIST, getISTDateOffset, normalizeDateToIST, formatISTShortDate, isSessionExpiredInIST } from '../../utils/timeZone';
+import { getNowIST, getISTDateOffset, normalizeDateToIST, formatISTShortDate, parseTimeToMinutes, isSessionExpiredInIST } from '../../utils/timeZone';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 
 export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorIdProp }) => {
@@ -155,13 +155,19 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
     ];
   }, [doctor]);
 
-  // Real-world ongoing session based on current IST clock time
+  // Real-world ongoing session based on this doctor's configured session timings in IST
   const currentOngoingSession = useMemo(() => {
     const mins = getNowIST().totalMinutes;
+    const matched = doctorSessions.find(s => {
+      const start = s.startTime ? parseTimeToMinutes(s.startTime) : 0;
+      const end = s.endTime ? parseTimeToMinutes(s.endTime) : 1440;
+      return mins >= start && mins < end;
+    });
+    if (matched) return matched.name.toLowerCase();
     if (mins < 13 * 60) return 'morning';
     if (mins < 17 * 60) return 'afternoon';
     return 'evening';
-  }, []);
+  }, [doctorSessions]);
 
   // Helper to check if token matches the active date filter (IST)
   const isDateMatching = (t: TokenRecord) => {

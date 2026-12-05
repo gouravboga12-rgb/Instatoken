@@ -309,6 +309,8 @@ const WalkInGenerator: React.FC<{
   const { docId: resolvedDocId, deptId: resolvedDeptId } = getInitialDoctorAndDept();
 
   const { dateStr: todayStr } = getNowIST();
+  const initialDocSessions = (doctors.find(d => d.id === resolvedDocId)?.sessions || []).filter(s => s.active !== false);
+  const initialMorningEnd = initialDocSessions.find(s => s.name.toLowerCase().includes('morn'))?.endTime || '01:00 PM';
 
   const [form, setForm] = useState({
     patientName: initialPatient?.name || '',
@@ -318,7 +320,7 @@ const WalkInGenerator: React.FC<{
     address: initialPatient?.address || '',
     departmentId: resolvedDeptId,
     doctorId: resolvedDocId,
-    session: (isSessionExpiredInIST('01:00 PM', todayStr) ? 'evening' : 'morning') as 'morning' | 'afternoon' | 'evening',
+    session: (isSessionExpiredInIST(initialMorningEnd, todayStr) ? 'evening' : 'morning') as 'morning' | 'afternoon' | 'evening',
     isRevisit: Boolean(initialPatient),
     selectedPatientUhid: initialPatient?.uhid || ''
   });
@@ -1266,25 +1268,28 @@ const ReadmissionModal: React.FC<{
 
   const [readmitDate, setReadmitDate] = useState<string>(todayIST);
 
-  const isMorningExpired = isSessionExpiredInIST('01:00 PM', readmitDate);
-  const isEveningExpired = isSessionExpiredInIST('09:00 PM', readmitDate);
-  const allSessionsExpiredToday = isMorningExpired && isEveningExpired && readmitDate === todayIST;
-
   const [selectedDoctorId, setSelectedDoctorId] = useState(() => {
     const isDocActive = activeDoctors.some(d => d.id === token.doctorId);
     return isDocActive ? token.doctorId : (activeDoctors[0]?.id || token.doctorId);
   });
 
+  const selectedDoctor = doctors.find(d => d.id === selectedDoctorId);
+  const docSessions = (selectedDoctor?.sessions || []).filter(s => s.active !== false);
+  const morningEndTime = docSessions.find(s => s.name.toLowerCase().includes('morn'))?.endTime || '01:00 PM';
+  const eveningEndTime = docSessions.find(s => s.name.toLowerCase().includes('even'))?.endTime || '09:00 PM';
+
+  const isMorningExpired = isSessionExpiredInIST(morningEndTime, readmitDate);
+  const isEveningExpired = isSessionExpiredInIST(eveningEndTime, readmitDate);
+  const allSessionsExpiredToday = isMorningExpired && isEveningExpired && readmitDate === todayIST;
+
   const [selectedSession, setSelectedSession] = useState<'morning' | 'afternoon' | 'evening'>(() => {
-    const morningEnded = isSessionExpiredInIST('01:00 PM', todayIST);
+    const morningEnded = isSessionExpiredInIST(morningEndTime, todayIST);
     if (morningEnded) return 'evening';
     return token.session === 'evening' ? 'evening' : 'morning';
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
-
-  const selectedDoctor = doctors.find(d => d.id === selectedDoctorId);
   const origFee = Number(token.consultationFee || 0);
   const targetFee = Number(selectedDoctor?.consultationFee || origFee);
   const feeDifference = Math.max(0, targetFee - origFee);
@@ -1880,6 +1885,20 @@ const TokenTable: React.FC<{
     const unvisitedTokensInView = filtered.filter(t => t.status !== 'completed' && t.status !== 'cancelled');
     const navigate = useNavigate();
     const confirm = useConfirm();
+    const handleMarkSingleUnvisited = async (tok: TokenRecord) => {
+      const ok = await confirm({
+        title: 'Mark Token as Unvisited?',
+        message: `Mark Token #${tok.tokenNo ?? 'Pending'} (${tok.patientName}) as Unvisited and move to the Unvisited Directory?`,
+        confirmText: 'Mark Unvisited',
+        cancelText: 'Cancel',
+        variant: 'warning'
+      });
+      if (ok) {
+        await markTokensUnvisited([tok.id]);
+        navigate('/hospital/tokens/unvisited');
+      }
+    };
+
     const handleRouteToUnvisited = async () => {
       if (unvisitedTokensInView.length === 0) {
         alert('No unvisited or pending tokens found to route in this view.');
@@ -2454,9 +2473,9 @@ const TokenTable: React.FC<{
                             </button>
                             <button
                               type="button"
-                              onClick={() => updateTokenStatus(t.id, 'not-visited')}
+                              onClick={() => handleMarkSingleUnvisited(t)}
                               className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-bold cursor-pointer"
-                              title="Patient left without consultation: not counted in revenue"
+                              title="Patient left without consultation: move to Unvisited Directory"
                             >
                               No-Show
                             </button>
@@ -2476,9 +2495,9 @@ const TokenTable: React.FC<{
                             </button>
                             <button
                               type="button"
-                              onClick={() => updateTokenStatus(t.id, 'not-visited')}
+                              onClick={() => handleMarkSingleUnvisited(t)}
                               className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-bold cursor-pointer"
-                              title="Did not visit today: exclude from revenue"
+                              title="Did not visit today: move to Unvisited Directory"
                             >
                               Not Visited
                             </button>

@@ -23,7 +23,7 @@ import { uploadProfilePhotoToS3 } from '../../utils/avatarUpload';
 import { useGoogleLogin } from '@react-oauth/google';
 
 interface LoginProps {
-  onSuccess: () => void;
+  onSuccess: (method?: 'otp' | 'google') => void;
 }
 
 const specializations = [
@@ -186,7 +186,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         return;
       }
 
-      onSuccess();
+      onSuccess('otp');
     } catch (err: any) {
       setError(err?.message || 'Invalid OTP code. Please check and try again.');
     } finally {
@@ -208,7 +208,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         const profile = await res.json();
         if (profile?.email) {
           await login(profile.email, 'google', profile.name || profile.given_name, true, profile);
-          onSuccess();
+          onSuccess('google');
         } else {
           setError('Could not retrieve email from Google profile.');
         }
@@ -235,7 +235,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         setError('');
         try {
           await login(profile.email, 'google', profile.name || profile.given_name, true, profile);
-          onSuccess();
+          onSuccess('google');
         } catch (err: any) {
           setError(err?.message || 'Native Google Sign-In failed.');
         } finally {
