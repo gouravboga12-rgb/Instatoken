@@ -8430,7 +8430,7 @@ app.get('/api/reverse-geocode', async (req, res) => {
     return res.json(cached.payload);
   }
 
-  const key = process.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyBxRr6Tj-K-hk1xpqp9ltZrAw5yiwv2Y6A';
+  const key = process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyAhzBf_hSAowF38zm2v7Kow0tbCLOy2l0c';
   try {
     const gRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${key}`);
     const gData = await gRes.json();
@@ -8516,7 +8516,7 @@ app.get('/api/geocode', async (req, res) => {
   if (!queryParam) {
     return res.status(400).json({ success: false, message: 'query parameter required' });
   }
-  const key = process.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyBxRr6Tj-K-hk1xpqp9ltZrAw5yiwv2Y6A';
+  const key = process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyAhzBf_hSAowF38zm2v7Kow0tbCLOy2l0c';
   try {
     const gRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(queryParam)}&key=${key}`);
     const gData = await gRes.json();
