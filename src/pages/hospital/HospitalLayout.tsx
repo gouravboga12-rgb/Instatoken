@@ -549,6 +549,18 @@ export const HospitalLayout: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (hospitalUser && (window as any).ReactNativeWebView) {
+      try {
+        (window as any).ReactNativeWebView.postMessage(JSON.stringify({
+          type: 'HOSPITAL_LOGGED_IN',
+          role: 'hospital',
+          hospitalId: hospitalUser.hospitalId
+        }));
+      } catch (e) {}
+    }
+  }, [hospitalUser?.hospitalId]);
+
   if (!hospitalUser) {
     return <HospitalLogin />;
   }
