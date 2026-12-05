@@ -25,8 +25,8 @@ export const PatientCallAlertBanner: React.FC = () => {
   const [bannerOffsetX, setBannerOffsetX] = useState(0);
   const [bannerDragging, setBannerDragging] = useState(false);
   const swipeStartRef = useRef<{ x: number; y: number; locked: 'h' | 'v' | null } | null>(null);
-  const lastTriggeredKeyRef = useRef<string>('');
-  const repeatVoiceTimerRef = useRef<any>(null);
+  const lastTriggeredRef = useRef<string>('');
+  const repeatTimerRef = useRef<any>(null);
 
   const getDismissKey = (payload: CallAlertPayload) => `dismissed_call_${payload.tokenId}_${payload.calledAt || 'active'}`;
 
@@ -56,16 +56,20 @@ export const PatientCallAlertBanner: React.FC = () => {
       }
     } catch (e) {}
 
-    // 2. Voice announcement on browser/WebView for the called patient
+    // 2. Voice announcement on browser/WebView for the called patient (delayed after cancel() so Chromium does not drop it)
     try {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
         const tokNo = payload?.tokenNo || '';
         const docClean = (payload?.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
-        const msg = new SpeechSynthesisUtterance(`Token ${tokNo}, Doctor ${docClean} is calling.`);
-        msg.rate = 0.95;
-        msg.lang = 'en-IN';
-        window.speechSynthesis.speak(msg);
+        setTimeout(() => {
+          try {
+            const msg = new SpeechSynthesisUtterance(`Token ${tokNo}, Doctor ${docClean} is calling.`);
+            msg.rate = 0.95;
+            msg.lang = 'en-IN';
+            window.speechSynthesis.speak(msg);
+          } catch (e) {}
+        }, 80);
       }
     } catch (e) {}
   };
@@ -76,19 +80,18 @@ export const PatientCallAlertBanner: React.FC = () => {
     }
 
     const callKey = getDismissKey(payload);
-    // Deduplicate identical event fired from both AppContext sync bus and local socket
-    if (lastTriggeredKeyRef.current === callKey) {
+    if (lastTriggeredRef.current === callKey) {
       return;
     }
 
-    // Check if user already dismissed this specific call event (same calledAt)
+    // Check if user already dismissed this exact call timestamp (do NOT block future re-calls)
     try {
       if (localStorage.getItem(callKey) === 'true') {
         return;
       }
     } catch (e) {}
 
-    lastTriggeredKeyRef.current = callKey;
+    lastTriggeredRef.current = callKey;
     setActiveCall(payload);
 
     // Play chime + voice announcement strictly for this target patient
@@ -102,26 +105,36 @@ export const PatientCallAlertBanner: React.FC = () => {
       }));
     } catch (e) {}
 
+    // Repeat once after 4s so the patient does not miss the voice call if screen just woke up
+    if (repeatTimerRef.current) clearTimeout(repeatTimerRef.current);
+    repeatTimerRef.current = setTimeout(() => {
+      try {
+        if (localStorage.getItem(callKey) === 'true') return;
+      } catch (e) {}
+      playPatientCallSoundAndVoice(payload);
+      try {
+        (window as any).ReactNativeWebView?.postMessage(JSON.stringify({
+          type: 'TOKEN_CALLED',
+          payload
+        }));
+      } catch (e) {}
+    }, 4000);
+
     // Haptic vibration on mobile browsers
     try {
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         navigator.vibrate([350, 150, 350, 150, 450]);
       }
     } catch (e) { }
-
-    // Single gentle follow-up chime/voice after 4s if banner hasn't been dismissed
-    if (repeatVoiceTimerRef.current) clearTimeout(repeatVoiceTimerRef.current);
-    repeatVoiceTimerRef.current = setTimeout(() => {
-      try {
-        if (localStorage.getItem(callKey) !== 'true') {
-          playPatientCallSoundAndVoice(payload);
-        }
-      } catch (e) {}
-    }, 4000);
   };
 
   const handleDismiss = () => {
-    if (repeatVoiceTimerRef.current) clearTimeout(repeatVoiceTimerRef.current);
+    if (repeatTimerRef.current) clearTimeout(repeatTimerRef.current);
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch (e) {}
     if (activeCall) {
       try {
         localStorage.setItem(getDismissKey(activeCall), 'true');
@@ -241,8 +254,8 @@ export const PatientCallAlertBanner: React.FC = () => {
     }
 
     return () => {
-      if (repeatVoiceTimerRef.current) clearTimeout(repeatVoiceTimerRef.current);
       unsubscribeSync();
+      if (repeatTimerRef.current) clearTimeout(repeatTimerRef.current);
       if (socket) socket.disconnect();
     };
   }, [user?.phone]);

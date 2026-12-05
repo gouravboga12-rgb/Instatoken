@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
+import * as Speech from 'expo-speech';
+import * as Haptics from 'expo-haptics';
 import { AuthProvider } from './src/context/AuthContext';
 import { SocketProvider } from './src/context/SocketContext';
 import { AppProvider } from './src/context/AppContext';
@@ -36,6 +38,26 @@ export default function App() {
 
     // Request notification permission on Android 13+ & iOS
     Notifications.requestPermissionsAsync().catch(() => {});
+
+    // Speak & vibrate natively whenever a TOKEN_CALLED FCM push arrives in foreground/active app
+    const recvSub = Notifications.addNotificationReceivedListener((notif) => {
+      try {
+        const data: any = notif?.request?.content?.data;
+        if (data && data.type === 'TOKEN_CALLED') {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+          const tok = data.tokenNo || '';
+          const doc = String(data.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
+          Speech.speak(`Token ${tok}, Doctor ${doc} is calling.`, {
+            language: 'en-IN',
+            rate: 0.95,
+          });
+        }
+      } catch (e) {}
+    });
+
+    return () => {
+      recvSub.remove();
+    };
   }, []);
 
   return (
