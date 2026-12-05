@@ -1437,6 +1437,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               role: 'patient'
             }));
           } catch (e) {}
+          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default' && !(window as any).ReactNativeWebView) {
+            try { Notification.requestPermission().catch(() => {}); } catch (e) {}
+          }
         }
       });
 
@@ -1489,6 +1492,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 : a
             )
           );
+
+          // External browser/desktop OS Notification when permission is granted
+          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted' && !(window as any).ReactNativeWebView) {
+            try {
+              const extNotif = new Notification(`🔔 Token #${callPayload.tokenNo} — Doctor is Calling!`, {
+                body: `Dr. ${cleanDoc} at ${callPayload.hospitalName || 'Hospital'} is calling Token #${callPayload.tokenNo}. Please proceed to the cabin.`,
+                icon: '/favicon.png',
+                tag: `token-call-${callPayload.tokenId || callPayload.tokenNo}`,
+                requireInteraction: true
+              });
+              extNotif.onclick = () => {
+                try { window.focus(); extNotif.close(); } catch (e) {}
+              };
+            } catch (e) {}
+          }
 
           // Broadcast to global bus for banner trigger
           broadcastGlobalSync('TOKEN_CALLED', callPayload);

@@ -62,6 +62,14 @@
     },
     "plugins": [
       [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/doctor_calling.wav"
+          ]
+        }
+      ],
+      [
         "@react-native-google-signin/google-signin"
       ],
       [
