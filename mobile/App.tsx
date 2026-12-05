@@ -23,13 +23,13 @@ export default function App() {
   useEffect(() => {
     // Configure high-priority Android notification channel for Doctor Calling
     if (Platform.OS === 'android') {
-      Notifications.setNotificationChannelAsync('doctor-calling-v2', {
+      Notifications.setNotificationChannelAsync('doctor-calling', {
         name: 'Doctor Calling & Turn Alerts',
         description: 'Loud alert and vibration when doctor calls your token',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 500, 200, 500, 200, 600],
         lightColor: '#0055FE',
-        sound: 'doctor_calling.wav',
+        sound: 'default',
         enableVibrate: true,
         lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
         bypassDnd: true,

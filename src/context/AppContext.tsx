@@ -1465,7 +1465,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (myPhone && targetPhone === myPhone) {
           const rawDoc = callPayload.doctorName || 'Doctor';
           const cleanDoc = rawDoc.replace(/^Dr\.?\s*/i, '');
-          const notifId = `notif-call-${callPayload.tokenId || Date.now()}`;
+          const notifId = `notif-call-${callPayload.tokenId || 'tok'}-${callPayload.calledAt || Date.now()}`;
           const newNotif: AppNotification = {
             id: notifId,
             title: `🔔 Token #${callPayload.tokenNo} Called!`,

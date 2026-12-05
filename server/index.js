@@ -95,8 +95,8 @@ async function sendFcmCallingAlert(phone, tokenId, callPayload) {
       android: {
         priority: 'high',
         notification: {
-          channelId: 'doctor-calling-v2',
-          sound: 'doctor_calling.wav',
+          channelId: 'doctor-calling',
+          sound: 'default',
           priority: 'max',
           visibility: 'public'
         }
