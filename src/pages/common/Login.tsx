@@ -432,6 +432,19 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
           <ArrowRight size={13} />
         </button>
       )}
+      {step === 'otp' && error.toLowerCase().includes('mail id') && (
+        <button
+          type="button"
+          onClick={() => {
+            setStep('form');
+            setError('');
+          }}
+          className="self-start text-[11px] font-bold text-blue-700 hover:text-blue-800 bg-white border border-blue-200 px-3 py-1.5 rounded-xl shadow-xs hover:shadow transition-all cursor-pointer flex items-center gap-1.5"
+        >
+          <ArrowLeft size={13} />
+          <span>Change Mail ID</span>
+        </button>
+      )}
     </div>
   );
 

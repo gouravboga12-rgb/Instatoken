@@ -2059,6 +2059,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Preserve the registered name — never overwrite with arbitrary strings!
     const profile: UserProfile = {
+      id: existing.id,
       name: existing.name,
       email: existing.email || (cleanInput.includes('@') ? cleanInput : "patient@instatoken.com"),
       phone: (existing.phone && !isDummyPhone(existing.phone)) 
@@ -2189,6 +2190,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (res.customer) {
       const cust = res.customer;
       const profile: UserProfile = {
+        id: cust.id,
         name: cust.name || 'Valued Patient',
         email: (cust.email && !cust.email.endsWith('@patient.instatoken.in'))
           ? cust.email
@@ -3263,80 +3265,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     };
 
-    const updatedProfile: UserProfile = {
-      ...(oldUser || defaultUser),
-      ...updates,
-      savedHospitals: updates.savedHospitals || oldUser?.savedHospitals || [],
-      savedDoctors: updates.savedDoctors || oldUser?.savedDoctors || [],
-      familyMembers: updates.familyMembers || oldUser?.familyMembers || [],
-      subscription: updates.subscription !== undefined ? updates.subscription : (oldUser?.subscription ?? defaultUser.subscription),
-      ...(targetLat !== undefined ? { lat: targetLat } : {}),
-      ...(targetLng !== undefined ? { lng: targetLng } : {})
-    };
-
-    setUser(updatedProfile);
-    localStorage.setItem('insta_user', JSON.stringify(updatedProfile));
-
-    if (targetLat !== undefined && targetLng !== undefined) {
-      setUserCoords({ lat: targetLat, lng: targetLng });
-      localStorage.setItem('insta_user_coords', JSON.stringify({ lat: targetLat, lng: targetLng }));
-    }
-    if (updates.location) {
-      setCurrentLocationState(updates.location);
-      localStorage.setItem('insta_location', updates.location);
-    }
-
-    setCustomers(prev => {
-      const normOldPhone = (oldUser?.phone || '').replace(/\D/g, '').slice(-10);
-      const normOldEmail = (oldUser?.email || '').trim().toLowerCase();
-      let found = false;
-      const updated = prev.map(c => {
-        const cPhoneNorm = (c.phone || '').replace(/\D/g, '').slice(-10);
-        const cEmailNorm = (c.email || '').trim().toLowerCase();
-        if (
-          (normOldPhone && cPhoneNorm === normOldPhone) ||
-          (normOldEmail && cEmailNorm === normOldEmail) ||
-          (oldUser?.name && c.name === oldUser.name)
-        ) {
-          found = true;
-          return {
-            ...c,
-            name: updates.name !== undefined ? updates.name : c.name,
-            phone: updates.phone !== undefined ? updates.phone : c.phone,
-            email: updates.email !== undefined ? updates.email : c.email,
-            location: updates.location !== undefined ? updates.location : c.location,
-            avatar: updates.avatar !== undefined ? cleanAvatarUrl(updates.avatar) : cleanAvatarUrl(c.avatar),
-            lat: targetLat ?? c.lat,
-            lng: targetLng ?? c.lng
-          };
-        }
-        return c;
-      });
-
-      if (!found && (updates.name || oldUser?.name) && (updates.phone || updates.email || oldUser?.phone || oldUser?.email)) {
-        const newCust: CustomerAccount = {
-          id: `cust-${Date.now()}`,
-          name: updates.name || oldUser?.name || 'Patient',
-          phone: updates.phone || oldUser?.phone || '',
-          email: updates.email || oldUser?.email || '',
-          location: updates.location || oldUser?.location || currentLocation,
-          avatar: updates.avatar !== undefined ? cleanAvatarUrl(updates.avatar) : cleanAvatarUrl(oldUser?.avatar),
-          lat: targetLat,
-          lng: targetLng,
-          joinedDate: new Date().toISOString().split('T')[0],
-          status: 'active',
-          bookings: []
-        };
-        updated.unshift(newCust);
-      }
-
-      localStorage.setItem('insta_customers', JSON.stringify(updated));
-      return updated;
-    });
-
-    // Persist directly to AWS RDS PostgreSQL
+    // Persist & validate directly against AWS RDS PostgreSQL BEFORE finalizing local profile state
+    let serverSavedCustomer: any = null;
     try {
       const payload = {
+        ...(oldUser?.id ? { id: oldUser.id } : {}),
         name: updates.name !== undefined ? updates.name : oldUser?.name,
         phone: updates.phone !== undefined ? updates.phone : oldUser?.phone,
         email: updates.email !== undefined ? updates.email : oldUser?.email,
@@ -3358,37 +3291,99 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         body: JSON.stringify(payload)
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.customer) {
-          const cust = data.customer;
-          const finalProfile: UserProfile = {
-            ...(oldUser || defaultUser),
-            ...updates,
-            name: cust.name || updates.name || oldUser?.name || 'Valued Patient',
-            phone: cust.phone || updates.phone || oldUser?.phone || '',
-            email: cust.email || updates.email || oldUser?.email || '',
-            location: cust.location || updates.location || oldUser?.location || currentLocation,
-            lat: cust.lat ?? targetLat ?? oldUser?.lat,
-            lng: cust.lng ?? targetLng ?? oldUser?.lng,
-            avatar: updates.avatar !== undefined ? cleanAvatarUrl(updates.avatar) : cleanAvatarUrl(cust.avatar),
-            role: oldUser?.role || 'patient',
-            savedHospitals: cust.savedHospitals || updates.savedHospitals || oldUser?.savedHospitals || [],
-            savedDoctors: cust.savedDoctors || updates.savedDoctors || oldUser?.savedDoctors || [],
-            familyMembers: cust.familyMembers || updates.familyMembers || oldUser?.familyMembers || [],
-            subscription: cust.subscription !== undefined ? cust.subscription : (updates.subscription !== undefined ? updates.subscription : (oldUser?.subscription ?? defaultUser.subscription))
-          };
-          setUser(finalProfile);
-          localStorage.setItem('insta_user', JSON.stringify(finalProfile));
-        }
-      } else {
+      if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
         throw new Error(errJson.message || 'Failed to update customer profile on server');
+      }
+
+      const data = await res.json();
+      if (data.success && data.customer) {
+        serverSavedCustomer = data.customer;
       }
     } catch (e: any) {
       console.warn('Customer profile cloud sync error:', e);
       throw e;
     }
+
+    const cust = serverSavedCustomer;
+    const finalProfile: UserProfile = {
+      ...(oldUser || defaultUser),
+      ...updates,
+      ...(cust?.id ? { id: cust.id } : {}),
+      name: cust?.name || updates.name || oldUser?.name || 'Valued Patient',
+      phone: cust?.phone !== undefined ? cust.phone : (updates.phone !== undefined ? updates.phone : (oldUser?.phone || '')),
+      email: cust?.email !== undefined ? cust.email : (updates.email !== undefined ? updates.email : (oldUser?.email || '')),
+      location: cust?.location || updates.location || oldUser?.location || currentLocation,
+      lat: cust?.lat ?? targetLat ?? oldUser?.lat,
+      lng: cust?.lng ?? targetLng ?? oldUser?.lng,
+      avatar: updates.avatar !== undefined ? cleanAvatarUrl(updates.avatar) : cleanAvatarUrl(cust?.avatar || oldUser?.avatar),
+      role: oldUser?.role || 'patient',
+      savedHospitals: cust?.savedHospitals || updates.savedHospitals || oldUser?.savedHospitals || [],
+      savedDoctors: cust?.savedDoctors || updates.savedDoctors || oldUser?.savedDoctors || [],
+      familyMembers: cust?.familyMembers || updates.familyMembers || oldUser?.familyMembers || [],
+      subscription: cust?.subscription !== undefined ? cust.subscription : (updates.subscription !== undefined ? updates.subscription : (oldUser?.subscription ?? defaultUser.subscription))
+    };
+
+    setUser(finalProfile);
+    localStorage.setItem('insta_user', JSON.stringify(finalProfile));
+
+    if (targetLat !== undefined && targetLng !== undefined) {
+      setUserCoords({ lat: targetLat, lng: targetLng });
+      localStorage.setItem('insta_user_coords', JSON.stringify({ lat: targetLat, lng: targetLng }));
+    }
+    if (updates.location) {
+      setCurrentLocationState(updates.location);
+      localStorage.setItem('insta_location', updates.location);
+    }
+
+    setCustomers(prev => {
+      const normOldPhone = (oldUser?.phone || '').replace(/\D/g, '').slice(-10);
+      const normOldEmail = (oldUser?.email || '').trim().toLowerCase();
+      let found = false;
+      const updated = prev.map(c => {
+        const cPhoneNorm = (c.phone || '').replace(/\D/g, '').slice(-10);
+        const cEmailNorm = (c.email || '').trim().toLowerCase();
+        if (
+          (finalProfile.id && c.id === finalProfile.id) ||
+          (normOldPhone && cPhoneNorm === normOldPhone) ||
+          (normOldEmail && cEmailNorm === normOldEmail)
+        ) {
+          found = true;
+          return {
+            ...c,
+            ...(cust || {}),
+            name: finalProfile.name,
+            phone: finalProfile.phone,
+            email: finalProfile.email,
+            location: finalProfile.location || c.location,
+            avatar: finalProfile.avatar || cleanAvatarUrl(c.avatar),
+            lat: finalProfile.lat ?? c.lat,
+            lng: finalProfile.lng ?? c.lng
+          };
+        }
+        return c;
+      });
+
+      if (!found && finalProfile.name && (finalProfile.phone || finalProfile.email)) {
+        const newCust: CustomerAccount = {
+          id: finalProfile.id || `cust-${Date.now()}`,
+          name: finalProfile.name,
+          phone: finalProfile.phone,
+          email: finalProfile.email,
+          location: finalProfile.location || currentLocation,
+          avatar: finalProfile.avatar,
+          lat: finalProfile.lat,
+          lng: finalProfile.lng,
+          joinedDate: new Date().toISOString().split('T')[0],
+          status: 'active',
+          bookings: []
+        };
+        updated.unshift(newCust);
+      }
+
+      localStorage.setItem('insta_customers', JSON.stringify(updated));
+      return updated;
+    });
 
     addNotification("Profile Updated", "Your customer account details were saved to AWS cloud.", "success");
   };

@@ -82,6 +82,7 @@ export const Profile: React.FC = () => {
   const [editAvatar, setEditAvatar] = useState(user?.avatar || '');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState('');
+  const [profileFormError, setProfileFormError] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const quickAvatarInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -133,6 +134,7 @@ export const Profile: React.FC = () => {
       setEditLocation(user.location || currentLocation || '');
       setEditAvatar(user.avatar || '');
       setAvatarError('');
+      setProfileFormError('');
     }
   }, [isEditProfileOpen, user]);
 
@@ -571,8 +573,9 @@ export const Profile: React.FC = () => {
         <form 
           onSubmit={async (e) => {
             e.preventDefault();
+            setProfileFormError('');
             if (!editName.trim()) {
-              alert("Please enter your name");
+              setProfileFormError("Please enter your full name.");
               return;
             }
             setIsSavingProfile(true);
@@ -586,13 +589,19 @@ export const Profile: React.FC = () => {
               });
               setIsEditProfileOpen(false);
             } catch (err: any) {
-              alert("Error saving profile: " + (err?.message || err));
+              setProfileFormError(err?.message || "Failed to save profile changes.");
             } finally {
               setIsSavingProfile(false);
             }
           }} 
           className="space-y-4 text-left"
         >
+          {profileFormError && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs font-semibold flex items-start gap-2">
+              <AlertTriangle size={15} className="shrink-0 mt-0.5 text-red-600" />
+              <span>{profileFormError}</span>
+            </div>
+          )}
           {/* Profile Photo Editor inside Modal */}
           <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-slate-50 border border-slate-200">
             <div className="relative w-14 h-14 rounded-full border-2 border-white shadow-sm overflow-hidden bg-blue-50 shrink-0">
@@ -670,9 +679,16 @@ export const Profile: React.FC = () => {
             <input 
               type="email"
               value={editEmail}
-              onChange={(e) => setEditEmail(e.target.value)}
+              onChange={(e) => {
+                setEditEmail(e.target.value);
+                if (profileFormError) setProfileFormError('');
+              }}
+              placeholder="name@gmail.com (also enables Google Sign-In)"
               className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-blue-600 focus:bg-white transition-all"
             />
+            <p className="text-[9.5px] text-slate-400 font-medium">
+              Updating your Gmail ID here automatically links it for Sign In with Google.
+            </p>
           </div>
 
           <div className="space-y-1">

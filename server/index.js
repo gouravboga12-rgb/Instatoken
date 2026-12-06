@@ -1033,27 +1033,34 @@ async function getUnifiedStore() {
           console.warn('Error merging tokens from RDS:', tokErr.message);
         }
 
-        // Merge live customers from PostgreSQL customers table into store.customers
+        // Merge live customers from PostgreSQL customers table into store.customers cleanly by ID (never overwrite valid phone with empty phone)
         try {
-          const custRows = await query(`SELECT id, name, phone, email, location, data FROM customers ORDER BY updated_at DESC LIMIT 500`);
+          const custRows = await query(`SELECT id, name, phone, email, location, data, updated_at FROM customers ORDER BY updated_at DESC LIMIT 500`);
           if (custRows.rows.length > 0) {
             store.customers = store.customers || [];
             custRows.rows.forEach(r => {
-              const custData = r.data || { id: r.id, name: r.name, phone: r.phone, email: r.email, location: r.location };
-              const rPhoneNorm = normalizeCustomerPhone(r.phone);
-              const rEmailNorm = (r.email || '').trim().toLowerCase();
-              const idx = store.customers.findIndex(c => {
-                if (c.id === r.id) return true;
-                const cPhoneNorm = normalizeCustomerPhone(c.phone);
-                if (rPhoneNorm && cPhoneNorm === rPhoneNorm) return true;
-                const cEmailNorm = (c.email || '').trim().toLowerCase();
-                if (rEmailNorm && cEmailNorm === rEmailNorm) return true;
-                return false;
-              });
+              const parsedData = typeof r.data === 'string' ? (() => { try { return JSON.parse(r.data); } catch { return {}; } })() : (r.data || {});
+              const custData = {
+                ...parsedData,
+                id: parsedData.id || r.id,
+                name: parsedData.name || r.name,
+                phone: parsedData.phone || r.phone || '',
+                email: parsedData.email || r.email || '',
+                location: parsedData.location || r.location || '',
+                updatedAt: parsedData.updatedAt || r.updated_at
+              };
+              const idx = store.customers.findIndex(c => c.id === custData.id);
               if (idx === -1) {
                 store.customers.push(custData);
               } else {
-                store.customers[idx] = { ...store.customers[idx], ...custData };
+                const existingCust = store.customers[idx];
+                const existingPhone = normalizeCustomerPhone(existingCust.phone);
+                const incomingPhone = normalizeCustomerPhone(custData.phone);
+                store.customers[idx] = {
+                  ...existingCust,
+                  ...custData,
+                  phone: incomingPhone ? custData.phone : (existingPhone ? existingCust.phone : (custData.phone || existingCust.phone || ''))
+                };
               }
             });
           }
@@ -1828,6 +1835,122 @@ app.post('/api/auth/hospital-otp-signup', async (req, res) => {
   }
 });
 
+function isPlaceholderCustomerEmail(email) {
+  const e = String(email || '').trim().toLowerCase();
+  return !e || e.endsWith('@patient.instatoken.in') || e === 'patient@instatoken.com' || e === 'user@gmail.com';
+}
+
+function scoreCustomerCandidate(c) {
+  if (!c) return -1;
+  let score = 0;
+  const phone10 = normalizeCustomerPhone(c.phone);
+  if (phone10.length === 10) score += 100;
+  if (Array.isArray(c.bookings) && c.bookings.length > 0) score += 50 + Math.min(c.bookings.length, 20);
+  if (!isPlaceholderCustomerEmail(c.email)) score += 20;
+  if (c.name && c.name !== 'Patient' && c.name !== 'Valued Patient' && c.name !== 'Guest') score += 10;
+  if (c.avatar) score += 2;
+  return score;
+}
+
+async function findBestCustomerMatch(store, { id, phone10, email }) {
+  const cleanId = id ? String(id).trim() : '';
+  const cleanPhone10 = phone10 ? normalizeCustomerPhone(phone10) : '';
+  const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+
+  const candidates = [];
+  const pushUnique = (rec) => {
+    if (!rec) return;
+    const existingIdx = candidates.findIndex(x => x.id && rec.id && x.id === rec.id);
+    if (existingIdx === -1) candidates.push(rec);
+  };
+
+  (store.customers || []).forEach(c => {
+    const cPhone = normalizeCustomerPhone(c.phone);
+    const cEmail = (c.email || '').trim().toLowerCase();
+    if ((cleanId && c.id === cleanId) || (cleanPhone10 && cPhone === cleanPhone10) || (cleanEmail && cEmail === cleanEmail)) {
+      pushUnique(c);
+    }
+  });
+
+  if (isDbConnected) {
+    try {
+      const dbRes = await query(
+        `SELECT id, name, phone, email, location, data, updated_at
+         FROM customers
+         WHERE ($1 != '' AND id = $1)
+            OR ($2 != '' AND RIGHT(REGEXP_REPLACE(COALESCE(phone,''), '\\D', '', 'g'), 10) = $2)
+            OR ($3 != '' AND LOWER(email) = $3)
+         ORDER BY updated_at DESC
+         LIMIT 20`,
+        [cleanId || '', cleanPhone10 || '', cleanEmail || '']
+      );
+      dbRes.rows.forEach(r => {
+        const raw = r.data;
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : (raw || r);
+        const hydrated = {
+          ...parsed,
+          id: parsed.id || r.id,
+          name: parsed.name || r.name,
+          phone: parsed.phone || r.phone || '',
+          email: parsed.email || r.email || '',
+          location: parsed.location || r.location || '',
+          updatedAt: parsed.updatedAt || r.updated_at
+        };
+        pushUnique(hydrated);
+      });
+    } catch (e) {}
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => {
+    const idBoostA = (cleanId && a.id === cleanId) ? 500 : 0;
+    const idBoostB = (cleanId && b.id === cleanId) ? 500 : 0;
+    if (idBoostB !== idBoostA) return idBoostB - idBoostA;
+    const scoreDiff = scoreCustomerCandidate(b) - scoreCustomerCandidate(a);
+    if (scoreDiff !== 0) return scoreDiff;
+    const timeA = Date.parse(a.updatedAt || a.createdAt || a.joinedDate || 0) || 0;
+    const timeB = Date.parse(b.updatedAt || b.createdAt || b.joinedDate || 0) || 0;
+    return timeB - timeA;
+  });
+  return candidates[0];
+}
+
+async function findEmailConflictOwner(store, cleanEmail, { excludeId, excludeEmail } = {}) {
+  if (!cleanEmail || isPlaceholderCustomerEmail(cleanEmail)) return null;
+  const normTarget = cleanEmail.trim().toLowerCase();
+  const normExcludeCurrent = (excludeEmail || '').trim().toLowerCase();
+
+  const matches = [];
+  const addIfOther = (c) => {
+    if (!c) return;
+    if (excludeId && c.id === excludeId) return;
+    const cEmail = (c.email || '').trim().toLowerCase();
+    if (cEmail !== normTarget) return;
+    const cPhone10 = normalizeCustomerPhone(c.phone);
+    const bCount = Array.isArray(c.bookings) ? c.bookings.length : 0;
+    if (normTarget === normExcludeCurrent && !cPhone10 && bCount === 0) {
+      return;
+    }
+    matches.push(c);
+  };
+
+  (store.customers || []).forEach(addIfOther);
+  if (isDbConnected) {
+    try {
+      const dbRes = await query(
+        `SELECT id, name, phone, email, location, data FROM customers WHERE LOWER(email) = $1 LIMIT 10`,
+        [normTarget]
+      );
+      dbRes.rows.forEach(r => {
+        const raw = r.data;
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : (raw || r);
+        addIfOther({ ...parsed, id: parsed.id || r.id, phone: parsed.phone || r.phone || '', email: parsed.email || r.email || '' });
+      });
+    } catch (e) {}
+  }
+  return matches[0] || null;
+}
+
 // POST /api/customers/otp-auth (Login & Registration for Patients via Mobile OTP)
 app.post('/api/customers/otp-auth', async (req, res) => {
   try {
@@ -1842,12 +1965,14 @@ app.post('/api/customers/otp-auth', async (req, res) => {
     }
 
     const normPhone = normalizePhone10(phone);
+    const requestedEmail = (email && typeof email === 'string' && email.trim()) ? email.trim().toLowerCase() : '';
     const store = await getUnifiedStore();
     store.customers = store.customers || [];
 
-    let customer = store.customers.find(c => {
-      return normPhone && normalizePhone10(c.phone) === normPhone;
-    });
+    let customer = await findBestCustomerMatch(store, { phone10: normPhone });
+    if (customer && !store.customers.some(c => c.id === customer.id)) {
+      store.customers.unshift(customer);
+    }
 
     if (mode === 'login' && !customer && (!name || !name.trim())) {
       return res.status(404).json({
@@ -1855,6 +1980,20 @@ app.post('/api/customers/otp-auth', async (req, res) => {
         notFound: true,
         message: 'No registered account found with this mobile number. Please click "Register Patient" to sign up.'
       });
+    }
+
+    if (requestedEmail && !isPlaceholderCustomerEmail(requestedEmail)) {
+      const conflictOwner = await findEmailConflictOwner(store, requestedEmail, {
+        excludeId: customer?.id,
+        excludeEmail: customer?.email
+      });
+      if (conflictOwner) {
+        return res.status(409).json({
+          success: false,
+          code: 'EMAIL_ALREADY_IN_USE',
+          message: 'This mail ID is already used for another account. Please add another mail ID.'
+        });
+      }
     }
 
     if (!customer) {
@@ -3209,11 +3348,10 @@ app.get('/api/customers/profile', async (req, res) => {
     const normPhone = normalizeCustomerPhone(phone);
     const normEmail = (email || '').trim().toLowerCase();
 
-    const customer = store.customers.find(c => {
-      if (id && c.id === id) return true;
-      if (normPhone && normalizeCustomerPhone(c.phone) === normPhone) return true;
-      if (normEmail && (c.email || '').trim().toLowerCase() === normEmail) return true;
-      return false;
+    const customer = await findBestCustomerMatch(store, {
+      id: id ? String(id) : '',
+      phone10: normPhone,
+      email: normEmail
     });
 
     if (!customer) {
@@ -3242,13 +3380,18 @@ app.post('/api/customers/signup', async (req, res) => {
     const store = await getUnifiedStore();
     store.customers = store.customers || [];
 
-    const existing = store.customers.find(c => {
-      if (normPhone && normalizeCustomerPhone(c.phone) === normPhone) return true;
-      if (cleanEmail && (c.email || '').trim().toLowerCase() === cleanEmail) return true;
-      return false;
-    });
+    const existing = await findBestCustomerMatch(store, { phone10: normPhone, email: cleanEmail });
 
     if (existing) {
+      const existingEmail = (existing.email || '').trim().toLowerCase();
+      const existingPhone = normalizeCustomerPhone(existing.phone);
+      if (cleanEmail && existingEmail === cleanEmail && normPhone && existingPhone && existingPhone !== normPhone) {
+        return res.status(409).json({
+          success: false,
+          code: 'EMAIL_ALREADY_IN_USE',
+          message: 'This mail ID is already used for another account. Please add another mail ID.'
+        });
+      }
       // If customer already has a password set, do not allow duplicate signup
       if (existing.password) {
         return res.status(400).json({
@@ -3336,32 +3479,12 @@ app.post('/api/customers/login', async (req, res) => {
     const store = await getUnifiedStore();
     store.customers = store.customers || [];
 
-    let customer = store.customers.find(c => {
-      if (normPhone && normalizeCustomerPhone(c.phone) === normPhone) return true;
-      if (normEmail && (c.email || '').trim().toLowerCase() === normEmail) return true;
-      return false;
+    let customer = await findBestCustomerMatch(store, {
+      phone10: normPhone,
+      email: normEmail
     });
-
-    if (!customer && isDbConnected) {
-      try {
-        const dbRes = await query(
-          `SELECT id, name, phone, email, location, data
-           FROM customers
-           WHERE ($1 != '' AND RIGHT(REGEXP_REPLACE(COALESCE(phone,''), '\\D', '', 'g'), 10) = $1)
-              OR ($2 != '' AND LOWER(email) = $2)
-           LIMIT 1`,
-          [normPhone || '', normEmail || '']
-        );
-        if (dbRes.rows.length > 0) {
-          const raw = dbRes.rows[0].data;
-          customer = typeof raw === 'string' ? JSON.parse(raw) : (raw || dbRes.rows[0]);
-          if (customer && !store.customers.some(c => c.id === customer.id)) {
-            store.customers.unshift(customer);
-          }
-        }
-      } catch (dbErr) {
-        console.warn('Error querying customer during login:', dbErr.message);
-      }
+    if (customer && !store.customers.some(c => c.id === customer.id)) {
+      store.customers.unshift(customer);
     }
 
     // Google OAuth Login & Registered vs. New-Account Basic Details Gate
@@ -3379,18 +3502,18 @@ app.post('/api/customers/login', async (req, res) => {
         }
 
         // Check if a customer record already exists with this phone number (e.g. OTP/walk-in patient)
-        let phoneMatchedCustomer = store.customers.find(c => normalizeCustomerPhone(c.phone) === cleanPhone10);
-        if (!phoneMatchedCustomer && isDbConnected) {
-          try {
-            const pRes = await query(
-              `SELECT id, name, phone, email, location, data FROM customers WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone,''), '\\D', '', 'g'), 10) = $1 LIMIT 1`,
-              [cleanPhone10]
-            );
-            if (pRes.rows.length > 0) {
-              const raw = pRes.rows[0].data;
-              phoneMatchedCustomer = typeof raw === 'string' ? JSON.parse(raw) : (raw || pRes.rows[0]);
-            }
-          } catch (e) {}
+        const phoneMatchedCustomer = await findBestCustomerMatch(store, { phone10: cleanPhone10 });
+
+        if (
+          phoneMatchedCustomer &&
+          !isPlaceholderCustomerEmail(phoneMatchedCustomer.email) &&
+          (phoneMatchedCustomer.email || '').trim().toLowerCase() !== normEmail
+        ) {
+          return res.status(409).json({
+            success: false,
+            code: 'PHONE_LINKED_TO_OTHER_EMAIL',
+            message: 'This mobile number is already registered with another mail ID. Please sign in with your registered account or use a different mobile number.'
+          });
         }
 
         const targetBase = customer || phoneMatchedCustomer;
@@ -3399,7 +3522,7 @@ app.post('/api/customers/login', async (req, res) => {
           id: targetBase?.id || `cust-${Date.now()}`,
           name: cleanName,
           email: normEmail,
-          phone: cleanPhone10,
+          phone: targetBase?.phone && normalizeCustomerPhone(targetBase.phone) === cleanPhone10 ? targetBase.phone : `+91 ${cleanPhone10}`,
           age: age ? String(age).trim() : (targetBase?.age || ''),
           gender: gender ? String(gender).trim() : (targetBase?.gender || 'Male'),
           password: targetBase?.password || '',
@@ -3415,13 +3538,11 @@ app.post('/api/customers/login', async (req, res) => {
             expiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
             price: 10
           },
-          bookings: targetBase?.bookings || []
+          bookings: targetBase?.bookings || [],
+          updatedAt: new Date().toISOString()
         };
 
-        store.customers = store.customers.filter(c =>
-          c.id !== resolvedCustomer.id &&
-          (c.email || '').trim().toLowerCase() !== normEmail
-        );
+        store.customers = store.customers.filter(c => c.id !== resolvedCustomer.id);
         store.customers.unshift(resolvedCustomer);
         await saveUnifiedStore(store);
 
@@ -3542,7 +3663,7 @@ app.post('/api/customers/reset-password', async (req, res) => {
   }
 });
 
-// POST /api/customers/profile - Update / Save customer profile in AWS RDS
+// POST /api/customers/profile - Update / Save customer profile in AWS RDS (enforcing unique email & phone)
 app.post('/api/customers/profile', async (req, res) => {
   try {
     const { id, name, phone, email, location, lat, lng, avatar, familyMembers, savedDoctors, savedHospitals, subscription, medicalRecords, clearedNotificationIds, notificationsClearedAt, oldPhone, oldEmail } = req.body;
@@ -3554,27 +3675,68 @@ app.post('/api/customers/profile', async (req, res) => {
     const normEmail = (email || '').trim().toLowerCase();
     const normOldEmail = (oldEmail || '').trim().toLowerCase();
 
-    let idx = store.customers.findIndex(c => {
-      if (id && c.id === id) return true;
-      const cPhone = normalizeCustomerPhone(c.phone);
-      if (normOldPhone && cPhone === normOldPhone) return true;
-      if (normPhone && cPhone === normPhone) return true;
-      const cEmail = (c.email || '').trim().toLowerCase();
-      if (normOldEmail && cEmail === normOldEmail) return true;
-      if (normEmail && cEmail === normEmail) return true;
-      return false;
+    // Locate the current customer strictly by ID first, then old/new phone, then old email
+    let existing = await findBestCustomerMatch(store, {
+      id: id ? String(id) : '',
+      phone10: normOldPhone || normPhone,
+      email: normOldEmail || (!normOldPhone && !normPhone ? normEmail : '')
     });
-
-    const existing = idx !== -1 ? store.customers[idx] : null;
+    if (!existing && !id && !normOldPhone && !normPhone && normEmail) {
+      existing = await findBestCustomerMatch(store, { email: normEmail });
+    }
 
     const resolvedEmail = (email !== undefined && String(email).trim())
       ? String(email).trim().toLowerCase()
       : (existing?.email || (normPhone ? `${normPhone}@patient.instatoken.in` : ''));
 
+    // Enforce unique real email across distinct customer accounts
+    if (resolvedEmail && !isPlaceholderCustomerEmail(resolvedEmail)) {
+      const emailConflict = await findEmailConflictOwner(store, resolvedEmail, {
+        excludeId: existing?.id || (id ? String(id) : undefined),
+        excludeEmail: existing?.email || normOldEmail
+      });
+      if (emailConflict) {
+        return res.status(409).json({
+          success: false,
+          code: 'EMAIL_ALREADY_IN_USE',
+          message: 'This mail ID is already used for another account. Please add another mail ID.'
+        });
+      }
+    }
+
+    // Enforce unique 10-digit mobile number only when attaching or changing mobile number
+    const resolvedPhoneStr = (phone !== undefined ? String(phone) : (existing?.phone || '')).trim();
+    const resolvedPhone10 = normalizeCustomerPhone(resolvedPhoneStr);
+    const existingPhone10 = normalizeCustomerPhone(existing?.phone || normOldPhone);
+    const isPhoneChangingOrNew = !existing || (resolvedPhone10.length === 10 && resolvedPhone10 !== existingPhone10);
+    if (isPhoneChangingOrNew && resolvedPhone10.length === 10) {
+      let phoneConflict = (store.customers || []).find(c =>
+        c.id !== (existing?.id || id) &&
+        normalizeCustomerPhone(c.phone) === resolvedPhone10
+      );
+      if (!phoneConflict && isDbConnected) {
+        try {
+          const pRes = await query(
+            `SELECT id, phone, email FROM customers WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone,''), '\\D', '', 'g'), 10) = $1 LIMIT 5`,
+            [resolvedPhone10]
+          );
+          phoneConflict = pRes.rows.find(r => r.id !== (existing?.id || id));
+        } catch (e) {}
+      }
+      if (phoneConflict) {
+        return res.status(409).json({
+          success: false,
+          code: 'PHONE_ALREADY_IN_USE',
+          message: 'This mobile number is already used for another account. Please use a different mobile number.'
+        });
+      }
+    }
+
     const updatedCustomer = {
+      ...(existing || {}),
       id: existing?.id || id || `cust-${Date.now()}`,
       name: (name || existing?.name || 'Patient').trim(),
-      phone: (phone || existing?.phone || '').trim(),
+      phone: resolvedPhoneStr,
       email: resolvedEmail,
       location: location !== undefined ? location : (existing?.location || 'Hyderabad, Telangana'),
       lat: lat !== undefined && lat !== null ? Number(lat) : (existing?.lat || null),
@@ -3601,6 +3763,7 @@ app.post('/api/customers/profile', async (req, res) => {
       updatedAt: new Date().toISOString()
     };
 
+    const idx = store.customers.findIndex(c => c.id === updatedCustomer.id);
     if (idx !== -1) {
       store.customers[idx] = updatedCustomer;
     } else {
