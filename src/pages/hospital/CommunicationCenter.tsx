@@ -19,8 +19,14 @@ export const CommunicationCenter: React.FC = () => {
   const [success, setSuccess] = useState(false);
   const [filterType, setFilterType] = useState<'all' | 'inapp' | 'push'>('all');
 
+  // Detect native Android/iOS APK WebView (FCM handles push natively without browser Notification API)
+  const isNativeApp =
+    typeof window !== 'undefined' &&
+    Boolean((window as any).__IS_INSTATOKEN_NATIVE_APP__ || (window as any).ReactNativeWebView || /Android.*wv/i.test(navigator.userAgent));
+
   // Device Web Push Notification Permission state
   const [pushPermission, setPushPermission] = useState<NotificationPermission>(() => {
+    if (isNativeApp) return 'granted';
     return typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'default';
   });
 
@@ -111,15 +117,17 @@ export const CommunicationCenter: React.FC = () => {
           {pushPermission === 'granted' ? (
             <div className="flex items-center gap-1.5 sm:gap-2 bg-emerald-50 border border-emerald-200 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-extrabold text-emerald-700 shadow-2xs">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Device Push Active</span>
-              <button
-                type="button"
-                onClick={handleTestPush}
-                className="ml-1 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 rounded-lg cursor-pointer border-none font-black"
-                title="Send a test push alert to this screen"
-              >
-                Test Push
-              </button>
+              <span>{isNativeApp ? 'Mobile Push Active' : 'Device Push Active'}</span>
+              {!isNativeApp && typeof window !== 'undefined' && 'Notification' in window && (
+                <button
+                  type="button"
+                  onClick={handleTestPush}
+                  className="ml-1 text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 rounded-lg cursor-pointer border-none font-black"
+                  title="Send a test push alert to this screen"
+                >
+                  Test Push
+                </button>
+              )}
             </div>
           ) : (
             <button
@@ -135,22 +143,29 @@ export const CommunicationCenter: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex bg-slate-100 rounded-xl sm:rounded-2xl p-1 overflow-x-auto max-w-full gap-1">
-        {[
-          { id: 'inapp', label: 'App & Website In-App Alert', icon: <Bell size={13} /> },
-          { id: 'push', label: 'External Device Push Notification', icon: <Smartphone size={13} className="text-blue-500" /> }
-        ].map(t => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => { setActiveTab(t.id as any); setSuccess(false); }}
-            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold rounded-lg sm:rounded-xl cursor-pointer border-none whitespace-nowrap transition-all ${activeTab === t.id ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-              }`}
-          >
-            {t.icon}
-            {t.label}
-          </button>
-        ))}
+      <div className="grid grid-cols-2 bg-slate-100 rounded-xl sm:rounded-2xl p-1 gap-1 w-full">
+        <button
+          type="button"
+          onClick={() => { setActiveTab('inapp'); setSuccess(false); }}
+          className={`flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2.5 text-[11px] sm:text-xs font-bold rounded-lg sm:rounded-xl cursor-pointer border-none transition-all min-w-0 ${
+            activeTab === 'inapp' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Bell size={13} className="shrink-0" />
+          <span className="sm:hidden truncate">In-App Alert</span>
+          <span className="hidden sm:inline truncate">App &amp; Website In-App Alert</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setActiveTab('push'); setSuccess(false); }}
+          className={`flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2.5 text-[11px] sm:text-xs font-bold rounded-lg sm:rounded-xl cursor-pointer border-none transition-all min-w-0 ${
+            activeTab === 'push' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Smartphone size={13} className="text-blue-500 shrink-0" />
+          <span className="sm:hidden truncate">External Push</span>
+          <span className="hidden sm:inline truncate">External Device Push Notification</span>
+        </button>
       </div>
 
       {/* Push Notice Alert Banner */}

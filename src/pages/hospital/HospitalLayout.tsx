@@ -406,79 +406,85 @@ const TopHeader: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => 
           </button>
 
           {showNotificationsDropdown && (
-            <div className="absolute right-0 mt-2 w-[calc(100vw-24px)] max-w-xs sm:w-80 bg-white rounded-2xl shadow-xl border border-slate-100 p-3 z-50 space-y-2">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100 px-1">
-                <span className="text-xs font-black text-slate-800">Hospital Broadcasts</span>
+            <>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setShowNotificationsDropdown(false)}
+              />
+              <div className="fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80 bg-white rounded-2xl shadow-xl border border-slate-100 p-3 z-50 space-y-2">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100 px-1 gap-2">
+                  <span className="text-xs font-black text-slate-800 truncate">Hospital Broadcasts</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNotificationsDropdown(false);
+                      navigate('/hospital/communication');
+                    }}
+                    className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer border-none bg-transparent shrink-0"
+                  >
+                    Open Push Center
+                  </button>
+                </div>
+
+                <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                  {isMethod2 && pendingAssignList.length > 0 && (
+                    <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 space-y-1.5">
+                      <p className="text-[10px] font-black text-indigo-800 uppercase tracking-wider">
+                        Awaiting Token # ({pendingAssignList.length})
+                      </p>
+                      {pendingAssignList.slice(0, 4).map(pt => (
+                        <div key={pt.id} className="flex items-center justify-between gap-2 bg-white px-2 py-1.5 rounded-lg border border-indigo-100">
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-extrabold text-slate-800 truncate">{pt.patientName}</p>
+                            <p className="text-[9.5px] text-slate-500 truncate">{pt.doctorName} · {formatISTShortDate(normalizeDateToIST(pt.bookingDate, getISTDateOffset(0)))}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowNotificationsDropdown(false);
+                              navigate(pt.doctorId ? `/hospital/tokens/doctor/${pt.doctorId}` : '/hospital/tokens/online');
+                            }}
+                            className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black rounded-lg border-none cursor-pointer shrink-0"
+                          >
+                            Assign →
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {notifications.length > 0 ? (
+                    notifications.slice(0, 5).map(n => (
+                      <div key={n.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className={`font-extrabold text-[10px] capitalize ${n.type === 'push' ? 'text-purple-600' : 'text-blue-600'}`}>
+                            {n.type === 'push' ? 'Device Push' : 'In-App Alert'}
+                          </span>
+                          <span className="text-[9px] text-slate-400">
+                            {new Date(n.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 mt-1 line-clamp-2">{n.message}</p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-6 text-[11px] text-slate-400 font-bold">
+                      No broadcast messages yet.
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   onClick={() => {
                     setShowNotificationsDropdown(false);
                     navigate('/hospital/communication');
                   }}
-                  className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer border-none bg-transparent"
+                  className="w-full py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 font-bold text-xs rounded-xl cursor-pointer transition-colors text-center block border-none"
                 >
-                  Open Push Center
+                  + Send New Notification
                 </button>
               </div>
-
-              <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
-                {isMethod2 && pendingAssignList.length > 0 && (
-                  <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 space-y-1.5">
-                    <p className="text-[10px] font-black text-indigo-800 uppercase tracking-wider">
-                      Awaiting Token # ({pendingAssignList.length})
-                    </p>
-                    {pendingAssignList.slice(0, 4).map(pt => (
-                      <div key={pt.id} className="flex items-center justify-between gap-2 bg-white px-2 py-1.5 rounded-lg border border-indigo-100">
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-extrabold text-slate-800 truncate">{pt.patientName}</p>
-                          <p className="text-[9.5px] text-slate-500 truncate">{pt.doctorName} · {formatISTShortDate(normalizeDateToIST(pt.bookingDate, getISTDateOffset(0)))}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowNotificationsDropdown(false);
-                            navigate(pt.doctorId ? `/hospital/tokens/doctor/${pt.doctorId}` : '/hospital/tokens/online');
-                          }}
-                          className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black rounded-lg border-none cursor-pointer shrink-0"
-                        >
-                          Assign →
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {notifications.length > 0 ? (
-                  notifications.slice(0, 5).map(n => (
-                    <div key={n.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className={`font-extrabold text-[10px] capitalize ${n.type === 'push' ? 'text-purple-600' : 'text-blue-600'}`}>
-                          {n.type === 'push' ? 'Device Push' : 'In-App Alert'}
-                        </span>
-                        <span className="text-[9px] text-slate-400">
-                          {new Date(n.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 mt-1 line-clamp-2">{n.message}</p>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-center py-6 text-[11px] text-slate-400 font-bold">
-                    No broadcast messages yet.
-                  </div>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowNotificationsDropdown(false);
-                  navigate('/hospital/communication');
-                }}
-                className="w-full py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 font-bold text-xs rounded-xl cursor-pointer transition-colors text-center block border-none"
-              >
-                + Send New Notification
-              </button>
-            </div>
+            </>
           )}
         </div>
 

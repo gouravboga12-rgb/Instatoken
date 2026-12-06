@@ -322,16 +322,31 @@ export const HospitalPayouts: React.FC = () => {
 
           {/* Tabs */}
           <div className="bg-white border border-slate-100 rounded-2xl shadow-xs overflow-hidden">
-            <div className="flex border-b border-slate-100 overflow-x-auto">
+            <div className="grid grid-cols-3 border-b border-slate-100">
               {(['pending', 'history', 'requests'] as const).map(tab => (
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
-                  className={`flex-1 min-w-[110px] sm:min-w-[130px] py-3 px-2.5 text-[11px] sm:text-xs font-black uppercase tracking-wider transition-colors cursor-pointer border-none whitespace-nowrap ${
+                  className={`py-3 px-1.5 sm:px-3 text-[10.5px] sm:text-xs font-black uppercase tracking-tight sm:tracking-wider transition-colors cursor-pointer border-none text-center truncate ${
                     activeTab === tab ? 'bg-blue-50 text-blue-700 border-b-2 border-blue-600' : 'text-slate-400 hover:bg-slate-50'
                   }`}
                 >
-                  {tab === 'pending' ? `Pending Visits (${summary?.unsettledCount || 0})` : tab === 'history' ? `Payout History (${settlements.length})` : `My Requests (${requests.length})`}
+                  {tab === 'pending' ? (
+                    <>
+                      <span className="sm:hidden">Pending ({summary?.unsettledCount || 0})</span>
+                      <span className="hidden sm:inline">Pending Visits ({summary?.unsettledCount || 0})</span>
+                    </>
+                  ) : tab === 'history' ? (
+                    <>
+                      <span className="sm:hidden">History ({settlements.length})</span>
+                      <span className="hidden sm:inline">Payout History ({settlements.length})</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="sm:hidden">Requests ({requests.length})</span>
+                      <span className="hidden sm:inline">My Requests ({requests.length})</span>
+                    </>
+                  )}
                 </button>
               ))}
             </div>
