@@ -18,7 +18,7 @@ export const RootNavigator = () => {
   const [splashMinDone, setSplashMinDone] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setSplashMinDone(true), 4000);
+    const t = setTimeout(() => setSplashMinDone(true), 2200);
     return () => clearTimeout(t);
   }, []);
 
@@ -111,11 +111,25 @@ export const RootNavigator = () => {
                 },
               });
             } else {
-              setInitialRoute({ name: 'RoleChooser' });
+              setInitialRoute({
+                name: 'WebContainer',
+                params: {
+                  initialUrl: 'https://instatoken.in/login',
+                  role: 'patient',
+                  title: 'Patient Portal',
+                },
+              });
             }
           }
         }).catch(() => {
-          setInitialRoute({ name: 'RoleChooser' });
+          setInitialRoute({
+            name: 'WebContainer',
+            params: {
+              initialUrl: 'https://instatoken.in/login',
+              role: 'patient',
+              title: 'Patient Portal',
+            },
+          });
         });
       });
     });

@@ -1,22 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import { 
-  User, 
-  UserPlus, 
-  Phone, 
-  ChevronDown, 
-  ArrowRight, 
-  ArrowLeft, 
-  ShieldCheck, 
-  Check, 
-  AlertCircle, 
-  RefreshCw, 
-  Mail, 
-  Zap, 
+import {
+  User,
+  UserPlus,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ArrowRight,
+  ArrowLeft,
+  ShieldCheck,
+  AlertCircle,
+  RefreshCw,
+  Mail,
+  Zap,
   Headphones,
   Camera,
   Loader2,
-  X
+  X,
+  Smartphone,
+  Users,
+  Lock
 } from 'lucide-react';
 import { sendSmsOtpClient, normalizePhoneInput } from '../../utils/otpService';
 import { uploadProfilePhotoToS3 } from '../../utils/avatarUpload';
@@ -28,16 +32,17 @@ interface LoginProps {
 
 const specializations = [
   { name: "Cardiology", image: "/cardiology.webp", fallback: "/cardiology.png" },
-  { name: "Dermatology", image: "/dermatology.webp", fallback: "/dermatology.png" },
-  { name: "Orthopedics", image: "/orthopedics.webp", fallback: "/orthopedics.png" },
-  { name: "Pediatrics", image: "/pediatrics.webp", fallback: "/pediatrics.png" },
-  { name: "Dentistry", image: "/dentistry.webp", fallback: "/dentistry.png" },
   { name: "Neurology", image: "/neurology.webp", fallback: "/neurology.png" },
   { name: "Ophthalmology", image: "/ophthalmology.webp", fallback: "/ophthalmology.png" },
+  { name: "Pediatrics", image: "/pediatrics.webp", fallback: "/pediatrics.png" },
+  { name: "Dermatology", image: "/dermatology.webp", fallback: "/dermatology.png" },
+  { name: "Orthopedics", image: "/orthopedics.webp", fallback: "/orthopedics.png" },
+  { name: "Dentistry", image: "/dentistry.webp", fallback: "/dentistry.png" },
 ];
 
 export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
   const { login, loginWithPhoneOtp } = useApp();
+  const navigate = useNavigate();
 
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [step, setStep] = useState<'form' | 'otp'>('form');
@@ -54,6 +59,45 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [timer, setTimer] = useState(60);
   const [canResend, setCanResend] = useState(false);
+
+  // Mobile specialty carousel state
+  const carouselRef = useRef<HTMLDivElement>(null);
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  const scrollCarousel = (direction: 'left' | 'right') => {
+    const el = carouselRef.current;
+    if (!el) return;
+    const stepPx = 180;
+    const nextLeft = direction === 'left'
+      ? Math.max(0, el.scrollLeft - stepPx)
+      : el.scrollLeft + stepPx;
+    el.scrollTo({ left: nextLeft, behavior: 'smooth' });
+    setActiveSlide(prev => (direction === 'left' ? Math.max(0, prev - 1) : Math.min(3, prev + 1)));
+  };
+
+  // Mark onboarding complete on login success so legacy onboarding slides are skipped in APK
+  const completeAuthSuccess = (method: 'otp' | 'google') => {
+    try {
+      localStorage.setItem('insta_onboarded', 'true');
+    } catch {}
+    onSuccess(method);
+  };
+
+  // Switch cleanly to Hospital Partner Login screen
+  const handlePartnerLogin = () => {
+    try {
+      if ((window as any).ReactNativeWebView) {
+        (window as any).ReactNativeWebView.postMessage(
+          JSON.stringify({
+            type: 'SWITCH_PORTAL',
+            role: 'hospital',
+            url: `${window.location.origin}/hospital/login`
+          })
+        );
+      }
+    } catch {}
+    navigate('/hospital/login');
+  };
 
   // Switch tabs cleanly
   const switchMode = (newMode: 'login' | 'signup') => {
@@ -186,7 +230,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         return;
       }
 
-      onSuccess('otp');
+      completeAuthSuccess('otp');
     } catch (err: any) {
       setError(err?.message || 'Invalid OTP code. Please check and try again.');
     } finally {
@@ -208,7 +252,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         const profile = await res.json();
         if (profile?.email) {
           await login(profile.email, 'google', profile.name || profile.given_name, true, profile);
-          onSuccess('google');
+          completeAuthSuccess('google');
         } else {
           setError('Could not retrieve email from Google profile.');
         }
@@ -235,7 +279,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         setError('');
         try {
           await login(profile.email, 'google', profile.name || profile.given_name, true, profile);
-          onSuccess('google');
+          completeAuthSuccess('google');
         } catch (err: any) {
           setError(err?.message || 'Native Google Sign-In failed.');
         } finally {
@@ -249,10 +293,187 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
     };
   }, [login, onSuccess]);
 
-  // Reusable Form Content (used in both Mobile View and Desktop View)
-  const renderFormContent = () => (
+  const handleGoogleClick = () => {
+    if ((window as any).ReactNativeWebView) {
+      (window as any).ReactNativeWebView.postMessage(JSON.stringify({ type: 'GOOGLE_SIGN_IN' }));
+    } else {
+      triggerGoogleLogin();
+    }
+  };
+
+  // Shared Google 4-color SVG icon
+  const GoogleIcon = () => (
+    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+      <path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.38 1.69l3.27-3.27C17.67 1.64 15.04 1 12 1 7.35 1 3.37 3.65 1.39 7.56l3.85 2.99c.9-2.7 3.42-4.51 6.76-4.51z"/>
+      <path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-1.99 3.41-4.92 3.41-8.6z"/>
+      <path fill="#FBBC05" d="M5.24 10.55c-.24-.72-.38-1.49-.38-2.28s.14-1.56.38-2.28L1.39 7.01C.5 8.81 0 10.84 0 12.99s.5 4.18 1.39 5.98l3.85-2.99c-.24-.72-.38-1.49-.38-2.28z"/>
+      <path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.7-2.87c-1.18.79-2.69 1.26-4.26 1.26-3.34 0-5.86-1.81-6.76-4.51L1.39 16.96C3.37 20.35 7.35 23 12 23z"/>
+    </svg>
+  );
+
+  // Shared Hospital Building + Red Cross Emblem SVG
+  const PartnerHospitalIcon = () => (
+    <svg className="w-10 h-10 shrink-0" viewBox="0 0 48 48" fill="none">
+      <rect x="6" y="16" width="10" height="24" rx="2" fill="#3B82F6" />
+      <rect x="32" y="16" width="10" height="24" rx="2" fill="#3B82F6" />
+      <rect x="14" y="10" width="20" height="30" rx="2.5" fill="#1D4ED8" />
+      <rect x="8.5" y="20" width="5" height="3" rx="0.8" fill="#DBEAFE" />
+      <rect x="8.5" y="26" width="5" height="3" rx="0.8" fill="#DBEAFE" />
+      <rect x="8.5" y="32" width="5" height="3" rx="0.8" fill="#DBEAFE" />
+      <rect x="34.5" y="20" width="5" height="3" rx="0.8" fill="#DBEAFE" />
+      <rect x="34.5" y="26" width="5" height="3" rx="0.8" fill="#DBEAFE" />
+      <rect x="34.5" y="32" width="5" height="3" rx="0.8" fill="#DBEAFE" />
+      <rect x="18" y="23" width="4.5" height="4" rx="0.8" fill="#EFF6FF" />
+      <rect x="25.5" y="23" width="4.5" height="4" rx="0.8" fill="#EFF6FF" />
+      <rect x="18" y="29" width="4.5" height="4" rx="0.8" fill="#EFF6FF" />
+      <rect x="25.5" y="29" width="4.5" height="4" rx="0.8" fill="#EFF6FF" />
+      <rect x="21" y="34.5" width="6" height="5.5" rx="1" fill="#93C5FD" />
+      <circle cx="24" cy="11" r="7" fill="#FFFFFF" stroke="#DBEAFE" strokeWidth="1.5" />
+      <path d="M24 7.5V14.5M20.5 11H27.5" stroke="#EF4444" strokeWidth="2.6" strokeLinecap="round" />
+    </svg>
+  );
+
+  // Shared Indian Tricolor Flag SVG
+  const IndiaFlagIcon = () => (
+    <svg className="w-6 h-4 rounded-[3px] shadow-2xs shrink-0 border border-slate-200" viewBox="0 0 24 16">
+      <rect width="24" height="5.33" fill="#FF9933" />
+      <rect y="5.33" width="24" height="5.34" fill="#FFFFFF" />
+      <rect y="10.67" width="24" height="5.33" fill="#138808" />
+      <circle cx="12" cy="8" r="1.9" fill="none" stroke="#000080" strokeWidth="0.7" />
+      <circle cx="12" cy="8" r="0.45" fill="#000080" />
+    </svg>
+  );
+
+  // Shared Error Alert block
+  const renderErrorAlert = () => error && (
+    <div className="mb-3.5 p-3 bg-red-50/90 border border-red-200 rounded-2xl text-red-700 text-xs flex flex-col gap-2 text-left">
+      <div className="flex items-start gap-2">
+        <AlertCircle size={16} className="shrink-0 mt-0.5 text-red-600" />
+        <span className="leading-relaxed font-semibold">{error}</span>
+      </div>
+      {step === 'form' && mode === 'login' && error.includes('Register Patient') && (
+        <button
+          type="button"
+          onClick={() => switchMode('signup')}
+          className="self-start text-[11px] font-bold text-blue-700 hover:text-blue-800 bg-white border border-blue-200 px-3 py-1.5 rounded-xl shadow-xs hover:shadow transition-all cursor-pointer flex items-center gap-1.5"
+        >
+          <span>Register as New Patient</span>
+          <ArrowRight size={13} />
+        </button>
+      )}
+      {step === 'form' && mode === 'signup' && error.includes('Sign In') && (
+        <button
+          type="button"
+          onClick={() => switchMode('login')}
+          className="self-start text-[11px] font-bold text-blue-700 hover:text-blue-800 bg-white border border-blue-200 px-3 py-1.5 rounded-xl shadow-xs hover:shadow transition-all cursor-pointer flex items-center gap-1.5"
+        >
+          <span>Sign In with Existing Number</span>
+          <ArrowRight size={13} />
+        </button>
+      )}
+    </div>
+  );
+
+  // Shared Partner Login CTA card button
+  const renderPartnerLoginCard = () => (
+    <button
+      type="button"
+      onClick={handlePartnerLogin}
+      className="w-full py-2.5 px-3.5 rounded-2xl bg-gradient-to-r from-[#eaf2ff] to-[#dceaff] hover:from-[#dfecff] hover:to-[#d0e2ff] border border-[#bed6ff] flex items-center justify-between gap-3 shadow-xs transition-all cursor-pointer active:scale-[0.99] text-left"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <PartnerHospitalIcon />
+        <div className="min-w-0">
+          <div className="text-[15px] font-black text-[#0a4fd6] leading-tight font-heading truncate">
+            InstaToken Partner
+          </div>
+          <div className="text-xs font-semibold text-slate-600 leading-tight mt-0.5 truncate">
+            Hospital &amp; Clinic Login
+          </div>
+        </div>
+      </div>
+      <ArrowRight className="w-5 h-5 text-[#0a58e6] shrink-0 stroke-[2.2]" />
+    </button>
+  );
+
+  // Shared Signup Optional Photo + Name + Email fields
+  const renderSignupExtraFields = () => (
+    <>
+      <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-[#f8faff] border border-blue-200/80 text-left">
+        <div className="relative w-12 h-12 rounded-full bg-blue-100 border-2 border-white shadow-sm overflow-hidden flex items-center justify-center shrink-0">
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="Profile preview" className="w-full h-full object-cover" />
+          ) : (
+            <User className="w-5 h-5 text-blue-500" />
+          )}
+          {uploadingAvatar && (
+            <div className="absolute inset-0 bg-slate-900/50 flex items-center justify-center">
+              <Loader2 className="w-4 h-4 text-white animate-spin" />
+            </div>
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-black text-[#0f172a]">Profile Photo (Optional)</p>
+          <div className="flex items-center gap-2 mt-1">
+            <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold cursor-pointer transition-colors">
+              <Camera size={11} />
+              <span>{uploadingAvatar ? 'Uploading...' : (avatarUrl ? 'Change' : 'Upload Photo')}</span>
+              <input
+                type="file"
+                accept="image/*"
+                disabled={uploadingAvatar}
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setError('');
+                  setUploadingAvatar(true);
+                  try {
+                    const url = await uploadProfilePhotoToS3(file);
+                    setAvatarUrl(url);
+                  } catch (err: any) {
+                    setError(err?.message || 'Failed to upload profile photo.');
+                  } finally {
+                    setUploadingAvatar(false);
+                    e.target.value = '';
+                  }
+                }}
+              />
+            </label>
+            {avatarUrl && !uploadingAvatar && (
+              <button
+                type="button"
+                onClick={() => setAvatarUrl('')}
+                className="inline-flex items-center gap-0.5 text-[10px] font-bold text-red-600 hover:text-red-700 cursor-pointer bg-transparent border-none p-1"
+              >
+                <X size={11} /> Remove
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-1 text-left">
+        <label className="block text-xs font-bold text-slate-700">Full Name *</label>
+        <div className="relative flex items-center bg-[#f8faff] border border-slate-200/90 rounded-2xl px-3.5 py-2.5 focus-within:border-blue-600 focus-within:ring-4 focus-within:ring-blue-100 focus-within:bg-white transition-all shadow-2xs">
+          <User className="w-4 h-4 text-blue-600 shrink-0" />
+          <div className="h-5 w-[1.5px] bg-slate-200 mx-3 shrink-0" />
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Enter your full name"
+            required
+            className="w-full bg-transparent text-sm font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
+          />
+        </div>
+      </div>
+    </>
+  );
+
+  // Desktop Form Content (lg+)
+  const renderDesktopFormContent = () => (
     <div>
-      {/* Prominent Tab Switcher matching Reference UI: Pill Container */}
       {step === 'form' && (
         <div className="bg-[#eef3fc] p-1.5 rounded-full flex gap-1 mb-5 shadow-inner">
           <button
@@ -282,415 +503,506 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         </div>
       )}
 
-      {/* Main Heading & Green Curved Accent Swoosh */}
       <div className="text-center mb-4">
         <h2 className="text-2xl sm:text-[27px] font-black text-[#0f172a] tracking-tight leading-tight font-heading">
           {step === 'otp'
             ? 'Verify 6-Digit OTP'
-            : 'Skip the Line. Save the Time.'}
+            : <>Login to <span className="text-[#0c56db]">InstaToken</span></>}
         </h2>
-
-        {step === 'form' && (
-          <div className="flex justify-center -mt-0.5 mb-1.5">
-            <img 
-              src="/accent_swoosh.png" 
-              alt="" 
-              className="w-44 sm:w-52 h-auto object-contain select-none pointer-events-none" 
-            />
-          </div>
-        )}
-
         <p className="text-slate-500 text-xs sm:text-[13px] font-medium leading-relaxed max-w-xs mx-auto mt-1">
           {step === 'otp'
             ? `Enter the 6-digit OTP code sent to +91 ${normalizePhoneInput(phone)}.`
-            : mode === 'login'
-            ? 'Enter your registered mobile number to receive your sign-in OTP.'
-            : 'Fill your details to create your patient account instantly.'}
+            : 'Book Your Hospital Token in Seconds'}
         </p>
       </div>
 
-      {/* Error alert */}
-      {error && (
-        <div className="mb-4 p-3 bg-red-50/90 border border-red-200 rounded-2xl text-red-700 text-xs flex flex-col gap-2">
-          <div className="flex items-start gap-2">
-            <AlertCircle size={16} className="shrink-0 mt-0.5 text-red-600" />
-            <span className="leading-relaxed font-semibold">{error}</span>
-          </div>
-          {step === 'form' && mode === 'login' && error.includes('Register Patient') && (
-            <button
-              type="button"
-              onClick={() => switchMode('signup')}
-              className="self-start text-[11px] font-bold text-blue-700 hover:text-blue-800 bg-white border border-blue-200 px-3 py-1.5 rounded-xl shadow-xs hover:shadow transition-all cursor-pointer flex items-center gap-1.5 mt-1"
-            >
-              <span>Click here to Register as Patient</span>
-              <ArrowRight size={13} />
-            </button>
-          )}
-          {step === 'form' && mode === 'signup' && error.includes('Sign In') && (
-            <button
-              type="button"
-              onClick={() => switchMode('login')}
-              className="self-start text-[11px] font-bold text-blue-700 hover:text-blue-800 bg-white border border-blue-200 px-3 py-1.5 rounded-xl shadow-xs hover:shadow transition-all cursor-pointer flex items-center gap-1.5 mt-1"
-            >
-              <span>Click here to Sign In</span>
-              <ArrowRight size={13} />
-            </button>
-          )}
-        </div>
-      )}
+      {renderErrorAlert()}
 
-      {/* STEP 1: FORM INPUT (LOGIN OR SIGNUP) */}
       {step === 'form' && (
-        <form onSubmit={handleSendOtp} className="space-y-4">
-          {/* Optional Profile Photo & Full Name in signup mode */}
-          {mode === 'signup' && (
-            <>
-              <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-[#f8faff] border border-blue-200/80 text-left">
-                <div className="relative w-14 h-14 rounded-full bg-blue-100 border-2 border-white shadow-sm overflow-hidden flex items-center justify-center shrink-0">
-                  {avatarUrl ? (
-                    <img src={avatarUrl} alt="Profile preview" className="w-full h-full object-cover" />
-                  ) : (
-                    <User className="w-6 h-6 text-blue-500" />
-                  )}
-                  {uploadingAvatar && (
-                    <div className="absolute inset-0 bg-slate-900/50 flex items-center justify-center">
-                      <Loader2 className="w-4 h-4 text-white animate-spin" />
-                    </div>
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-black text-[#0f172a]">Profile Photo (Optional)</p>
-                  <p className="text-[10px] text-slate-500 font-medium">Shown on your account, hospital passes &amp; check-in</p>
-                  <div className="flex items-center gap-2 mt-1.5">
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold cursor-pointer transition-colors">
-                      <Camera size={11} />
-                      <span>{uploadingAvatar ? 'Uploading...' : (avatarUrl ? 'Change Photo' : 'Upload Photo')}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        disabled={uploadingAvatar}
-                        className="hidden"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          setError('');
-                          setUploadingAvatar(true);
-                          try {
-                            const url = await uploadProfilePhotoToS3(file);
-                            setAvatarUrl(url);
-                          } catch (err: any) {
-                            setError(err?.message || 'Failed to upload profile photo.');
-                          } finally {
-                            setUploadingAvatar(false);
-                            e.target.value = '';
-                          }
-                        }}
-                      />
-                    </label>
-                    {avatarUrl && !uploadingAvatar && (
-                      <button
-                        type="button"
-                        onClick={() => setAvatarUrl('')}
-                        className="inline-flex items-center gap-0.5 text-[10px] font-bold text-red-600 hover:text-red-700 cursor-pointer bg-transparent border-none p-1"
-                      >
-                        <X size={11} /> Remove
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
+        <form onSubmit={handleSendOtp} className="space-y-3.5">
+          {mode === 'signup' && renderSignupExtraFields()}
 
-              <div className="space-y-1.5 text-left">
-                <label className="block text-xs sm:text-[13px] font-black text-[#0f172a] font-heading tracking-tight">
-                  Full Name *
-                </label>
-                <div className="relative flex items-center bg-[#f8faff] border border-blue-200/90 rounded-2xl px-3.5 py-3 hover:border-blue-400 focus-within:border-blue-600 focus-within:ring-4 focus-within:ring-blue-100 focus-within:bg-white transition-all shadow-xs">
-                  <User className="w-4 h-4 text-blue-600 shrink-0" />
-                  <div className="h-5 w-[1.5px] bg-slate-200 mx-3 shrink-0" />
-                  <input 
-                    type="text" 
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Gourav"
-                    required
-                    autoFocus
-                    className="w-full bg-transparent text-sm font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none tracking-wide"
-                  />
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Mobile Number Field with +91 country selector */}
-          <div className="space-y-1.5 text-left">
+          <div className="space-y-1 text-left">
             <label className="block text-xs sm:text-[13px] font-black text-[#0f172a] font-heading tracking-tight">
               Mobile Number *
             </label>
             <div className="relative flex items-center bg-[#f8faff] border border-blue-200/90 rounded-2xl px-3.5 py-3 hover:border-blue-400 focus-within:border-blue-600 focus-within:ring-4 focus-within:ring-blue-100 focus-within:bg-white transition-all shadow-xs">
-              <Phone className="w-4 h-4 text-blue-600 fill-blue-600 shrink-0" />
-              <span className="text-sm font-black text-slate-800 ml-2 select-none">+91</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-700 ml-1 shrink-0" />
-              <div className="h-5 w-[1.5px] bg-slate-200 mx-3 shrink-0" />
-              <input 
+              <IndiaFlagIcon />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-600 ml-1 shrink-0" />
+              <div className="h-5 w-[1.5px] bg-slate-200 mx-2.5 shrink-0" />
+              <span className="text-sm font-black text-slate-800 mr-2 select-none">+91</span>
+              <input
                 type="tel"
                 inputMode="numeric"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                placeholder="Enter 10 digit mobile number"
+                placeholder="Enter your mobile number"
                 maxLength={10}
                 required
-                autoFocus={mode === 'login'}
                 className="w-full bg-transparent text-sm font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none tracking-wide"
               />
+              <Smartphone className="w-4 h-4 text-slate-400 shrink-0 ml-2" />
             </div>
           </div>
 
-          {/* Optional Email in signup mode */}
           {mode === 'signup' && (
-            <div className="space-y-1.5 text-left">
-              <label className="block text-xs sm:text-[13px] font-black text-[#0f172a] font-heading tracking-tight">
-                Email Address (Optional)
-              </label>
-              <div className="relative flex items-center bg-[#f8faff] border border-blue-200/90 rounded-2xl px-3.5 py-3 hover:border-blue-400 focus-within:border-blue-600 focus-within:ring-4 focus-within:ring-blue-100 focus-within:bg-white transition-all shadow-xs">
+            <div className="space-y-1 text-left">
+              <label className="block text-xs font-bold text-slate-700">Email Address (Optional)</label>
+              <div className="relative flex items-center bg-[#f8faff] border border-blue-200/90 rounded-2xl px-3.5 py-2.5 focus-within:border-blue-600 focus-within:ring-4 focus-within:ring-blue-100 focus-within:bg-white transition-all shadow-xs">
                 <Mail className="w-4 h-4 text-blue-600 shrink-0" />
                 <div className="h-5 w-[1.5px] bg-slate-200 mx-3 shrink-0" />
-                <input 
-                  type="email" 
+                <input
+                  type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
-                  className="w-full bg-transparent text-sm font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none tracking-wide"
+                  className="w-full bg-transparent text-sm font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
                 />
               </div>
             </div>
           )}
 
-          {/* Primary CTA Button: Get Sign-In OTP */}
-          <button 
-            type="submit" 
+          <button
+            type="submit"
             disabled={loading}
-            className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-[#1762ea] via-[#1457d5] to-[#0f4fd8] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-blue-600/30 hover:shadow-blue-600/45 hover:from-[#1556d0] hover:to-[#0d44be] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-70 mt-4 font-heading tracking-wide"
+            className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-[#0c66f4] via-[#0953db] to-[#0643b8] text-white font-black text-sm sm:text-base relative flex items-center justify-center shadow-lg shadow-blue-600/30 hover:from-[#1556d0] hover:to-[#0d44be] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-70 font-heading tracking-wide"
           >
             {loading ? (
               <RefreshCw className="w-4 h-4 animate-spin text-white" />
             ) : (
               <>
-                <span>{mode === 'login' ? 'Get Sign-In OTP' : 'Send OTP & Register'}</span>
-                <ArrowRight className="w-4 h-4 stroke-[3]" />
+                <span>{mode === 'login' ? 'Send OTP' : 'Send OTP & Register'}</span>
+                <ArrowRight className="w-4 h-4 stroke-[2.5] absolute right-5" />
               </>
             )}
           </button>
         </form>
       )}
 
-      {/* STEP 2: 6-DIGIT OTP VERIFICATION */}
-      {step === 'otp' && (
-        <form onSubmit={handleVerifyOtp} className="space-y-5">
-          <div>
-            <div className="flex justify-between items-center mb-2">
-              <label className="text-xs font-black text-[#0f172a] font-heading tracking-tight">
-                Enter 6-Digit OTP Code
-              </label>
-              <button
-                type="button"
-                onClick={() => setStep('form')}
-                className="text-xs text-blue-600 font-bold hover:underline cursor-pointer flex items-center gap-1 border-none bg-transparent"
-              >
-                <ArrowLeft size={12} />
-                <span>Change Number</span>
-              </button>
-            </div>
+      {step === 'otp' && renderOtpVerificationForm()}
 
-            {/* Digit Boxes */}
-            <div className="flex gap-2 justify-between">
-              {otpDigits.map((digit, idx) => (
-                <input
-                  key={idx}
-                  id={`otp-digit-${idx}`}
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={1}
-                  value={digit}
-                  onChange={(e) => handleDigitChange(idx, e.target.value)}
-                  onKeyDown={(e) => handleKeyDown(idx, e)}
-                  onPaste={idx === 0 ? handlePaste : undefined}
-                  className="w-11 h-12 sm:w-12 sm:h-13 text-center text-lg sm:text-xl font-black text-slate-800 bg-[#f8faff] border border-blue-200/90 rounded-2xl focus:border-blue-600 focus:bg-white focus:ring-4 focus:ring-blue-100 outline-none transition-all shadow-xs"
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            {canResend ? (
-              <button
-                type="button"
-                onClick={() => handleSendOtp()}
-                disabled={loading}
-                className="text-blue-600 font-bold hover:underline cursor-pointer border-none bg-transparent flex items-center gap-1"
-              >
-                <RefreshCw size={13} />
-                <span>Resend OTP Code</span>
-              </button>
-            ) : (
-              <span className="text-slate-400 font-medium">
-                Resend OTP in <strong className="text-slate-700 font-mono font-bold">{timer}s</strong>
-              </span>
-            )}
-            <span className="text-[11px] text-slate-400 font-bold">Valid for 10 mins</span>
-          </div>
-
-          <button 
-            type="submit" 
-            disabled={loading}
-            className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-[#1762ea] via-[#1457d5] to-[#0f4fd8] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-blue-600/30 hover:shadow-blue-600/45 hover:from-[#1556d0] hover:to-[#0d44be] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-70 font-heading tracking-wide"
-          >
-            {loading ? (
-              <RefreshCw className="w-4 h-4 animate-spin text-white" />
-            ) : (
-              <span>{mode === 'login' ? 'Verify OTP & Sign In' : 'Verify OTP & Complete Registration'}</span>
-            )}
-          </button>
-        </form>
-      )}
-
-      {/* Toggle Links between Sign In and Register */}
-      {step === 'form' && (
-        <div className="mt-3 text-center">
-          {mode === 'login' ? (
-            <p className="text-xs text-slate-500 font-medium">
-              New patient?{' '}
-              <button 
-                type="button" 
-                onClick={() => switchMode('signup')}
-                className="text-blue-600 font-bold hover:underline cursor-pointer border-none bg-transparent"
-              >
-                Register Patient Here
-              </button>
-            </p>
-          ) : (
-            <p className="text-xs text-slate-500 font-medium">
-              Already registered?{' '}
-              <button 
-                type="button" 
-                onClick={() => switchMode('login')}
-                className="text-blue-600 font-bold hover:underline cursor-pointer border-none bg-transparent"
-              >
-                Sign In with Mobile
-              </button>
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* OR Divider matching Reference UI */}
-      <div className="relative flex py-3.5 items-center">
-        <div className="flex-grow border-t border-slate-200"></div>
+      <div className="relative flex py-3 items-center">
+        <div className="flex-grow border-t border-slate-200" />
         <span className="flex-shrink mx-3 text-slate-400 text-xs font-black uppercase tracking-widest font-heading">OR</span>
-        <div className="flex-grow border-t border-slate-200"></div>
+        <div className="flex-grow border-t border-slate-200" />
       </div>
 
-      {/* Continue with Google button */}
-      <div>
-        <button 
+      <div className="space-y-3">
+        <button
           type="button"
-          onClick={() => {
-            if ((window as any).ReactNativeWebView) {
-              (window as any).ReactNativeWebView.postMessage(JSON.stringify({ type: 'GOOGLE_SIGN_IN' }));
-            } else {
-              triggerGoogleLogin();
-            }
-          }}
+          onClick={handleGoogleClick}
           disabled={loading || googleLoading}
-          className="w-full py-3 px-4 rounded-full border border-slate-200/90 bg-white hover:bg-slate-50/90 hover:border-slate-300 text-slate-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xs transition-all cursor-pointer active:scale-[0.99] disabled:opacity-60"
+          className="w-full py-3 px-4 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50/90 hover:border-slate-300 text-slate-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xs transition-all cursor-pointer active:scale-[0.99] disabled:opacity-60"
         >
-          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-            <path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.38 1.69l3.27-3.27C17.67 1.64 15.04 1 12 1 7.35 1 3.37 3.65 1.39 7.56l3.85 2.99c.9-2.7 3.42-4.51 6.76-4.51z"/>
-            <path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-1.99 3.41-4.92 3.41-8.6z"/>
-            <path fill="#FBBC05" d="M5.24 10.55c-.24-.72-.38-1.49-.38-2.28s.14-1.56.38-2.28L1.39 7.01C.5 8.81 0 10.84 0 12.99s.5 4.18 1.39 5.98l3.85-2.99c-.24-.72-.38-1.49-.38-2.28z"/>
-            <path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.7-2.87c-1.18.79-2.69 1.26-4.26 1.26-3.34 0-5.86-1.81-6.76-4.51L1.39 16.96C3.37 20.35 7.35 23 12 23z"/>
-          </svg>
+          <GoogleIcon />
           <span>Continue with Google</span>
         </button>
+
+        {renderPartnerLoginCard()}
       </div>
 
-      {/* Trust Badge matching Reference UI */}
-      <div className="mt-4 flex items-center justify-center gap-2 text-xs font-bold text-slate-800">
-        <div className="w-5 h-5 rounded-md bg-[#16a34a] text-white flex items-center justify-center shadow-xs shrink-0">
-          <Check className="w-3.5 h-3.5 stroke-[3]" />
-        </div>
-        <span>Secure &amp; Reliable</span>
-        <span className="text-[#16a34a] font-black">•</span>
-        <span className="text-slate-700 font-semibold">No password required</span>
-      </div>
-
-      {/* Razorpay Compliance Legal Links */}
       <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-slate-400 font-medium">
-        <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">
-          Terms &amp; Conditions
-        </a>
+        <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Terms &amp; Conditions</a>
         <span>•</span>
-        <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">
-          Privacy Policy
-        </a>
+        <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Privacy Policy</a>
         <span>•</span>
-        <a href="/refund-policy" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">
-          Refund Policy
-        </a>
+        <a href="/refund-policy" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Refund Policy</a>
         <span>•</span>
-        <a href="/contact" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">
-          Contact Us
-        </a>
+        <a href="/contact" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Contact Us</a>
       </div>
     </div>
   );
 
+  // Shared 6-digit OTP verification step form
+  const renderOtpVerificationForm = () => (
+    <form onSubmit={handleVerifyOtp} className="space-y-4">
+      <div>
+        <div className="flex justify-between items-center mb-2">
+          <label className="text-xs font-black text-[#0f172a] font-heading tracking-tight">
+            Enter 6-Digit OTP Code
+          </label>
+          <button
+            type="button"
+            onClick={() => setStep('form')}
+            className="text-xs text-blue-600 font-bold hover:underline cursor-pointer flex items-center gap-1 border-none bg-transparent"
+          >
+            <ArrowLeft size={12} />
+            <span>Change Number</span>
+          </button>
+        </div>
+
+        <div className="flex gap-2 justify-between">
+          {otpDigits.map((digit, idx) => (
+            <input
+              key={idx}
+              id={`otp-digit-${idx}`}
+              type="text"
+              inputMode="numeric"
+              maxLength={1}
+              value={digit}
+              onChange={(e) => handleDigitChange(idx, e.target.value)}
+              onKeyDown={(e) => handleKeyDown(idx, e)}
+              onPaste={idx === 0 ? handlePaste : undefined}
+              className="w-11 h-12 sm:w-12 sm:h-13 text-center text-lg sm:text-xl font-black text-slate-800 bg-[#f8faff] border border-blue-200/90 rounded-2xl focus:border-blue-600 focus:bg-white focus:ring-4 focus:ring-blue-100 outline-none transition-all shadow-xs"
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between text-xs text-slate-500">
+        {canResend ? (
+          <button
+            type="button"
+            onClick={() => handleSendOtp()}
+            disabled={loading}
+            className="text-blue-600 font-bold hover:underline cursor-pointer border-none bg-transparent flex items-center gap-1"
+          >
+            <RefreshCw size={13} />
+            <span>Resend OTP Code</span>
+          </button>
+        ) : (
+          <span className="text-slate-400 font-medium">
+            Resend OTP in <strong className="text-slate-700 font-mono font-bold">{timer}s</strong>
+          </span>
+        )}
+        <span className="text-[11px] text-slate-400 font-bold">Valid for 10 mins</span>
+      </div>
+
+      <button
+        type="submit"
+        disabled={loading}
+        className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-[#0c66f4] via-[#0953db] to-[#0643b8] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-blue-600/30 hover:from-[#1556d0] hover:to-[#0d44be] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-70 font-heading tracking-wide"
+      >
+        {loading ? (
+          <RefreshCw className="w-4 h-4 animate-spin text-white" />
+        ) : (
+          <span>{mode === 'login' ? 'Verify OTP & Sign In' : 'Verify OTP & Register'}</span>
+        )}
+      </button>
+    </form>
+  );
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#eaf2fc] via-[#f4f8fd] to-[#f8fbff] flex flex-col justify-between items-center relative overflow-x-hidden selection:bg-blue-100">
-      
+    <div className="min-h-screen bg-white flex flex-col justify-between relative overflow-x-hidden selection:bg-blue-100">
+
       {/* =========================================================================
-          MOBILE & TABLET VIEW (< lg) - Fits cleanly on screen without scrolling
+          MOBILE & TABLET VIEW (< lg) - Exact Design Matching Reference Image
           ========================================================================= */}
-      <div className="w-full flex-1 flex flex-col justify-between items-center lg:hidden px-4 py-3 min-h-[100dvh]">
-        {/* Top Minimal Branding Header */}
-        <div className="w-full text-center pt-2 pb-1 shrink-0">
-          <div className="inline-flex items-center gap-2">
-            <span className="text-xl font-black text-[#0f52ba] tracking-tight font-heading">Insta<span className="text-[#10b981]">Token</span></span>
+      <div className="w-full min-h-[100dvh] flex flex-col justify-between bg-white lg:hidden">
+
+        {/* TOP ROYAL BLUE HERO + FLOATING SPECIALTY CAROUSEL */}
+        <div className="relative bg-gradient-to-b from-[#0b66f5] via-[#074cd1] to-[#003aa6] pt-5 pb-12 px-4 overflow-hidden shrink-0">
+          {/* Subtle decorative + grid top-left */}
+          <div className="absolute top-4 left-4 grid grid-cols-4 gap-1.5 opacity-25 pointer-events-none select-none text-white text-[11px] font-bold leading-none">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <span key={i}>+</span>
+            ))}
+          </div>
+
+          {/* Subtle outlined medical cross top-right */}
+          <svg className="absolute top-3 right-3 w-20 h-20 opacity-15 pointer-events-none" viewBox="0 0 80 80" fill="none">
+            <path d="M28 8H52V28H72V52H52V72H28V52H8V28H28V8Z" stroke="#FFFFFF" strokeWidth="2.5" rx="6" />
+          </svg>
+
+          {/* Centered Logo Emblem + Wordmark */}
+          <div className="relative z-10 flex flex-col items-center text-center mb-4">
+            <svg className="w-16 h-14 drop-shadow-sm mb-1" viewBox="0 0 120 96" fill="none">
+              {/* Swirling healthcare lotus petals */}
+              <path d="M60 12C48 12 41 24 52 33C42 25 27 31 31 44C21 43 16 56 26 63C22 75 34 83 45 76C50 86 64 87 71 76C82 83 94 75 90 63C100 56 95 43 85 44C89 31 74 25 64 33C75 24 68 12 60 12Z" fill="rgba(255,255,255,0.22)" />
+              <path d="M60 8C51 11 49 23 58 29C47 21 31 24 31 38C20 38 14 51 25 59C19 71 31 82 43 74C47 86 62 89 71 78C83 84 97 73 91 59C102 51 96 38 85 38C85 24 69 21 58 29C67 23 65 11 60 8Z" fill="#FFFFFF" />
+              {/* Center blue aperture + medical plus cutout */}
+              <circle cx="60" cy="49" r="16" fill="#0647c6" />
+              <path d="M60 39V59M50 49H70" stroke="#FFFFFF" strokeWidth="5.5" strokeLinecap="round" />
+              <path d="M44 50C52 44 68 44 76 50" stroke="#0647c6" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            <h1 className="text-[30px] font-black text-white tracking-tight leading-none font-heading">
+              InstaToken
+            </h1>
+          </div>
+
+          {/* Floating White Specialty Card with Left/Right Arrows */}
+          <div className="relative z-10 max-w-md mx-auto">
+            <button
+              type="button"
+              aria-label="Previous specialties"
+              onClick={() => scrollCarousel('left')}
+              className="absolute -left-2.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full bg-white shadow-md border border-slate-100 flex items-center justify-center text-[#0b1846] hover:bg-blue-50 cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
+            </button>
+
+            <div className="bg-white rounded-[20px] shadow-xl px-3.5 py-3">
+              <div
+                ref={carouselRef}
+                className="flex items-start gap-2.5 overflow-x-auto no-scrollbar scroll-smooth"
+                style={{ scrollbarWidth: 'none' }}
+              >
+                {specializations.map((spec) => (
+                  <div
+                    key={spec.name}
+                    className="flex-shrink-0 flex flex-col items-center w-[62px] text-center"
+                  >
+                    <div className="w-[58px] h-[58px] rounded-2xl overflow-hidden bg-slate-100 border border-slate-100 shadow-2xs">
+                      <img
+                        src={spec.image}
+                        alt={spec.name}
+                        loading="eager"
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          if (!target.src.endsWith(spec.fallback)) {
+                            target.src = spec.fallback;
+                          }
+                        }}
+                      />
+                    </div>
+                    <span className="text-[10.5px] font-semibold text-slate-800 tracking-tight mt-1.5 leading-tight truncate w-full">
+                      {spec.name}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              aria-label="Next specialties"
+              onClick={() => scrollCarousel('right')}
+              className="absolute -right-2.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full bg-white shadow-md border border-slate-100 flex items-center justify-center text-[#0b1846] hover:bg-blue-50 cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4 stroke-[2.5]" />
+            </button>
+          </div>
+
+          {/* White Pagination Dots */}
+          <div className="relative z-10 flex items-center justify-center gap-1.5 mt-3">
+            {[0, 1, 2, 3].map((dotIdx) => (
+              <span
+                key={dotIdx}
+                className={`h-1.5 rounded-full transition-all duration-200 ${
+                  activeSlide === dotIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/55'
+                }`}
+              />
+            ))}
+          </div>
+
+          {/* Smooth White Concave Curve Transition */}
+          <svg
+            className="absolute bottom-0 left-0 w-full h-7 text-white pointer-events-none"
+            viewBox="0 0 1440 70"
+            preserveAspectRatio="none"
+          >
+            <path
+              d="M0,45 C360,0 1080,0 1440,45 L1440,70 L0,70 Z"
+              fill="currentColor"
+            />
+          </svg>
+        </div>
+
+        {/* MAIN WHITE LOGIN BODY */}
+        <div className="flex-1 bg-white px-5 pt-2 pb-4 max-w-md w-full mx-auto flex flex-col justify-between">
+          <div>
+            {/* Main Title & Subtitle */}
+            <div className="text-center mb-4">
+              <h2 className="text-[26px] font-black tracking-tight leading-tight font-heading text-[#0b1846]">
+                {step === 'otp' ? (
+                  <>Verify <span className="text-[#0c56db]">6-Digit OTP</span></>
+                ) : mode === 'signup' ? (
+                  <>Register on <span className="text-[#0c56db]">InstaToken</span></>
+                ) : (
+                  <>Login to <span className="text-[#0c56db]">InstaToken</span></>
+                )}
+              </h2>
+              <p className="text-[13px] font-medium text-slate-500 mt-1">
+                {step === 'otp'
+                  ? `Enter the 6-digit OTP code sent to +91 ${normalizePhoneInput(phone)}`
+                  : 'Book Your Hospital Token in Seconds'}
+              </p>
+            </div>
+
+            {renderErrorAlert()}
+
+            {/* Step 1: Mobile Input & Primary CTA */}
+            {step === 'form' ? (
+              <form onSubmit={handleSendOtp} className="space-y-3">
+                {mode === 'signup' && renderSignupExtraFields()}
+
+                {/* Mobile Number Input Box matching mockup */}
+                <div className="relative flex items-center bg-[#f8faff] border border-slate-200/90 rounded-2xl px-3.5 py-3 shadow-2xs focus-within:border-[#0c56db] focus-within:ring-4 focus-within:ring-blue-100 focus-within:bg-white transition-all">
+                  <IndiaFlagIcon />
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-600 ml-1 shrink-0" />
+                  <div className="h-5 w-[1px] bg-slate-200 mx-2.5 shrink-0" />
+                  <span className="text-[15px] font-bold text-slate-800 mr-2.5 select-none">+91</span>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="Enter your mobile number"
+                    maxLength={10}
+                    required
+                    className="w-full bg-transparent text-[14.5px] font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
+                  />
+                  <Smartphone className="w-4 h-4 text-slate-400 shrink-0 ml-2" />
+                </div>
+
+                {mode === 'signup' && (
+                  <div className="space-y-1 text-left">
+                    <label className="block text-xs font-bold text-slate-700">Email Address (Optional)</label>
+                    <div className="relative flex items-center bg-[#f8faff] border border-slate-200/90 rounded-2xl px-3.5 py-2.5 focus-within:border-[#0c56db] focus-within:bg-white transition-all shadow-2xs">
+                      <Mail className="w-4 h-4 text-blue-600 shrink-0" />
+                      <div className="h-5 w-[1px] bg-slate-200 mx-2.5 shrink-0" />
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="name@example.com"
+                        className="w-full bg-transparent text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Send OTP Gradient Button */}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#0d67f5] via-[#0952d8] to-[#0540b0] text-white font-black text-[15px] relative flex items-center justify-center shadow-lg shadow-blue-600/25 hover:from-[#0b5ce0] hover:to-[#04369a] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-70 font-heading"
+                >
+                  {loading ? (
+                    <RefreshCw className="w-4 h-4 animate-spin text-white" />
+                  ) : (
+                    <>
+                      <span>{mode === 'login' ? 'Send OTP' : 'Send OTP & Register'}</span>
+                      <ArrowRight className="w-4 h-4 stroke-[2.5] absolute right-5" />
+                    </>
+                  )}
+                </button>
+
+                {/* Subtle Login/Register Switch */}
+                <div className="text-center pt-0.5">
+                  {mode === 'login' ? (
+                    <p className="text-[11.5px] text-slate-500 font-medium">
+                      New to InstaToken?{' '}
+                      <button
+                        type="button"
+                        onClick={() => switchMode('signup')}
+                        className="text-[#0c56db] font-bold hover:underline cursor-pointer border-none bg-transparent"
+                      >
+                        Register Patient
+                      </button>
+                    </p>
+                  ) : (
+                    <p className="text-[11.5px] text-slate-500 font-medium">
+                      Already have an account?{' '}
+                      <button
+                        type="button"
+                        onClick={() => switchMode('login')}
+                        className="text-[#0c56db] font-bold hover:underline cursor-pointer border-none bg-transparent"
+                      >
+                        Sign In
+                      </button>
+                    </p>
+                  )}
+                </div>
+              </form>
+            ) : (
+              renderOtpVerificationForm()
+            )}
+
+            {/* OR Divider */}
+            <div className="relative flex py-3 items-center">
+              <div className="flex-grow border-t border-slate-200" />
+              <span className="flex-shrink mx-3 text-slate-500 text-xs font-bold uppercase tracking-wider">OR</span>
+              <div className="flex-grow border-t border-slate-200" />
+            </div>
+
+            {/* Continue with Google + InstaToken Partner Login */}
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={handleGoogleClick}
+                disabled={loading || googleLoading}
+                className="w-full py-3 px-4 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 text-[#0b1846] font-bold text-[14px] flex items-center justify-center gap-2.5 shadow-xs transition-all cursor-pointer active:scale-[0.99] disabled:opacity-60"
+              >
+                <GoogleIcon />
+                <span>Continue with Google</span>
+              </button>
+
+              {renderPartnerLoginCard()}
+            </div>
+
+            {/* 4-Column Trust Strip Card */}
+            <div className="mt-4 bg-white border border-slate-100 rounded-2xl shadow-sm grid grid-cols-4 divide-x divide-slate-100 py-3 px-1">
+              <div className="flex flex-col items-center text-center px-1">
+                <div className="w-7 h-7 rounded-full bg-blue-50 flex items-center justify-center text-[#0c56db] mb-1.5">
+                  <ShieldCheck className="w-4 h-4 fill-[#0c56db] text-white" />
+                </div>
+                <span className="text-[10px] font-bold text-[#0b1846] leading-tight">Secure<br />Login</span>
+              </div>
+              <div className="flex flex-col items-center text-center px-1">
+                <div className="w-7 h-7 rounded-full bg-blue-50 flex items-center justify-center text-[#0c56db] mb-1.5">
+                  <Zap className="w-4 h-4 fill-[#0c56db] text-[#0c56db]" />
+                </div>
+                <span className="text-[10px] font-bold text-[#0b1846] leading-tight">Fast<br />Access</span>
+              </div>
+              <div className="flex flex-col items-center text-center px-1">
+                <div className="w-7 h-7 rounded-full bg-blue-50 flex items-center justify-center text-[#0c56db] mb-1.5">
+                  <Users className="w-4 h-4 fill-[#0c56db] text-[#0c56db]" />
+                </div>
+                <span className="text-[10px] font-bold text-[#0b1846] leading-tight">Trusted by<br />Thousands</span>
+              </div>
+              <div className="flex flex-col items-center text-center px-1">
+                <div className="w-7 h-7 rounded-full bg-blue-50 flex items-center justify-center text-[#0c56db] mb-1.5">
+                  <Lock className="w-4 h-4 fill-[#0c56db] text-white" />
+                </div>
+                <span className="text-[10px] font-bold text-[#0b1846] leading-tight">HIPAA-Grade<br />Data Security</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Subtle Legal Links Strip */}
+          <div className="mt-3 pt-1 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 text-[10px] text-slate-400 font-medium">
+            <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Terms</a>
+            <span>•</span>
+            <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Privacy</a>
+            <span>•</span>
+            <a href="/refund-policy" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Refund Policy</a>
+            <span>•</span>
+            <a href="/contact" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Contact</a>
           </div>
         </div>
 
-        {/* Floating White Card */}
-        <div className="w-full max-w-[420px] my-auto">
-          <div className="bg-white rounded-[24px] p-5 shadow-[0_12px_36px_-6px_rgba(15,45,130,0.12)] border border-blue-100/80">
-            {renderFormContent()}
-          </div>
-        </div>
-
-        {/* Mobile Legal Strip */}
-        <div className="w-full py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[10.5px] text-slate-400 font-medium shrink-0">
-          <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Terms &amp; Conditions</a>
-          <span>•</span>
-          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Privacy Policy</a>
-          <span>•</span>
-          <a href="/refund-policy" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Refunds</a>
-          <span>•</span>
-          <a href="/contact" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Contact</a>
+        {/* BOTTOM ROYAL BLUE WAVY FOOTER ACCENT */}
+        <div className="w-full overflow-hidden leading-none shrink-0 pointer-events-none">
+          <svg viewBox="0 0 1440 80" preserveAspectRatio="none" className="w-full h-9 sm:h-11">
+            <defs>
+              <linearGradient id="loginBottomWaveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#0a5ef0" />
+                <stop offset="50%" stopColor="#0647c6" />
+                <stop offset="100%" stopColor="#0a5ef0" />
+              </linearGradient>
+            </defs>
+            <path d="M0,38 C320,82 720,-8 1120,38 C1280,56 1380,45 1440,32 L1440,80 L0,80 Z" fill="#93c5fd" opacity="0.45" />
+            <path d="M0,52 C360,10 860,78 1440,22 L1440,80 L0,80 Z" fill="url(#loginBottomWaveGrad)" />
+          </svg>
         </div>
       </div>
 
 
       {/* =========================================================================
-          DESKTOP VIEW (lg+) - Split Card Layout with Refreshed Branding & Matching Theme
+          DESKTOP VIEW (lg+) - Split Card Layout with Partner Login Button
           ========================================================================= */}
-      <div className="hidden lg:flex w-full flex-1 items-center justify-center p-8">
+      <div className="hidden lg:flex w-full flex-1 items-center justify-center p-8 bg-gradient-to-b from-[#eaf2fc] via-[#f4f8fd] to-[#f8fbff]">
         <div className="w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-slate-100/90 overflow-hidden grid grid-cols-12 min-h-[660px]">
-          
+
           {/* Left Graphic Panel */}
           <div className="col-span-5 bg-gradient-to-b from-[#eaf2fc] to-slate-50 flex flex-col justify-between overflow-hidden border-r border-slate-100 pb-8">
             <div className="relative overflow-hidden bg-gradient-to-r from-[#0047b3] via-[#005cdb] to-[#0047b3]">
-              <img 
-                src="/mobile_login_hero.png" 
-                alt="InstaToken - Smart Queue. Better Care" 
-                className="w-full h-auto block select-none" 
+              <img
+                src="/mobile_login_hero.png"
+                alt="InstaToken - Smart Queue. Better Care"
+                className="w-full h-auto block select-none"
               />
             </div>
 
@@ -714,21 +1026,21 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
                   `}</style>
                   <div className="animate-marquee-desktop">
                     {[...specializations, ...specializations].map((spec, index) => (
-                      <div 
+                      <div
                         key={index}
                         className="flex-shrink-0 flex flex-col items-center w-[72px] text-center"
                       >
                         <div className="w-[72px] h-[72px] rounded-2xl overflow-hidden shadow-xs border border-slate-100 hover:scale-105 transition-all duration-300 bg-slate-100 flex items-center justify-center">
-                          <img 
-                            src={spec.image} 
-                            alt={spec.name} 
+                          <img
+                            src={spec.image}
+                            alt={spec.name}
                             loading="eager"
                             fetchPriority="high"
                             decoding="async"
-                            className="w-full h-full object-cover" 
+                            className="w-full h-full object-cover"
                             onError={(e) => {
                               const target = e.target as HTMLImageElement;
-                              if (target.src !== spec.fallback) {
+                              if (!target.src.endsWith(spec.fallback)) {
                                 target.src = spec.fallback;
                               }
                             }}
@@ -742,7 +1054,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
               </div>
             </div>
 
-            {/* Feature Badges matching Reference UI */}
+            {/* Feature Badges */}
             <div className="px-6 space-y-3 mt-4">
               <h3 className="text-[11px] font-black text-[#0f172a] uppercase tracking-wider font-heading">Features included:</h3>
               <div className="space-y-2.5 text-xs font-bold text-slate-700">
@@ -775,7 +1087,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
 
           {/* Right Side Form (Col-span-7) */}
           <div className="col-span-7 p-8 md:p-10 flex flex-col justify-center bg-white overflow-y-auto">
-            {renderFormContent()}
+            {renderDesktopFormContent()}
           </div>
         </div>
       </div>

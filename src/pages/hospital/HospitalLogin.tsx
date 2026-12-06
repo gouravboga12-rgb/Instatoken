@@ -202,9 +202,26 @@ export const HospitalLogin: React.FC = () => {
           </div>
 
           <div className="mt-4 text-center">
-            <a href="/#/" className="text-xs text-slate-400 hover:text-blue-600 transition-colors">
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  if ((window as any).ReactNativeWebView) {
+                    (window as any).ReactNativeWebView.postMessage(
+                      JSON.stringify({
+                        type: 'SWITCH_PORTAL',
+                        role: 'patient',
+                        url: `${window.location.origin}/login`
+                      })
+                    );
+                  }
+                } catch {}
+                navigate('/login');
+              }}
+              className="text-xs text-slate-400 hover:text-blue-600 transition-colors cursor-pointer border-none bg-transparent font-semibold"
+            >
               ← Back to Patient Portal
-            </a>
+            </button>
           </div>
 
           <div className="mt-8 pt-6 border-t border-slate-100 text-center">

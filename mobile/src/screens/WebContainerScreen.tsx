@@ -36,6 +36,13 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
 
   const [canGoBack, setCanGoBack] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [activeRole, setActiveRole] = useState<'patient' | 'hospital'>(
+    role === 'hospital' ? 'hospital' : 'patient'
+  );
+
+  useEffect(() => {
+    setActiveRole(role === 'hospital' ? 'hospital' : 'patient');
+  }, [role]);
 
   // Navigate WebView when new URL is passed via push notification or deep link
   useEffect(() => {
@@ -68,12 +75,14 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
         webViewRef.current.goBack();
         return true;
       }
-      // If at root of WebView history, return to Role Chooser
-      navigation.reset({
-        index: 0,
-        routes: [{ name: 'RoleChooser' }],
-      });
-      return true;
+      if (activeRole === 'hospital' && webViewRef.current) {
+        setActiveRole('patient');
+        webViewRef.current.injectJavaScript(
+          `window.__NATIVE_ROLE__ = 'patient'; window.location.href = 'https://instatoken.in/login'; true;`
+        );
+        return true;
+      }
+      return false;
     };
 
     const backHandler = BackHandler.addEventListener(
@@ -91,13 +100,13 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
     });
 
     // Auto-register device push token strictly with active portal role
-    registerPushToken(undefined, undefined, role === 'hospital' ? 'hospital' : 'patient');
+    registerPushToken(undefined, undefined, activeRole);
 
     return () => {
       backHandler.remove();
       responseSub.remove();
     };
-  }, [canGoBack]);
+  }, [canGoBack, activeRole]);
 
   const registerPushToken = async (
     patientPhone?: string,
@@ -219,7 +228,7 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
       const data = JSON.parse(event.nativeEvent.data);
 
       if (data.type === 'LOGOUT') {
-        const logoutRole = data.role || role;
+        const logoutRole = data.role || activeRole;
         try {
           const savedRole = await AsyncStorage.getItem('saved_active_role');
           if (savedRole === logoutRole) {
@@ -235,10 +244,14 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
           }
         } catch (e) {}
 
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'RoleChooser' }],
-        });
+        setActiveRole('patient');
+        webViewRef.current?.injectJavaScript(
+          `window.__NATIVE_ROLE__ = 'patient'; window.location.href = 'https://instatoken.in/login'; true;`
+        );
+      } else if (data.type === 'SWITCH_PORTAL') {
+        const nextRole: 'patient' | 'hospital' = data.role === 'hospital' ? 'hospital' : 'patient';
+        setActiveRole(nextRole);
+        webViewRef.current?.injectJavaScript(`window.__NATIVE_ROLE__ = '${nextRole}'; true;`);
       } else if (data.type === 'GOOGLE_SIGN_IN') {
         await triggerNativeGoogleSignIn();
       } else if (data.type === 'REQUEST_GPS_LOCATION') {
@@ -262,7 +275,7 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
           Linking.openURL(data.url).catch(() => {});
         }
       } else if (data.type === 'HAPTIC_CHIME' || data.type === 'TOKEN_CALLED') {
-        if (role === 'hospital') return;
+        if (activeRole === 'hospital') return;
         try {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
           if (data.payload) {
@@ -315,12 +328,16 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
     window.__IS_INSTATOKEN_NATIVE_APP__ = true;
     window.__NATIVE_ROLE__ = '${role}';
     try {
+      const isHospitalPath = function() {
+        const p = (window.location && window.location.pathname) || '';
+        return (p.startsWith('/hospital/') || p === '/hospital' || p.startsWith('/hospital-login') || p.startsWith('/hospital-signup')) && !p.startsWith('/hospital-details') && !p.startsWith('/hospitals');
+      };
       const origRemove = localStorage.removeItem.bind(localStorage);
       localStorage.removeItem = function(key) {
         origRemove(key);
-        if (key === 'insta_user' && window.__NATIVE_ROLE__ === 'patient') {
+        if (key === 'insta_user' && window.__NATIVE_ROLE__ === 'patient' && !isHospitalPath()) {
           window.ReactNativeWebView?.postMessage(JSON.stringify({ type: 'LOGOUT', role: 'patient' }));
-        } else if ((key === 'insta_hospital_user' || key === 'insta_hospital_auth_token') && window.__NATIVE_ROLE__ === 'hospital') {
+        } else if ((key === 'insta_hospital_user' || key === 'insta_hospital_auth_token') && (window.__NATIVE_ROLE__ === 'hospital' || isHospitalPath())) {
           window.ReactNativeWebView?.postMessage(JSON.stringify({ type: 'LOGOUT', role: 'hospital' }));
         }
       };
@@ -340,6 +357,7 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
             }
           } catch(e) {}
         } else if (key === 'insta_hospital_user') {
+          window.__NATIVE_ROLE__ = 'hospital';
           window.ReactNativeWebView?.postMessage(JSON.stringify({
             type: 'HOSPITAL_LOGGED_IN',
             role: 'hospital'
@@ -349,7 +367,7 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
 
       setTimeout(function() {
         try {
-          if (window.__NATIVE_ROLE__ === 'patient') {
+          if (window.__NATIVE_ROLE__ === 'patient' && !isHospitalPath()) {
             const raw = localStorage.getItem('insta_user');
             if (raw) {
               const u = JSON.parse(raw);
@@ -361,7 +379,7 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
                 }));
               }
             }
-          } else if (window.__NATIVE_ROLE__ === 'hospital') {
+          } else if (window.__NATIVE_ROLE__ === 'hospital' || isHospitalPath()) {
             const rawH = localStorage.getItem('insta_hospital_user');
             if (rawH) {
               window.ReactNativeWebView?.postMessage(JSON.stringify({
@@ -380,12 +398,12 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
     <SafeAreaView
       style={[
         styles.container,
-        { backgroundColor: role === 'hospital' ? '#0F172A' : '#FFFFFF' },
+        { backgroundColor: activeRole === 'hospital' ? '#0F172A' : '#FFFFFF' },
       ]}
     >
       <StatusBar
-        barStyle={role === 'hospital' ? 'light-content' : 'dark-content'}
-        backgroundColor={role === 'hospital' ? '#0F172A' : '#FFFFFF'}
+        barStyle={activeRole === 'hospital' ? 'light-content' : 'dark-content'}
+        backgroundColor={activeRole === 'hospital' ? '#0F172A' : '#FFFFFF'}
       />
 
       {/* Loading Progress Indicator */}
@@ -393,7 +411,7 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
         <View style={styles.loader}>
           <ActivityIndicator
             size="small"
-            color={role === 'hospital' ? '#38BDF8' : '#0F52BA'}
+            color={activeRole === 'hospital' ? '#38BDF8' : '#0F52BA'}
           />
         </View>
       )}
@@ -407,6 +425,22 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
         onMessage={handleMessage}
         onNavigationStateChange={(navState) => {
           setCanGoBack(navState.canGoBack);
+          const navUrl = navState.url || '';
+          if (navUrl.includes('instatoken.in')) {
+            const isHospPortalUrl =
+              (navUrl.includes('/hospital/') ||
+                navUrl.includes('/hospital-login') ||
+                navUrl.includes('/hospital-signup')) &&
+              !navUrl.includes('/hospital-details') &&
+              !navUrl.includes('/hospitals/');
+            const detectedRole: 'patient' | 'hospital' = isHospPortalUrl ? 'hospital' : 'patient';
+            setActiveRole((prev) => {
+              if (prev !== detectedRole) {
+                webViewRef.current?.injectJavaScript(`window.__NATIVE_ROLE__ = '${detectedRole}'; true;`);
+              }
+              return detectedRole;
+            });
+          }
         }}
         onLoadStart={() => setLoading(true)}
         onLoadEnd={() => setLoading(false)}
