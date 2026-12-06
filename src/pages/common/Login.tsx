@@ -64,19 +64,86 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
   const [timer, setTimer] = useState(60);
   const [canResend, setCanResend] = useState(false);
 
-  // Mobile specialty carousel state
+  // Mobile specialty carousel state (auto-scroll + touch swipe + arrow controls)
   const carouselRef = useRef<HTMLDivElement>(null);
+  const virtualScrollRef = useRef<number>(0);
+  const pauseAutoScrollUntilRef = useRef<number>(0);
   const [activeSlide, setActiveSlide] = useState(0);
+
+  const pauseCarouselBriefly = (ms: number = 2200) => {
+    pauseAutoScrollUntilRef.current = Date.now() + ms;
+  };
+
+  useEffect(() => {
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min(50, now - lastTime);
+      lastTime = now;
+
+      const el = carouselRef.current;
+      if (el && Date.now() > pauseAutoScrollUntilRef.current) {
+        const halfWidth = el.scrollWidth / 2;
+        if (halfWidth > el.clientWidth) {
+          // Initialize from actual DOM scroll position if out of sync
+          if (Math.abs(virtualScrollRef.current - el.scrollLeft) > 4) {
+            virtualScrollRef.current = el.scrollLeft;
+          }
+          virtualScrollRef.current += (dt * 32) / 1000; // smooth ~32px/sec horizontal scroll
+          if (virtualScrollRef.current >= halfWidth) {
+            virtualScrollRef.current -= halfWidth;
+          }
+          el.scrollLeft = virtualScrollRef.current;
+          const dotIdx = Math.min(3, Math.floor(((virtualScrollRef.current % halfWidth) / halfWidth) * 4));
+          setActiveSlide(prev => (prev === dotIdx ? prev : dotIdx));
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
+  const handleCarouselScroll = () => {
+    const el = carouselRef.current;
+    if (!el) return;
+    const halfWidth = el.scrollWidth / 2;
+    if (halfWidth > 0) {
+      const normalized = el.scrollLeft % halfWidth;
+      const dotIdx = Math.min(3, Math.floor((normalized / halfWidth) * 4));
+      setActiveSlide(prev => (prev === dotIdx ? prev : dotIdx));
+    }
+  };
 
   const scrollCarousel = (direction: 'left' | 'right') => {
     const el = carouselRef.current;
     if (!el) return;
-    const stepPx = 180;
+    pauseCarouselBriefly(2500);
+    const stepPx = 150;
+    const halfWidth = el.scrollWidth / 2;
+    if (direction === 'left' && el.scrollLeft < stepPx && halfWidth > 0) {
+      el.scrollLeft += halfWidth;
+    }
     const nextLeft = direction === 'left'
       ? Math.max(0, el.scrollLeft - stepPx)
       : el.scrollLeft + stepPx;
+    virtualScrollRef.current = nextLeft;
     el.scrollTo({ left: nextLeft, behavior: 'smooth' });
-    setActiveSlide(prev => (direction === 'left' ? Math.max(0, prev - 1) : Math.min(3, prev + 1)));
+  };
+
+  const jumpToCarouselDot = (dotIdx: number) => {
+    const el = carouselRef.current;
+    if (!el) return;
+    pauseCarouselBriefly(2500);
+    const halfWidth = el.scrollWidth / 2;
+    if (halfWidth > 0) {
+      const targetLeft = (halfWidth * dotIdx) / 4;
+      virtualScrollRef.current = targetLeft;
+      el.scrollTo({ left: targetLeft, behavior: 'smooth' });
+      setActiveSlide(dotIdx);
+    }
   };
 
   // Mark onboarding complete on login success so legacy onboarding slides are skipped in APK
@@ -966,12 +1033,17 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
             <div className="bg-white rounded-[20px] shadow-xl px-3.5 py-3">
               <div
                 ref={carouselRef}
-                className="flex items-start gap-2.5 overflow-x-auto no-scrollbar scroll-smooth"
+                onScroll={handleCarouselScroll}
+                onTouchStart={() => pauseCarouselBriefly(4000)}
+                onTouchEnd={() => pauseCarouselBriefly(1800)}
+                onMouseEnter={() => pauseCarouselBriefly(4000)}
+                onMouseLeave={() => pauseCarouselBriefly(400)}
+                className="flex items-start gap-2.5 overflow-x-auto no-scrollbar touch-pan-x"
                 style={{ scrollbarWidth: 'none' }}
               >
-                {specializations.map((spec) => (
+                {[...specializations, ...specializations].map((spec, idx) => (
                   <div
-                    key={spec.name}
+                    key={`${spec.name}-${idx}`}
                     className="flex-shrink-0 flex flex-col items-center w-[62px] text-center"
                   >
                     <div className="w-[58px] h-[58px] rounded-2xl overflow-hidden bg-slate-100 border border-slate-100 shadow-2xs">
@@ -1009,9 +1081,12 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
           {/* White Pagination Dots */}
           <div className="relative z-10 flex items-center justify-center gap-1.5 mt-3">
             {[0, 1, 2, 3].map((dotIdx) => (
-              <span
+              <button
                 key={dotIdx}
-                className={`h-1.5 rounded-full transition-all duration-200 ${activeSlide === dotIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/55'
+                type="button"
+                aria-label={`Slide ${dotIdx + 1}`}
+                onClick={() => jumpToCarouselDot(dotIdx)}
+                className={`h-1.5 rounded-full transition-all duration-200 border-none cursor-pointer p-0 ${activeSlide === dotIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/55'
                   }`}
               />
             ))}
