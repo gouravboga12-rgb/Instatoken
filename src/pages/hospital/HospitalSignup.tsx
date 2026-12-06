@@ -23,7 +23,7 @@ export const HospitalSignup: React.FC = () => {
           setCategoryOptions(data.categories);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -82,7 +82,7 @@ export const HospitalSignup: React.FC = () => {
     setShowOtpModal(true);
   };
 
-  const handleOtpSuccess = async () => {
+  const handleOtpSuccess = async (verificationToken?: string) => {
     setShowOtpModal(false);
     setLoading(true);
 
@@ -108,7 +108,8 @@ export const HospitalSignup: React.FC = () => {
           bank_name: bankName,
           bank_ifsc: bankIfsc.toUpperCase(),
           upi_id: upiId,
-          upi_phone: upiPhone
+          upi_phone: upiPhone,
+          otpVerificationToken: verificationToken
         })
       });
 
@@ -418,9 +419,8 @@ export const HospitalSignup: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2 mb-3">
                   <div
                     onClick={() => setTokenMode('method1')}
-                    className={`p-2.5 rounded-xl border-2 cursor-pointer transition-all text-left ${
-                      tokenMode === 'method1' ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 bg-slate-50'
-                    }`}
+                    className={`p-2.5 rounded-xl border-2 cursor-pointer transition-all text-left ${tokenMode === 'method1' ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 bg-slate-50'
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-[11px] font-black text-slate-900">Method 1 · Auto</span>
@@ -435,9 +435,8 @@ export const HospitalSignup: React.FC = () => {
 
                   <div
                     onClick={() => setTokenMode('method2')}
-                    className={`p-2.5 rounded-xl border-2 cursor-pointer transition-all text-left ${
-                      tokenMode === 'method2' ? 'border-indigo-600 bg-indigo-50/60' : 'border-slate-200 bg-slate-50'
-                    }`}
+                    className={`p-2.5 rounded-xl border-2 cursor-pointer transition-all text-left ${tokenMode === 'method2' ? 'border-indigo-600 bg-indigo-50/60' : 'border-slate-200 bg-slate-50'
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-[11px] font-black text-indigo-950">Method 2 · Manual</span>
@@ -460,9 +459,8 @@ export const HospitalSignup: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2 mb-3">
                   <div
                     onClick={() => setPaymentMode('token_only')}
-                    className={`p-2.5 rounded-xl border-2 cursor-pointer transition-all text-left ${
-                      paymentMode === 'token_only' ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 bg-slate-50'
-                    }`}
+                    className={`p-2.5 rounded-xl border-2 cursor-pointer transition-all text-left ${paymentMode === 'token_only' ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 bg-slate-50'
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-[11px] font-black text-slate-900">Pay at Hospital</span>
@@ -475,9 +473,8 @@ export const HospitalSignup: React.FC = () => {
 
                   <div
                     onClick={() => setPaymentMode('full_online')}
-                    className={`p-2.5 rounded-xl border-2 cursor-pointer transition-all text-left ${
-                      paymentMode === 'full_online' ? 'border-emerald-600 bg-emerald-50/60' : 'border-slate-200 bg-slate-50'
-                    }`}
+                    className={`p-2.5 rounded-xl border-2 cursor-pointer transition-all text-left ${paymentMode === 'full_online' ? 'border-emerald-600 bg-emerald-50/60' : 'border-slate-200 bg-slate-50'
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-[11px] font-black text-emerald-950 flex items-center gap-1">

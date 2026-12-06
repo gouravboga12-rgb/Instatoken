@@ -61,7 +61,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
     }
 
     setLoading(true);
-    const verifyRes = verifyOTPCode(email, otpCode, otpType);
+    const verifyRes = await verifyOTPCode(email, otpCode, otpType);
     if (!verifyRes.success) {
       setLoading(false);
       setError(verifyRes.message);

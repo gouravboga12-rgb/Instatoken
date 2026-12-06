@@ -13,8 +13,7 @@ export interface OTPRecord {
   type: 'customer_signup' | 'customer_forgot_password' | 'hospital_signup' | 'hospital_forgot_password' | 'customer_sms_auth' | 'hospital_sms_auth';
 }
 
-// In-memory OTP storage for legacy email fallback
-const activeOTPs = new Map<string, OTPRecord>();
+// OTPs are stored and verified strictly on the backend server (never in browser memory)
 
 /**
  * Normalizes Indian mobile number to 10 digits
@@ -189,14 +188,6 @@ export const sendOTPEmail = async (
 
     const data = await res.json();
     if (res.ok && data.success) {
-      if (data.code) {
-        activeOTPs.set(`${email}_${type}`, {
-          email,
-          code: data.code,
-          expiresAt: Date.now() + 5 * 60 * 1000,
-          type,
-        });
-      }
       return { success: true, message: `OTP sent to ${email}` };
     }
     return { success: false, message: data.message || 'Failed to send OTP.' };
@@ -205,21 +196,31 @@ export const sendOTPEmail = async (
   }
 };
 
-export const verifyOTPCode = (
+export const verifyOTPCode = async (
   email: string,
   code: string,
   type: OTPRecord['type']
-): { success: boolean; message: string } => {
-  const key = `${email}_${type}`;
-  const record = activeOTPs.get(key);
-  if (!record) return { success: false, message: 'Invalid or expired OTP.' };
-  if (Date.now() > record.expiresAt) {
-    activeOTPs.delete(key);
-    return { success: false, message: 'OTP code has expired.' };
+): Promise<{ success: boolean; message: string; verificationToken?: string }> => {
+  try {
+    const res = await fetch('/api/verify-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+        code: code.trim(),
+        type,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      return {
+        success: true,
+        message: data.message || 'OTP verified successfully!',
+        verificationToken: data.verificationToken,
+      };
+    }
+    return { success: false, message: data.message || 'Incorrect or expired OTP code.' };
+  } catch (err) {
+    return { success: false, message: 'Unable to reach verification server.' };
   }
-  if (record.code !== code.trim()) {
-    return { success: false, message: 'Incorrect OTP code.' };
-  }
-  activeOTPs.delete(key);
-  return { success: true, message: 'OTP verified successfully!' };
 };

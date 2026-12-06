@@ -1425,6 +1425,9 @@ app.post('/api/sync', async (req, res) => {
 
   await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
   res.json({ success: true, store });
 });
 
@@ -1645,6 +1648,9 @@ app.post('/api/auth/hospital-otp-login', async (req, res) => {
         store.hospitalCredentials = store.hospitalCredentials || [];
         store.hospitalCredentials.push(activeCred);
         await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
       }
     }
 
@@ -1805,6 +1811,9 @@ app.post('/api/auth/hospital-otp-signup', async (req, res) => {
 
     await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
     const session = generateSessionToken(newCred);
     console.log(`✅ [DLT OTP] Registered new hospital: ${newProfile.name} (${newProfile.phone})`);
 
@@ -1898,6 +1907,9 @@ app.post('/api/customers/otp-auth', async (req, res) => {
       store.customers.unshift(customer);
       await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
       if (isDbConnected) {
         try {
           await query(`
@@ -1940,6 +1952,9 @@ app.post('/api/customers/otp-auth', async (req, res) => {
 
     if (custChanged) {
       await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
       if (isDbConnected) {
         try {
           await query(`
@@ -2008,24 +2023,48 @@ app.post('/api/auth/hospital-login', async (req, res) => {
 
 // POST /api/auth/hospital-signup
 app.post('/api/auth/hospital-signup', async (req, res) => {
-  const { name, email, password, phone, city, address, category, registrationNumber, payment_mode, token_mode, bank_account_holder, bank_account_number, bank_name, bank_ifsc, upi_id, upi_phone } = req.body;
+  const { name, email, password, phone, city, address, category, registrationNumber, payment_mode, token_mode, bank_account_holder, bank_account_number, bank_name, bank_ifsc, upi_id, upi_phone, otpVerificationToken } = req.body;
   if (!name || !email || !password) {
     return res.status(400).json({ success: false, message: 'Name, email, and password are required' });
   }
+  const cleanEmail = email.trim().toLowerCase();
+
+  // Require server-verified email OTP proof
+  const proofKey = `${cleanEmail}_hospital_signup`;
+  const proof = verifiedEmailProofs.get(proofKey);
+  if (!otpVerificationToken || !proof || proof.expiresAt < Date.now() || proof.token !== otpVerificationToken) {
+    return res.status(403).json({ success: false, message: 'Email OTP verification required. Please verify your email code first.' });
+  }
+  verifiedEmailProofs.delete(proofKey);
+
   const resolvedTokenMode = token_mode === 'method2' ? 'method2' : 'method1';
 
   const store = await getUnifiedStore();
+  store.hospitalCredentials = store.hospitalCredentials || [];
+
+  // Duplicate email check across store & RDS
+  const dupLocal = store.hospitalCredentials.some(c => String(c.email || '').trim().toLowerCase() === cleanEmail);
+  let dupDb = false;
+  if (!dupLocal && isDbConnected) {
+    try {
+      const dupRes = await query(`SELECT id FROM hospitals WHERE LOWER(email) = $1 LIMIT 1`, [cleanEmail]);
+      dupDb = (dupRes.rows || []).length > 0;
+    } catch (e) {}
+  }
+  if (dupLocal || dupDb) {
+    return res.status(409).json({ success: false, message: 'A hospital with this email is already registered. Please sign in instead.' });
+  }
+
   const newHospitalId = `hosp-${Date.now().toString(36)}`;
   const newCred = {
     hospitalId: newHospitalId,
-    email,
+    email: cleanEmail,
     password,
     role: 'owner',
     name: 'Hospital Administrator',
     hospitalName: name
   };
 
-  store.hospitalCredentials = store.hospitalCredentials || [];
   store.hospitalCredentials.push(newCred);
 
   const resolvedCoords = await resolveHospitalCoords(city || 'Bengaluru', address || '', '');
@@ -2103,7 +2142,7 @@ app.post('/api/auth/hospital-signup', async (req, res) => {
         `INSERT INTO hospitals (id, name, email, phone, city, state, payment_mode, token_mode, bank_account_holder, bank_account_number, bank_name, bank_ifsc, upi_id, upi_phone, data) 
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
          ON CONFLICT (id) DO UPDATE SET name = $2, email = $3, phone = $4, city = $5, state = $6, payment_mode=$7, token_mode=$8, bank_account_holder=$9, bank_account_number=$10, bank_name=$11, bank_ifsc=$12, upi_id=$13, upi_phone=$14, data = $15`,
-        [newHospitalId, name, email.trim().toLowerCase(), phone || '', city || '', '', payment_mode||'token_only', resolvedTokenMode, bank_account_holder||null, bank_account_number||null, bank_name||null, bank_ifsc||null, upi_id||null, upi_phone||null, JSON.stringify(newProfile)]
+        [newHospitalId, name, cleanEmail, phone || '', city || '', resolvedCoords.state || '', payment_mode||'token_only', resolvedTokenMode, bank_account_holder||null, bank_account_number||null, bank_name||null, bank_ifsc||null, upi_id||null, upi_phone||null, JSON.stringify(newProfile)]
       );
       await query(
         `INSERT INTO hospital_profiles (hospital_id, profile_data) 
@@ -2134,6 +2173,9 @@ app.post('/api/auth/hospital-signup', async (req, res) => {
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
 
   // Auto-notify any patients on the city launch waitlist when a hospital registers in their city
   if (city) {
@@ -2188,6 +2230,9 @@ app.post('/api/auth/hospital-reset-password', async (req, res) => {
     }
 
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     console.log(`🔑 Reset hospital password for: ${cleanEmail}`);
     return res.json({ success: true, message: 'Hospital password reset successfully.' });
   } catch (err) {
@@ -2257,6 +2302,9 @@ app.delete('/api/hospitals/:id', async (req, res) => {
     }
 
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     console.log(`✅ Permanently deleted hospital ${id} from AWS RDS, credentials purged, and tombstone recorded`);
     res.json({ success: true, message: `Hospital ${id} permanently deleted`, deletedId: id });
   } catch (err) {
@@ -2359,6 +2407,9 @@ app.post('/api/hospitals/:id/doctors', requireHospitalAuth, async (req, res) => 
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, hospitalId: id, doctors, hospitals: store.hospitals });
 });
 
@@ -2389,6 +2440,9 @@ app.delete('/api/hospitals/:id/doctors/:docId', requireHospitalAuth, async (req,
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, hospitalId: id, deletedDoctorId: docId, doctors: store.hospitalDoctors[id], hospitals: store.hospitals });
 });
 
@@ -2450,6 +2504,9 @@ app.post('/api/hospitals/:id/profile', requireHospitalAuth, async (req, res) => 
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, hospitalId: id, profile, hospitals: store.hospitals });
 });
 
@@ -2489,6 +2546,9 @@ app.post('/api/hospitals/:id/schedules', async (req, res) => {
   store.hospitalSchedules = store.hospitalSchedules || {};
   store.hospitalSchedules[id] = schedule;
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
 
   if (isDbConnected && schedule) {
     try {
@@ -2640,6 +2700,9 @@ app.get('/api/hospitals/:id/departments', requireHospitalAuth, async (req, res) 
   store.hospitalDepartments[id] = departments;
   await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
   if (isDbConnected) {
     try {
       for (const dept of departments) {
@@ -2713,6 +2776,9 @@ app.post('/api/hospitals/:id/departments', requireHospitalAuth, async (req, res)
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, hospitalId: id, departments, hospitals: store.hospitals });
 });
 
@@ -2744,6 +2810,9 @@ app.delete('/api/hospitals/:id/departments/:deptId', requireHospitalAuth, async 
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, hospitalId: id, deletedDepartmentId: deptId, departments: store.hospitalDepartments[id], hospitals: store.hospitals });
 });
 
@@ -2806,6 +2875,9 @@ app.post('/api/hospitals/:id/schedules', requireHospitalAuth, async (req, res) =
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, hospitalId: id, schedule });
 });
 
@@ -3141,6 +3213,9 @@ app.post('/api/hospitals/:hospitalId/patients', requireHospitalAuth, async (req,
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, hospitalId, patient: savedRecord, message: 'Patient record saved successfully' });
 });
 
@@ -3235,6 +3310,9 @@ app.post('/api/customers/signup', async (req, res) => {
       existing.phone = cleanPhone;
       existing.password = String(password);
       await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
       return res.status(200).json({ success: true, customer: existing, message: 'Account updated successfully.' });
     }
 
@@ -3261,6 +3339,9 @@ app.post('/api/customers/signup', async (req, res) => {
 
     store.customers.unshift(newCustomer);
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
 
     if (isDbConnected) {
       try {
@@ -3329,6 +3410,9 @@ app.post('/api/customers/login', async (req, res) => {
         };
         store.customers.unshift(customer);
         await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
       }
       return res.json({ success: true, customer });
     }
@@ -3360,6 +3444,9 @@ app.post('/api/customers/login', async (req, res) => {
     if (!customer.password) {
       customer.password = String(password);
       await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     }
 
     console.log(`✅ Customer logged in successfully: ${customer.name} (${customer.phone || customer.email})`);
@@ -3397,6 +3484,9 @@ app.post('/api/customers/reset-password', async (req, res) => {
     // Clear old password and set the new one
     customer.password = String(newPassword);
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
 
     console.log(`🔑 Reset customer password successfully for: ${customer.name} (${cleanEmail})`);
     return res.json({
@@ -3495,6 +3585,9 @@ app.post('/api/customers/profile', async (req, res) => {
     }
 
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     try { io.emit('customer_updated', updatedCustomer); } catch (_) {}
     console.log(`✅ Saved customer profile to AWS RDS: ${updatedCustomer.name} (${updatedCustomer.phone}, ${updatedCustomer.email})`);
     res.json({ success: true, customer: updatedCustomer, message: 'Customer profile saved to AWS RDS' });
@@ -3558,6 +3651,9 @@ app.post('/api/customers/:customerId/records', async (req, res) => {
     };
     customer.medicalRecords.unshift(newRecord);
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     return res.json({ success: true, record: newRecord, records: customer.medicalRecords });
   } catch (err) {
     console.error('Error adding medical record:', err);
@@ -3586,6 +3682,9 @@ app.put('/api/customers/:customerId/records/:recordId', async (req, res) => {
       id: recordId
     };
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     return res.json({ success: true, record: customer.medicalRecords[idx], records: customer.medicalRecords });
   } catch (err) {
     console.error('Error updating medical record:', err);
@@ -3605,6 +3704,9 @@ app.delete('/api/customers/:customerId/records/:recordId', async (req, res) => {
     }
     customer.medicalRecords = customer.medicalRecords.filter(r => r.id !== recordId);
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     return res.json({ success: true, message: 'Record deleted successfully', records: customer.medicalRecords });
   } catch (err) {
     console.error('Error deleting medical record:', err);
@@ -3625,6 +3727,9 @@ app.patch('/api/customers/:id/status', async (req, res) => {
     }
     store.customers[idx].status = status || (store.customers[idx].status === 'active' ? 'suspended' : 'active');
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     res.json({ success: true, customer: store.customers[idx] });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -3668,6 +3773,9 @@ app.post('/api/customers/delete-account', async (req, res) => {
     });
     await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
     // CRITICAL: Tokens, payment records, and financial transaction logs remain
     // 100% saved and preserved in PostgreSQL and store.tokens to guarantee
     // zero discrepancies in hospital and admin revenue accounting.
@@ -3697,6 +3805,9 @@ app.delete('/api/customers/:id', async (req, res) => {
     const store = await getUnifiedStore();
     store.customers = (store.customers || []).filter(c => c.id !== id && c.phone !== id);
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     res.json({ success: true, message: 'Customer deleted', deletedId: id });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -4068,6 +4179,9 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
     }
 
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   });
   if (newToken && hospitalId) {
     io.to(`hospital_${hospitalId}`).emit('token_booked', newToken);
@@ -4219,6 +4333,9 @@ app.patch('/api/hospitals/:hospitalId/tokens/:tokenId/assign-number', requireHos
 
   await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
   const cleanPhone = String(updatedToken.patientPhone || updatedToken.phone || '').replace(/\D/g, '').slice(-10);
   const payload = {
     tokenId: updatedToken.id,
@@ -4335,6 +4452,9 @@ app.patch('/api/hospitals/:hospitalId/tokens/:tokenId/status', requireHospitalAu
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   if (targetToken && hospitalId) {
     io.to(`hospital_${hospitalId}`).emit('token_status_changed', targetToken);
     console.log(`📡 [Socket.io] Emitted token_status_changed to hospital_${hospitalId} for token ${targetToken.id}: ${targetToken.status}`);
@@ -4447,6 +4567,9 @@ app.post('/api/hospitals/:hospitalId/tokens/:tokenId/call', requireHospitalAuth,
 
   await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
   const cleanPhone = String(targetToken.patientPhone || '').replace(/\D/g, '').slice(-10);
   const cleanDoc = (targetToken.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
   const hospName = targetToken.hospitalName || store.hospitalProfiles?.[hospitalId]?.name || "Gandi Hospital";
@@ -4469,6 +4592,9 @@ app.post('/api/hospitals/:hospitalId/tokens/:tokenId/call', requireHospitalAuth,
   // Clean any old individual call notifications from global broadcasts
   store.broadcastNotifications = (store.broadcastNotifications || []).filter(b => b.type !== 'call');
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
 
   // 1. Notify hospital room and demoted patients of demotion
   demotedTokens.forEach(dt => {
@@ -4660,6 +4786,9 @@ app.post('/api/hospitals/:hospitalId/tokens/admit-cabin', requireHospitalAuth, a
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
 
   // Broadcast updates via Socket.io
   io.to(`hospital_${hospitalId}`).emit('token_status_changed', admittedToken);
@@ -4880,6 +5009,9 @@ app.post('/api/hospitals/:hospitalId/tokens/:tokenId/readmit', requireHospitalAu
 
     await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
     io.to(`hospital_${hospitalId}`).emit('token_status_changed', updatedToken);
     io.to(`hospital_${hospitalId}`).emit('token_readmitted', { tokenId, token: updatedToken });
     io.emit('token_readmitted', { tokenId, token: updatedToken });
@@ -4962,6 +5094,9 @@ app.delete('/api/hospitals/:hospitalId/tokens/:tokenId', requireHospitalAuth, as
 
   await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
   // Broadcast deletion to hospital room and globally
   if (hospitalId) {
     io.to(`hospital_${hospitalId}`).emit('token_deleted', { tokenId, appointmentId: matchedApptId });
@@ -5028,6 +5163,9 @@ app.delete('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req,
     }
 
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
 
     if (hospitalId) {
       io.to(`hospital_${hospitalId}`).emit('tokens_bulk_deleted', { ids: fullIdsArray });
@@ -5102,6 +5240,9 @@ app.patch('/api/appointments/:id/status', async (req, res) => {
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, id, status });
 });
 
@@ -5138,6 +5279,9 @@ app.delete('/api/appointments/:id', async (req, res) => {
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, message: 'Appointment deleted successfully', id });
 });
 
@@ -5189,6 +5333,9 @@ app.delete('/api/appointments', async (req, res) => {
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, clearedCount: targetIds.length, clearedIds: targetIds });
 });
 
@@ -5637,6 +5784,9 @@ app.post('/api/appointments', async (req, res) => {
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   });
   if (capacityError) {
     return res.status(400).json(capacityError);
@@ -6127,6 +6277,9 @@ app.post('/api/customers/login', async (req, res) => {
     }
     await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
     res.json({ success: true, customer: newCustomer });
   } catch (err) {
     console.error('Error in /api/customers/login:', err.message);
@@ -6253,6 +6406,9 @@ app.post('/api/admin/settings', async (req, res) => {
     store.settings.platformFeePercent = Number(platformFeePercent);
   }
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, settings: store.settings });
 });
 
@@ -6286,6 +6442,9 @@ app.post('/api/hospitals/:hospitalId/schedules', requireHospitalAuth, async (req
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, hospitalId, schedule });
 });
 
@@ -6306,6 +6465,9 @@ app.post('/api/hospitals/:hospitalId/staff', requireHospitalAuth, async (req, re
   store.hospitalStaff[hospitalId] = staff;
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, hospitalId, staff });
 });
 
@@ -6355,6 +6517,9 @@ app.post('/api/hospitals/:hospitalId/notifications', async (req, res) => {
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, hospitalId, notification: newRecord });
 });
 
@@ -6429,6 +6594,9 @@ async function autoUpsertDoctorReference(hospitalId, ref) {
       store.hospitalDoctorReferences[hospitalId].unshift(refObj);
     }
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     return refObj;
   } catch (e) {
     return savedRecord;
@@ -6524,6 +6692,9 @@ app.delete('/api/hospitals/:hospitalId/doctor-references/:refId', requireHospita
   store.hospitalDoctorReferences = store.hospitalDoctorReferences || {};
   store.hospitalDoctorReferences[hospitalId] = (store.hospitalDoctorReferences[hospitalId] || []).filter(r => r.id !== refId);
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, hospitalId, references: store.hospitalDoctorReferences[hospitalId] });
 });
 
@@ -6599,6 +6770,9 @@ app.put('/api/hospitals/:hospitalId/payment-settings', requireHospitalAuth, asyn
   }
 
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
 
   // Broadcast to all active clients (e.g. patients viewing the booking page)
   try {
@@ -6725,11 +6899,17 @@ app.post('/api/hospitals/:hospitalId/payout-requests', requireHospitalAuth, asyn
     store.payoutRequests[existingMemIdx].updated_at = new Date().toISOString();
     store.payoutRequests[existingMemIdx].created_at_ist = nowIST;
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     return res.json({ success: true, message: 'Existing payout request updated successfully.', requestId: store.payoutRequests[existingMemIdx].id, updated: true });
   }
 
   store.payoutRequests.push({ id: reqId, hospitalId, hospital_name: hospitalName, requested_amount: Number(requested_amount), status: 'pending', notes: notes || '', created_at: new Date().toISOString(), created_at_ist: nowIST });
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
 
   res.json({ success: true, message: 'Payout request submitted successfully.', requestId: reqId });
 });
@@ -7340,6 +7520,9 @@ app.post('/api/admin/hospital-settlements/:hospitalId/settle', async (req, res) 
 
   await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
   // Notify hospital room and admin room of settlement
   io.to(`hospital_${hospitalId}`).emit('payout_settled', {
     settlementId,
@@ -7776,6 +7959,9 @@ app.post('/api/launch-waitlist', async (req, res) => {
       store.launchWaitlist.unshift(entry);
       await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
       if (isDbConnected) {
         await query(
           `INSERT INTO launch_waitlist (id, name, phone, email, city, location, created_at)
@@ -7945,6 +8131,9 @@ app.post('/api/banners', async (req, res) => {
     store.locationBanners.unshift(newBanner);
     await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
     io.emit('banners_updated', { action: 'create', banner: newBanner });
 
     res.status(201).json({ success: true, message: 'Banner created successfully', banner: newBanner, id: newBanner.id });
@@ -7988,6 +8177,9 @@ app.put('/api/banners/:id', async (req, res) => {
 
     store.lastUpdated = Date.now();
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     io.emit('banners_updated', { action: 'update', banner: store.locationBanners[idx] });
     res.json({ success: true, message: 'Banner updated successfully', banner: store.locationBanners[idx], ...store.locationBanners[idx] });
   } catch (err) {
@@ -8015,6 +8207,9 @@ app.patch('/api/banners/:id/status', async (req, res) => {
 
   store.lastUpdated = Date.now();
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   io.emit('banners_updated', { action: 'status', id, status: nextStatus, banner: store.locationBanners[idx] });
   res.json({ success: true, message: `Banner status set to ${nextStatus}`, banner: store.locationBanners[idx], active: store.locationBanners[idx].active, status: nextStatus });
 });
@@ -8042,6 +8237,9 @@ app.delete('/api/banners/:id', async (req, res) => {
 
   store.lastUpdated = Date.now();
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
 
   io.emit('banners_updated', { action: 'delete', id });
 
@@ -8096,6 +8294,9 @@ app.delete('/api/ads-inquiries/:id', async (req, res) => {
 
     store.lastUpdated = Date.now();
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     if (deletedBannerId) {
       io.emit('banners_updated', { action: 'delete', id: deletedBannerId });
     }
@@ -8144,6 +8345,9 @@ app.post('/api/ads-inquiries', async (req, res) => {
   store.lastUpdated = Date.now();
   await saveUnifiedStore(store);
 
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
+
   res.status(201).json({ success: true, inquiry });
 });
 
@@ -8190,6 +8394,9 @@ app.patch('/api/ads-inquiries/:id/status', async (req, res) => {
 
   store.lastUpdated = Date.now();
   await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
   res.json({ success: true, inquiry: updated });
 });
 
@@ -8286,6 +8493,9 @@ app.post('/api/ads-inquiries/:id/approve', async (req, res) => {
 
     store.lastUpdated = Date.now();
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     io.emit('banners_updated', { action: 'approve', banner: newBanner });
 
     res.json({
@@ -8387,6 +8597,9 @@ app.post('/api/hospital-categories', async (req, res) => {
 
     store.hospitalCategories.push(newCat);
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     io.emit('hospital_categories_updated', { action: 'create', category: newCat });
 
     return res.status(201).json({ success: true, category: newCat });
@@ -8451,6 +8664,9 @@ app.put('/api/hospital-categories/:id', async (req, res) => {
     }
 
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     io.emit('hospital_categories_updated', { action: 'update', category: updated });
     return res.json({ success: true, category: updated });
   } catch (err) {
@@ -8469,6 +8685,9 @@ app.delete('/api/hospital-categories/:id', async (req, res) => {
       await query(`DELETE FROM hospital_categories WHERE id = $1`, [id]);
     }
     await saveUnifiedStore(store);
+
+  // Notify open Admin Panel tabs in real time
+  io.emit('hospitals_updated', { action: 'signup', hospitalId: newHospitalId, hospital: newProfile });
     io.emit('hospital_categories_updated', { action: 'delete', id });
     return res.json({ success: true, deletedId: id });
   } catch (err) {
@@ -8710,7 +8929,11 @@ transporter.verify((error, _success) => {
   }
 });
 
-// API Endpoint to Send Real OTP Emails (OTP generated server-side)
+// Server-side Email OTP storage (never expose OTP code to browser response)
+const emailOtpStore = new Map();
+const verifiedEmailProofs = new Map();
+
+// API Endpoint to Send Real OTP Emails (OTP generated & stored strictly server-side)
 app.post('/api/send-otp', async (req, res) => {
   const { email, type, recipientName } = req.body;
 
@@ -8718,8 +8941,15 @@ app.post('/api/send-otp', async (req, res) => {
     return res.status(400).json({ success: false, message: 'Email is required.' });
   }
 
-  // Generate OTP server-side — never trust client-supplied codes
+  const cleanEmail = String(email).trim().toLowerCase();
+  const otpType = String(type || 'hospital_signup');
+
+  // Generate OTP server-side — never trust client-supplied codes or return code in HTTP response
   const code = Math.floor(100000 + Math.random() * 900000).toString();
+  emailOtpStore.set(`${cleanEmail}_${otpType}`, {
+    code,
+    expiresAt: Date.now() + 5 * 60 * 1000
+  });
 
   let title = 'Verification Code';
   let subtitle = 'Complete your authentication';
@@ -8793,11 +9023,42 @@ app.post('/api/send-otp', async (req, res) => {
     });
 
     console.log(`✉️ OTP email sent to ${email} | Type: ${type} | MessageId: ${info.messageId}`);
-    return res.json({ success: true, code, message: `OTP code sent to ${email}`, messageId: info.messageId });
+    return res.json({ success: true, message: `OTP code sent to ${email}`, messageId: info.messageId });
   } catch (err) {
     console.error('❌ Error sending mail:', err);
     return res.status(500).json({ success: false, message: 'Failed to send OTP email.', error: err.message });
   }
+});
+
+// Verify Email OTP strictly server-side
+app.post('/api/verify-otp', (req, res) => {
+  const { email, code, type } = req.body || {};
+  if (!email || !code) {
+    return res.status(400).json({ success: false, message: 'Email and 6-digit OTP code are required.' });
+  }
+  const cleanEmail = String(email).trim().toLowerCase();
+  const otpType = String(type || 'hospital_signup');
+  const key = `${cleanEmail}_${otpType}`;
+  const record = emailOtpStore.get(key);
+
+  if (!record) {
+    return res.status(400).json({ success: false, message: 'Invalid or expired OTP. Please request a new code.' });
+  }
+  if (Date.now() > record.expiresAt) {
+    emailOtpStore.delete(key);
+    return res.status(400).json({ success: false, message: 'OTP code has expired. Please request a new code.' });
+  }
+  if (record.code !== String(code).trim()) {
+    return res.status(400).json({ success: false, message: 'Incorrect OTP code.' });
+  }
+
+  emailOtpStore.delete(key);
+  const verificationToken = crypto.randomBytes(24).toString('hex');
+  verifiedEmailProofs.set(key, {
+    token: verificationToken,
+    expiresAt: Date.now() + 10 * 60 * 1000
+  });
+  return res.json({ success: true, message: 'OTP verified successfully!', verificationToken });
 });
 
 // Serve frontend static build files if available

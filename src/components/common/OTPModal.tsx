@@ -7,7 +7,7 @@ interface OTPModalProps {
   email: string;
   type: OTPRecord['type'];
   recipientName?: string;
-  onSuccess: () => void;
+  onSuccess: (verificationToken?: string) => void;
   onClose: () => void;
   title?: string;
 }
@@ -110,7 +110,7 @@ export const OTPModal: React.FC<OTPModalProps> = ({
     }
   };
 
-  const handleVerify = (e: React.FormEvent) => {
+  const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     const enteredCode = digits.join('');
     if (enteredCode.length < 6) {
@@ -121,16 +121,14 @@ export const OTPModal: React.FC<OTPModalProps> = ({
     setLoading(true);
     setError('');
 
-    setTimeout(() => {
-      const result = verifyOTPCode(email, enteredCode, type);
-      setLoading(false);
+    const result = await verifyOTPCode(email, enteredCode, type);
+    setLoading(false);
 
-      if (result.success) {
-        onSuccess();
-      } else {
-        setError(result.message);
-      }
-    }, 500);
+    if (result.success) {
+      onSuccess(result.verificationToken);
+    } else {
+      setError(result.message);
+    }
   };
 
 
