@@ -426,8 +426,103 @@ export const HospitalDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Live Queue Table */}
-        <div className="overflow-x-auto -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+        {/* Mobile Queue Cards (< md) */}
+        <div className="md:hidden divide-y divide-slate-100 -mx-3.5 px-3.5">
+          {filteredQueue.length === 0 ? (
+            <div className="py-10 text-center text-slate-400 text-xs font-bold">
+              No tokens match the active search or filters for today.
+            </div>
+          ) : (
+            filteredQueue.map(t => {
+              const isDone = t.status === 'completed';
+              const isCabin = ['checked-in', 'in-consultation', 'in-consult', 'calling'].includes(t.status as string);
+              const isNotVisited = ['not-visited', 'skipped'].includes(t.status as string);
+              const isCancelled = t.status === 'cancelled';
+
+              return (
+                <div key={t.id} className="py-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined ? (
+                        <button
+                          type="button"
+                          onClick={() => navigate('/hospital/tokens/all')}
+                          className="inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300 shrink-0 cursor-pointer"
+                        >
+                          Pending #
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center justify-center min-w-[38px] h-9 px-2 rounded-xl bg-slate-100 font-black text-slate-900 text-xs shrink-0">
+                          #{t.tokenNo || (t as any).tokenNumber}
+                        </span>
+                      )}
+                      <img
+                        src={resolveAvatarSrc(t.patientAvatar, t.patientName)}
+                        alt={t.patientName}
+                        onError={(e) => { (e.target as HTMLImageElement).src = getInitialsAvatarUrl(t.patientName); }}
+                        className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-extrabold text-slate-800 text-xs leading-tight truncate">{t.patientName}</p>
+                        <p className="text-[10px] text-slate-400 font-medium truncate">
+                          {t.patientAgeDisplay || (t.patientAge ? `${t.patientAge}y` : '')} {t.patientGender ? `· ${t.patientGender}` : ''} {t.patientPhone ? `· ${t.patientPhone}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <span className={`inline-block text-[9.5px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0 ${
+                      isDone
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : isCabin
+                        ? 'bg-blue-600 text-white'
+                        : isNotVisited
+                        ? 'bg-amber-100 text-amber-800'
+                        : isCancelled
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200/80'
+                    }`}>
+                      {isDone ? 'Visited' : isCabin ? 'In Cabin' : isNotVisited ? 'Not Visited' : isCancelled ? 'Cancelled' : t.status === 'pending_assignment' ? 'Pending #' : 'Waiting'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                    <div className="min-w-0">
+                      <span className="font-bold text-slate-700 block truncate">{t.doctorName || 'Doctor Assigned'}</span>
+                      <span className="text-[10px] text-slate-400 capitalize block truncate">{t.session || 'Morning'} · {t.time || t.bookingDate || 'Today'}</span>
+                    </div>
+                    <span className={`inline-flex items-center gap-1 text-[9.5px] font-black px-2 py-0.5 rounded-full shrink-0 ${
+                      t.type === 'online'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+                        : 'bg-blue-50 text-blue-700 border border-blue-100'
+                    }`}>
+                      {t.type === 'online' ? <Wifi size={10} /> : <Users size={10} />}
+                      <span>{t.type === 'online' ? 'Online' : 'Walk-in'}</span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      onClick={() => setSelectedTokenDetail(t)}
+                      className="px-2.5 py-1.5 bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-1 border-none"
+                    >
+                      <Eye size={13} /> Details
+                    </button>
+                    {t.doctorId && (
+                      <button
+                        onClick={() => navigate(`/hospital/tokens/doctor/${t.doctorId}`)}
+                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[11px] font-bold cursor-pointer border-none"
+                      >
+                        Cabin →
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Live Queue Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[700px]">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-100 text-[10px] font-black text-slate-500 uppercase tracking-wider">

@@ -309,7 +309,83 @@ export const PatientManagement: React.FC = () => {
         {/* ─── Left: Patient List (2 cols on xl) ─────────────────────────── */}
         <div className="xl:col-span-2 space-y-4">
           <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+            {/* Mobile Patient Directory Cards (< md) */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredPatients.length === 0 ? (
+                <div className="text-center py-12 px-4 text-slate-400 text-xs">
+                  <Users size={32} className="mx-auto mb-2 text-slate-300 opacity-60" />
+                  <p className="font-bold">No hospital patient records found</p>
+                </div>
+              ) : (
+                filteredPatients.map(p => {
+                  const isSelected = selectedPatient?.id === p.id || selectedPatient?.phone === p.phone;
+                  const attendingDocs = p.doctorVisits && p.doctorVisits.length > 0
+                    ? p.doctorVisits
+                    : tokens.filter(t => t.patientPhone === p.phone).map(t => ({
+                        doctorId: t.doctorId,
+                        doctorName: t.doctorName,
+                        departmentName: t.departmentName,
+                        visitCount: 1,
+                        lastVisitDate: t.bookingDate
+                      }));
+
+                  return (
+                    <div
+                      key={p.id}
+                      onClick={() => setSelectedPatient(p)}
+                      className={`p-3.5 space-y-2.5 cursor-pointer transition-colors ${isSelected ? 'bg-blue-50/50' : 'hover:bg-slate-50'}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={resolveAvatarSrc(p.avatar, p.name)}
+                            alt={p.name}
+                            onError={(e) => { (e.target as HTMLImageElement).src = getInitialsAvatarUrl(p.name); }}
+                            className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <p className="font-bold text-slate-800 text-xs truncate">{p.name}</p>
+                              <span className="text-[9.5px] font-black text-blue-600 font-mono shrink-0">{p.uhid}</span>
+                            </div>
+                            <p className="text-[10px] text-slate-400 font-medium truncate">
+                              {p.gender} · {p.age} Yrs · {p.phone}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedPatient(p);
+                          }}
+                          className="px-2.5 py-1.5 bg-blue-50 text-blue-600 font-bold rounded-xl text-[10px] border border-blue-200 shrink-0 cursor-pointer"
+                        >
+                          View File
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 text-[10px] border border-slate-100">
+                        <div className="flex flex-wrap gap-1 min-w-0">
+                          {attendingDocs.slice(0, 2).map((d, i) => (
+                            <span key={i} className="inline-flex items-center gap-1 font-bold text-slate-700 bg-white border border-slate-200 px-1.5 py-0.5 rounded">
+                              <Stethoscope size={9} className="text-blue-500" />
+                              {d.doctorName?.replace('Dr. ', '')}
+                            </span>
+                          ))}
+                          {attendingDocs.length === 0 && <span className="text-slate-400 italic">No visits</span>}
+                        </div>
+                        <span className="font-bold text-slate-600 shrink-0">
+                          {p.totalVisits || 1} Visits · {p.lastVisit || '—'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop Patient Directory Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full min-w-[650px]">
                 <thead className="bg-slate-50/80 border-b border-slate-100">
                   <tr>

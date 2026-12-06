@@ -321,7 +321,7 @@ const TopHeader: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => 
   const roleColor = roleColors[hospitalUser?.role || 'receptionist'];
 
   return (
-    <header className="bg-white border-b border-slate-100 px-3 sm:px-6 pt-11 pb-3 flex items-center gap-2 sm:gap-4 shrink-0 z-30 shadow-xs">
+    <header className="bg-white border-b border-slate-100 px-3 sm:px-6 py-3 sm:py-3.5 flex items-center gap-2 sm:gap-4 shrink-0 z-30 shadow-xs">
       {/* Mobile menu toggle */}
       <button onClick={onMenuToggle} className="md:hidden px-2.5 py-1.5 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 cursor-pointer font-extrabold text-xs flex items-center gap-1.5 shrink-0 shadow-2xs">
         <Menu size={18} />
@@ -406,7 +406,7 @@ const TopHeader: React.FC<{ onMenuToggle: () => void }> = ({ onMenuToggle }) => 
           </button>
 
           {showNotificationsDropdown && (
-            <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white rounded-2xl shadow-xl border border-slate-100 p-3 z-50 space-y-2">
+            <div className="absolute right-0 mt-2 w-[calc(100vw-24px)] max-w-xs sm:w-80 bg-white rounded-2xl shadow-xl border border-slate-100 p-3 z-50 space-y-2">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100 px-1">
                 <span className="text-xs font-black text-slate-800">Hospital Broadcasts</span>
                 <button
@@ -566,7 +566,7 @@ export const HospitalLayout: React.FC = () => {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
+    <div className="flex h-[100dvh] overflow-hidden bg-slate-50">
       {/* Desktop Sidebar */}
       <div className="hidden md:flex">
         <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
@@ -598,7 +598,7 @@ export const HospitalLayout: React.FC = () => {
       {/* Main content area */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         <TopHeader onMenuToggle={() => setMobileSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto bg-slate-50 pt-3 pb-28 md:pb-0">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-slate-50 pt-3 pb-28 md:pb-0">
           <ErrorBoundary fallbackTitle="Hospital Panel View Error">
             <Routes>
               <Route path="dashboard" element={<HospitalDashboard />} />
@@ -678,7 +678,7 @@ export const HospitalLayout: React.FC = () => {
 
       {/* Floating Method 2 Quick-Assign Dock (when on Dashboard, Settings, Revenue, etc.) */}
       {showFloatingPendingDock && (
-        <div className="fixed bottom-16 md:bottom-5 right-3 sm:right-5 z-40 w-[calc(100vw-24px)] max-w-sm bg-white border-2 border-indigo-300 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="fixed bottom-20 md:bottom-5 right-3 sm:right-5 z-40 w-[calc(100vw-24px)] max-w-sm bg-white border-2 border-indigo-300 rounded-2xl shadow-2xl overflow-hidden">
           <div className="bg-indigo-600 text-white px-3.5 py-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-2 h-2 rounded-full bg-amber-300 animate-ping shrink-0" />

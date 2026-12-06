@@ -298,7 +298,106 @@ export const HospitalStaff: React.FC = () => {
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Staff Cards (< md) */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filteredStaff.length === 0 ? (
+            <div className="py-12 px-4 text-center space-y-2.5">
+              <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl mx-auto flex items-center justify-center">
+                <Users size={24} />
+              </div>
+              <p className="font-extrabold text-slate-800 text-sm">No Staff Members Found</p>
+              <button
+                type="button"
+                onClick={handleOpenAdd}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold border-none cursor-pointer"
+              >
+                + Add Employee
+              </button>
+            </div>
+          ) : (
+            filteredStaff.map((member) => (
+              <div key={member.id} className="p-3.5 space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {member.photo ? (
+                      <img src={member.photo} alt={member.name} className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0" />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 font-extrabold text-xs shrink-0">
+                        {member.name ? member.name.charAt(0).toUpperCase() : <User size={16} />}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="font-extrabold text-slate-900 truncate">{member.name}</p>
+                        <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded text-[9.5px] font-mono font-bold">
+                          {member.employeeId}
+                        </span>
+                      </div>
+                      <p className="text-[10.5px] text-slate-500 font-semibold mt-0.5 truncate">
+                        {member.designation} · {member.departmentName || 'General Medicine'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase shrink-0 ${member.status === 'active'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : member.status === 'on-leave'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}>
+                    {member.status}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                  <div className="space-y-0.5 min-w-0">
+                    <a href={`tel:${member.phone}`} className="flex items-center gap-1 text-slate-700 font-semibold no-underline">
+                      <Phone size={11} className="text-emerald-500 shrink-0" />
+                      <span>{member.phone}</span>
+                    </a>
+                    {member.email && <p className="text-[10px] text-slate-400 truncate">{member.email}</p>}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="inline-block px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase bg-white border border-slate-200 text-slate-700">
+                      {member.shift}
+                    </span>
+                    <p className="text-slate-900 font-black text-xs mt-0.5">₹{member.salary.toLocaleString('en-IN')}/mo</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(member)}
+                    className="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 font-bold text-[11px] flex items-center gap-1 border-none cursor-pointer"
+                  >
+                    <Edit3 size={13} /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: 'Remove Staff Member?',
+                        message: `Remove ${member.name} (${member.employeeId}) from hospital records?`,
+                        confirmText: 'Remove',
+                        cancelText: 'Cancel',
+                        variant: 'danger'
+                      });
+                      if (ok) {
+                        deleteStaffMember(member.id);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-red-50 text-red-600 font-bold text-[11px] flex items-center gap-1 border-none cursor-pointer"
+                  >
+                    <Trash2 size={13} /> Delete
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Staff Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[750px]">
             <thead className="bg-slate-50/80 border-b border-slate-100 text-[10px] font-black text-slate-500 uppercase tracking-wider">
               <tr>
@@ -387,7 +486,7 @@ export const HospitalStaff: React.FC = () => {
                       {/* Contact */}
                       <td className="py-4 px-5">
                         <div className="space-y-0.5">
-                          <a 
+                          <a
                             href={`tel:${member.phone}`}
                             className="flex items-center gap-1.5 text-slate-700 font-semibold hover:text-blue-600 no-underline"
                           >
@@ -405,11 +504,10 @@ export const HospitalStaff: React.FC = () => {
 
                       {/* Shift & Salary */}
                       <td className="py-4 px-5">
-                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                          member.shift === 'Morning' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                          member.shift === 'Evening' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' :
-                          member.shift === 'Night' ? 'bg-slate-900 text-white' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        }`}>
+                        <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${member.shift === 'Morning' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                            member.shift === 'Evening' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' :
+                              member.shift === 'Night' ? 'bg-slate-900 text-white' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          }`}>
                           {member.shift}
                         </span>
                         <p className="text-slate-800 font-extrabold text-xs mt-1">₹{member.salary.toLocaleString('en-IN')}/mo</p>
@@ -417,13 +515,12 @@ export const HospitalStaff: React.FC = () => {
 
                       {/* Status */}
                       <td className="py-4 px-5 text-center">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                          member.status === 'active'
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${member.status === 'active'
                             ? 'bg-emerald-100 text-emerald-800'
                             : member.status === 'on-leave'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}>
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${member.status === 'active' ? 'bg-emerald-500' : member.status === 'on-leave' ? 'bg-amber-500' : 'bg-slate-400'}`} />
                           {member.status}
                         </span>
@@ -592,7 +689,7 @@ export const HospitalStaff: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-[10px] font-extrabold uppercase tracking-wide text-slate-600 block mb-1">
                     Duty Shift *

@@ -442,6 +442,7 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
             });
           }
         }}
+        originWhitelist={['*']}
         onLoadStart={() => setLoading(true)}
         onLoadEnd={() => setLoading(false)}
         javaScriptEnabled={true}
@@ -458,20 +459,42 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
         mixedContentMode="compatibility"
         onShouldStartLoadWithRequest={(request) => {
           const url = request.url || '';
-          if (
-            url.startsWith('tel:') ||
-            url.startsWith('mailto:') ||
-            url.startsWith('whatsapp:') ||
-            url.startsWith('intent:') ||
-            url.startsWith('upi:') ||
-            url.startsWith('tez:') ||
-            url.startsWith('phonepe:') ||
-            url.startsWith('paytmmp:') ||
-            url.startsWith('gpay:') ||
-            url.startsWith('bhim:') ||
-            url.includes('api.whatsapp.com')
-          ) {
-            Linking.openURL(url).catch(() => {});
+          const externalSchemes = [
+            'tel:',
+            'mailto:',
+            'whatsapp:',
+            'intent:',
+            'upi:',
+            'tez:',
+            'phonepe:',
+            'paytmmp:',
+            'gpay:',
+            'bhim:',
+            'credpay:',
+            'amazonpay:',
+            'mobikwik:',
+            'freecharge:',
+            'razorpay:',
+          ];
+          if (externalSchemes.some(s => url.startsWith(s)) || url.includes('api.whatsapp.com')) {
+            if (url.startsWith('intent://')) {
+              const schemeMatch = url.match(/;scheme=([^;]+)/i);
+              const fallbackMatch = url.match(/;S\.browser_fallback_url=([^;]+)/);
+              const body = url.replace(/^intent:\/\//i, '').split('#Intent')[0];
+              const fallbackUrl = fallbackMatch?.[1] ? decodeURIComponent(fallbackMatch[1]) : '';
+              if (schemeMatch?.[1]) {
+                Linking.openURL(`${schemeMatch[1]}://${body}`).catch(() => {
+                  if (fallbackUrl) Linking.openURL(fallbackUrl).catch(() => {});
+                  else Linking.openURL(url).catch(() => {});
+                });
+              } else if (fallbackUrl) {
+                Linking.openURL(fallbackUrl).catch(() => {});
+              } else {
+                Linking.openURL(url).catch(() => {});
+              }
+            } else {
+              Linking.openURL(url).catch(() => {});
+            }
             return false;
           }
           return true;

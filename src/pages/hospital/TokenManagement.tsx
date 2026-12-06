@@ -1191,8 +1191,8 @@ const CallConfirmationModal: React.FC<{
   onClose: () => void;
 }> = ({ token, onConfirm, onClose }) => {
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 animate-fadeIn">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-4">
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-3 sm:p-4 animate-fadeIn">
+      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center animate-bounce">
@@ -2178,7 +2178,7 @@ const TokenTable: React.FC<{
               <option value="cancelled">Cancelled</option>
             </select>
 
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative flex-1 w-full sm:min-w-[200px]">
               <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -2199,8 +2199,262 @@ const TokenTable: React.FC<{
           </div>
         </div>
 
-        {/* Table Body */}
-        <div className="overflow-x-auto -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+        {/* Mobile Tokens Card List (< md) */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filtered.length === 0 ? (
+            <div className="py-12 px-4 text-center text-slate-400 text-xs font-bold">
+              No tokens matching the filters.
+            </div>
+          ) : (
+            filtered.map(t => (
+              <div key={t.id} className="p-3.5 space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
+                          Pending #
+                        </span>
+                      ) : (
+                        <span className="font-black text-slate-900 text-sm">#{t.tokenNo}</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPatientToken(t)}
+                        className="font-black text-slate-800 hover:text-blue-600 cursor-pointer border-none bg-transparent text-left p-0 flex items-center gap-1 truncate"
+                      >
+                        <span className="truncate">{t.patientName}</span>
+                        <Eye size={12} className="text-blue-500 opacity-70 shrink-0" />
+                      </button>
+                    </div>
+                    <p className="text-[10.5px] text-slate-500 font-medium mt-0.5 truncate">
+                      {t.patientPhone} · {t.patientAgeDisplay || (t.patientAge ? `${t.patientAge}y` : '')}, {t.patientGender}
+                    </p>
+                  </div>
+                  <span className={`text-[9.5px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${statusColors[t.status] || 'bg-slate-100 text-slate-600'}`}>
+                    {t.status === 'calling' ? '🔊 CALLING' : t.status === 'late-coming' ? '⏳ HOLD' : t.status}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-800 truncate">{t.doctorName}</p>
+                    <p className="text-[10px] text-slate-500 capitalize truncate">
+                      {t.session} OPD · {t.time} · {t.bookingDate}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className={`inline-flex items-center gap-1 text-[9.5px] font-black px-2 py-0.5 rounded-md border ${
+                      t.type === 'online' ? 'text-blue-700 bg-blue-50 border-blue-200' : 'text-amber-800 bg-amber-50 border-amber-200'
+                    }`}>
+                      {t.type === 'online' ? 'Online' : 'Offline'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentModalToken(t)}
+                      className={`text-[10px] font-black px-2 py-0.5 rounded border cursor-pointer ${
+                        t.paymentStatus === 'paid'
+                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                          : 'text-amber-700 bg-amber-50 border-amber-300'
+                      }`}
+                    >
+                      ₹{t.consultationFee} · {t.paymentStatus === 'paid' ? 'Paid' : 'Pending'}
+                    </button>
+                  </div>
+                </div>
+
+                {(t.status === 'pending_assignment' || t.tokenNo === null || t.tokenNo === undefined) && (
+                  <div className="flex items-center gap-1.5 bg-indigo-50/70 p-2 rounded-xl border border-indigo-200">
+                    <input
+                      type="text"
+                      placeholder="Assign Token #"
+                      value={manualInputs[t.id] ?? ''}
+                      onChange={e => setManualInputs(prev => ({ ...prev, [t.id]: e.target.value }))}
+                      className="flex-1 min-w-0 px-2.5 py-1.5 border border-indigo-300 rounded-lg text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-indigo-600"
+                    />
+                    <button
+                      type="button"
+                      disabled={assigningId === t.id || !(manualInputs[t.id] || '').trim()}
+                      onClick={async () => {
+                        const val = (manualInputs[t.id] || '').trim();
+                        if (!val) return;
+                        setAssigningId(t.id);
+                        const res = await assignManualTokenNumber(t.id, val);
+                        setAssigningId(null);
+                        if (!res.success) {
+                          alert(res.message || 'Failed to assign token number');
+                        } else {
+                          setManualInputs(prev => ({ ...prev, [t.id]: '' }));
+                        }
+                      }}
+                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-[11px] font-black cursor-pointer border-none shrink-0"
+                    >
+                      {assigningId === t.id ? 'Saving...' : 'Assign #'}
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                  {t.patientPhone && (
+                    <a
+                      href={`tel:${t.patientPhone}`}
+                      className="p-1.5 text-blue-600 bg-blue-50 border border-blue-200 rounded-lg inline-flex items-center justify-center"
+                    >
+                      <Phone size={12} />
+                    </a>
+                  )}
+                  {t.patientPhone && (
+                    <a
+                      href={`https://wa.me/${t.patientPhone.replace(/\D/g, '').length === 10 ? '91' + t.patientPhone.replace(/\D/g, '') : t.patientPhone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${t.patientName}, your token #${t.tokenNo} for Dr. ${t.doctorName} at ${hospitalProfile?.name || 'the hospital'} is now being called. Please proceed to the consultation room.\n\nLive Token & Queue Pass: ${(typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'https://instatoken.in')}/confirmation/${t.id}`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-1.5 text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-lg inline-flex items-center justify-center"
+                    >
+                      <MessageSquare size={12} />
+                    </a>
+                  )}
+                  {['booked', 'waiting'].includes(t.status) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setCallConfirmToken(t)}
+                        className="px-2.5 py-1.5 bg-amber-500 text-white rounded-lg text-[10.5px] font-black cursor-pointer border-none flex items-center gap-1"
+                      >
+                        <Volume2 size={11} /> Call
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateTokenStatus(t.id, 'late-coming')}
+                        className="px-2 py-1.5 bg-orange-50 text-orange-700 border border-orange-200 rounded-lg text-[10.5px] font-bold cursor-pointer"
+                      >
+                        Late
+                      </button>
+                    </>
+                  )}
+                  {t.status === 'calling' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => updateTokenStatus(t.id, 'in-consultation')}
+                        className="px-2.5 py-1.5 bg-indigo-600 text-white rounded-lg text-[10.5px] font-black cursor-pointer border-none flex items-center gap-1"
+                      >
+                        <CheckCircle2 size={11} /> Arrived
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => callPatientToken(t.id)}
+                        className="p-1.5 text-amber-600 bg-amber-50 border border-amber-300 rounded-lg cursor-pointer"
+                      >
+                        <Volume2 size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateTokenStatus(t.id, 'late-coming')}
+                        className="px-2 py-1.5 bg-orange-50 text-orange-700 border border-orange-200 rounded-lg text-[10.5px] font-bold cursor-pointer"
+                      >
+                        Skip / Late
+                      </button>
+                    </>
+                  )}
+                  {['checked-in', 'arrived', 'in-consultation'].includes(t.status) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const patName = t.patientName || `Token #${t.tokenNo}`;
+                          const feeStr = t.consultationFee ? `₹${t.consultationFee}` : 'Consultation Fee';
+                          const ok = await confirm({
+                            title: 'Complete Consultation?',
+                            message: `Mark ${patName} as Visited & complete consultation?\n• Fee: ${feeStr}\n• Status: ${t.status}`,
+                            confirmText: 'OK, Complete',
+                            cancelText: 'Cancel',
+                            variant: 'primary'
+                          });
+                          if (!ok) return;
+                          if (t.paymentStatus !== 'paid') {
+                            setCompletingPaymentToken(t);
+                          } else {
+                            updateTokenStatus(t.id, 'completed');
+                          }
+                        }}
+                        className="px-2.5 py-1.5 bg-emerald-600 text-white rounded-lg text-[10.5px] font-black cursor-pointer border-none flex items-center gap-1"
+                      >
+                        <CheckCircle size={11} /> Complete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMarkSingleUnvisited(t)}
+                        className="px-2 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-[10.5px] font-bold cursor-pointer"
+                      >
+                        No-Show
+                      </button>
+                    </>
+                  )}
+                  {t.status === 'late-coming' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setCallConfirmToken(t)}
+                        className="px-2.5 py-1.5 bg-amber-500 text-white rounded-lg text-[10.5px] font-black cursor-pointer border-none flex items-center gap-1"
+                      >
+                        <Volume2 size={11} /> Call Now
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMarkSingleUnvisited(t)}
+                        className="px-2 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-[10.5px] font-bold cursor-pointer"
+                      >
+                        Not Visited
+                      </button>
+                    </>
+                  )}
+                  {(isUnvisitedView || ['not-visited', 'unvisited', 'skipped'].includes(t.status) || (t.bookingDate && t.bookingDate < todayStr && t.status !== 'completed')) && (
+                    <button
+                      type="button"
+                      onClick={() => setReadmitTokenTarget(t)}
+                      className="px-2.5 py-1.5 bg-blue-600 text-white rounded-lg text-[10.5px] font-black cursor-pointer border-none flex items-center gap-1"
+                    >
+                      <UserCheck size={11} /> Re-Admit
+                    </button>
+                  )}
+                  {['not-visited', 'skipped'].includes(t.status) && (!t.bookingDate || t.bookingDate === todayStr) && (
+                    <button
+                      type="button"
+                      onClick={() => setCallConfirmToken(t)}
+                      className="px-2 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-[10.5px] font-bold cursor-pointer border-none flex items-center gap-1"
+                    >
+                      <RotateCcw size={10} /> Re-Open
+                    </button>
+                  )}
+                  {t.status !== 'completed' && t.status !== 'cancelled' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: 'Cancel Token?',
+                          message: `Cancel Token #${t.tokenNo}${t.patientName ? ` for ${t.patientName}` : ''}? This will be recorded in the audit log.`,
+                          confirmText: 'OK, Cancel Token',
+                          cancelText: 'Keep Token',
+                          variant: 'danger'
+                        });
+                        if (ok) {
+                          cancelToken(t.id);
+                        }
+                      }}
+                      className="p-1.5 text-red-500 bg-red-50 rounded-lg cursor-pointer border-none"
+                      title="Cancel token"
+                    >
+                      <XCircle size={13} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table Body (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse min-w-[700px]">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/50 text-[10px] font-black text-slate-400 uppercase tracking-wider">

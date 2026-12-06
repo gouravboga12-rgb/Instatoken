@@ -297,12 +297,55 @@ export const RevenueOverview: React.FC = () => {
               placeholder="Filter by doctor name..."
               value={searchDoctor}
               onChange={e => setSearchDoctor(e.target.value)}
-              className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 outline-none w-56 focus:border-blue-500 font-medium"
+              className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 outline-none w-full sm:w-56 focus:border-blue-500 font-medium"
             />
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Doctor Revenue Cards (< md) */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filteredDoctorStats.map(({ doctor, completedVisits, notVisitedCount, totalBookings, consultationFee, earnedRevenue }) => (
+            <div
+              key={doctor.id}
+              onClick={() => setSelectedDoctor(doctor)}
+              className="p-3.5 space-y-2.5 cursor-pointer hover:bg-slate-50 transition-colors"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={doctor.photo || 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=400&auto=format&fit=crop&q=80'}
+                    alt={doctor.name}
+                    className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="font-black text-slate-800 text-xs truncate">{doctor.name}</p>
+                    <p className="text-[10.5px] text-blue-600 font-bold truncate">{doctor.specialization} · {doctor.departmentName}</p>
+                  </div>
+                </div>
+                <span className="font-black text-emerald-600 text-sm shrink-0">₹{earnedRevenue.toLocaleString('en-IN')}</span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 text-[10.5px] border border-slate-100">
+                <span className="font-extrabold text-emerald-700">{completedVisits}/{totalBookings} Visited</span>
+                <span className="font-bold text-amber-700">{notVisitedCount} Absent</span>
+                <span className="font-bold text-slate-700">Fee ₹{consultationFee}</span>
+                <span className="text-blue-600 font-black flex items-center gap-0.5">History <ChevronRight size={12} /></span>
+              </div>
+            </div>
+          ))}
+          {filteredDoctorStats.length === 0 && (
+            <div className="text-center py-10 text-slate-400 text-xs font-semibold">
+              No doctor records found matching search.
+            </div>
+          )}
+          <div className="p-3.5 bg-slate-50/90 flex items-center justify-between text-xs font-black text-slate-900">
+            <span>Totals ({totalCompletedVisits} Visited · {totalNotVisitedCount} Absent)</span>
+            <span className="text-emerald-700 text-sm">₹{totalEarnedRevenue.toLocaleString('en-IN')}</span>
+          </div>
+        </div>
+
+        {/* Desktop Doctor Revenue Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full min-w-[800px] text-left border-collapse text-xs">
             <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-black text-slate-500 uppercase tracking-wider">
               <tr>
@@ -467,21 +510,81 @@ export const RevenueOverview: React.FC = () => {
                 </button>
               </div>
 
-              <div className="relative">
+              <div className="relative w-full sm:w-auto">
                 <Search size={13} className="absolute left-3 top-2.5 text-slate-400" />
                 <input
                   type="text"
                   placeholder="Search patient, phone..."
                   value={detailSearch}
                   onChange={e => setDetailSearch(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 outline-none w-52 font-medium"
+                  className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 outline-none w-full sm:w-52 font-medium"
                 />
               </div>
             </div>
 
             {/* Modal Body: Transactions List */}
-            <div className="flex-1 overflow-y-auto p-4">
-              <div className="overflow-x-auto">
+            <div className="flex-1 overflow-y-auto p-3.5 sm:p-4">
+              {/* Mobile Transactions Cards (< md) */}
+              <div className="md:hidden space-y-2.5">
+                {selectedDoctorTokens.map(t => {
+                  const isVisited = t.status === 'completed';
+                  const isNotVisited = ['not-visited', 'skipped'].includes(t.status);
+                  const fee = t.consultationFee || selectedDoctor.consultationFee || 500;
+                  return (
+                    <div key={t.id} className="border border-slate-100 rounded-2xl p-3 space-y-2 bg-white shadow-2xs text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-black text-slate-800">#{t.tokenNo}</span>
+                            <span className="font-extrabold text-slate-800 truncate">{t.patientName}</span>
+                          </div>
+                          <p className="text-[10px] text-slate-400 mt-0.5">{t.patientPhone} · {t.patientAge}Y, {t.patientGender}</p>
+                        </div>
+                        <span className={`text-[9.5px] font-extrabold px-2 py-0.5 rounded-full uppercase shrink-0 ${
+                          isVisited ? 'bg-emerald-100 text-emerald-800' : isNotVisited ? 'bg-amber-100 text-amber-800' : t.status === 'checked-in' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
+                        }`}>
+                          {isVisited ? 'Visited' : isNotVisited ? 'Not Visited' : t.status === 'checked-in' ? 'In Cabin' : t.status}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] bg-slate-50 rounded-xl px-2.5 py-1.5">
+                        <span className="text-slate-600 capitalize">{t.session || 'Morning'} · {t.bookingDate || todayStr}</span>
+                        <span className={isVisited ? 'font-black text-emerald-600' : 'font-bold text-slate-500'}>
+                          {isVisited ? `+₹${fee}` : `₹${fee} (Excluded)`}
+                        </span>
+                      </div>
+                      {(!isVisited || isNotVisited) && (
+                        <div className="flex items-center justify-end gap-1.5">
+                          {!isVisited && (
+                            <button
+                              onClick={() => handleMarkVisitedFromModal(t.id)}
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg cursor-pointer border-none flex items-center gap-1"
+                            >
+                              <CheckCircle size={10} /> Mark Visited
+                            </button>
+                          )}
+                          {isNotVisited && (
+                            <button
+                              onClick={() => handleReleaseSlotFromModal(t.id)}
+                              className="p-1.5 bg-red-50 text-red-600 rounded-lg cursor-pointer border border-red-200"
+                              title="Release / delete token slot"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {selectedDoctorTokens.length === 0 && (
+                  <div className="text-center py-8 text-slate-400 text-xs font-semibold">
+                    No transactions found for {selectedDoctor.name} matching filter.
+                  </div>
+                )}
+              </div>
+
+              {/* Desktop Transactions Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs min-w-[650px]">
                 <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-black text-slate-500 uppercase tracking-wider">
                   <tr>

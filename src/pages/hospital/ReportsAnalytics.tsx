@@ -162,19 +162,19 @@ export const ReportsAnalytics: React.FC = () => {
                 {total} Tokens Tracked
               </span>
             </div>
-            <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
-              <div className="flex items-end justify-between h-44 sm:h-48 gap-2 pt-6 border-b border-slate-100 px-2 min-w-[500px]">
+            <div className="w-full">
+              <div className="flex items-end justify-between h-44 sm:h-48 gap-1 sm:gap-2 pt-6 border-b border-slate-100 px-0.5 sm:px-2 w-full">
                 {hourlyDistribution.map(h => (
-                  <div key={h.hr} className="flex-1 flex flex-col items-center gap-2 group cursor-pointer h-full justify-end">
+                  <div key={h.hr} className="flex-1 min-w-0 flex flex-col items-center gap-1.5 sm:gap-2 group cursor-pointer h-full justify-end">
                     <div
-                      className="w-full bg-blue-600 rounded-t-lg transition-all group-hover:bg-blue-700 relative min-h-[4px]"
+                      className="w-full bg-blue-600 rounded-t-md sm:rounded-t-lg transition-all group-hover:bg-blue-700 relative min-h-[4px]"
                       style={{ height: `${Math.max(4, h.load)}%` }}
                     >
-                      <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-[9px] font-bold bg-slate-900 text-white rounded px-1.5 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10">
+                      <span className="hidden sm:inline-block absolute -top-6 left-1/2 -translate-x-1/2 text-[9px] font-bold bg-slate-900 text-white rounded px-1.5 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10">
                         {h.count} tokens
                       </span>
                     </div>
-                    <span className="text-[9px] text-slate-400 font-bold tracking-tight">{h.hr}</span>
+                    <span className="text-[7.5px] sm:text-[9px] text-slate-400 font-bold tracking-tighter sm:tracking-tight truncate max-w-full">{h.hr}</span>
                   </div>
                 ))}
               </div>

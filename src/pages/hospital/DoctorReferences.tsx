@@ -585,7 +585,7 @@ export const DoctorReferences: React.FC = () => {
       {/* ── SEARCH & CUSTOM DATE BAR ───────────────────────────────────────── */}
       <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
         {/* Search Input */}
-        <div className="relative flex-1 min-w-[280px]">
+        <div className="relative flex-1 w-full sm:min-w-[280px]">
           <Search size={16} className="absolute left-3.5 top-3 text-slate-400" />
           <input
             type="text"
@@ -654,7 +654,49 @@ export const DoctorReferences: React.FC = () => {
             </span>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Referrals Cards (< md) */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {paginatedReferrals.length === 0 ? (
+              <div className="px-4 py-12 text-center space-y-2">
+                <UserCheck size={28} className="mx-auto text-blue-500 opacity-70" />
+                <p className="font-extrabold text-slate-800 text-sm">No Patient Referrals Found</p>
+              </div>
+            ) : (
+              paginatedReferrals.map((r) => (
+                <div key={r.id} className="p-3.5 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-black text-blue-700 bg-blue-50 border border-blue-200/60 px-2 py-0.5 rounded text-[10.5px]">
+                          {r.tokenNo}
+                        </span>
+                        <p className="font-black text-slate-900 truncate">{r.patientName}</p>
+                      </div>
+                      <p className="text-[10.5px] text-slate-500 mt-0.5 truncate">
+                        {r.patientPhone}{r.place ? ` · ${r.place}` : ''}
+                      </p>
+                    </div>
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase shrink-0 ${
+                      r.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : r.status === 'in-cabin' ? 'bg-indigo-100 text-indigo-800' : 'bg-blue-100 text-blue-800'
+                    }`}>
+                      {r.status}
+                    </span>
+                  </div>
+                  <div className="bg-slate-50 rounded-xl px-3 py-2 border border-slate-100 space-y-1">
+                    <p className="text-[11px] font-extrabold text-emerald-800 truncate">
+                      Ref By: {r.doctorRefName} {r.doctorRefPlace ? `(${r.doctorRefPlace})` : ''}
+                    </p>
+                    <p className="text-[10.5px] text-slate-600 font-semibold truncate">
+                      Consulted: {r.doctorName} · {r.referralDate}
+                    </p>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop Referrals Table (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs min-w-[900px]">
               <thead className="bg-slate-50/80 border-b border-slate-100 text-[10px] font-black text-slate-500 uppercase tracking-wider">
                 <tr>
@@ -836,7 +878,59 @@ export const DoctorReferences: React.FC = () => {
             </span>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Referring Doctors Cards (< md) */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {paginatedDoctors.length === 0 ? (
+              <div className="px-4 py-12 text-center space-y-2.5">
+                <Stethoscope size={28} className="mx-auto text-blue-500 opacity-70" />
+                <p className="font-extrabold text-slate-800 text-sm">No Referring Doctors Found</p>
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(true)}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold border-none cursor-pointer"
+                >
+                  + Add Referring Doctor
+                </button>
+              </div>
+            ) : (
+              paginatedDoctors.map((doc) => {
+                const { count, lastDate } = getDoctorStats(doc);
+                return (
+                  <div
+                    key={doc.id}
+                    onClick={() => {
+                      setSelectedDoctorId(doc.id);
+                      setDrawerPage(1);
+                      setDrawerPatientSearch('');
+                    }}
+                    className="p-3.5 space-y-2 text-xs cursor-pointer hover:bg-slate-50"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-black text-slate-900 truncate">{doc.name}</p>
+                        <p className="text-[10.5px] text-slate-500 font-semibold truncate">
+                          {doc.specialization || 'General Physician'} · {doc.place}
+                        </p>
+                        <p className="text-[10.5px] text-slate-600 font-bold mt-0.5">{doc.phone}</p>
+                      </div>
+                      <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10.5px] font-black shrink-0 ${
+                        count > 0 ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-400'
+                      }`}>
+                        {count} {count === 1 ? 'Patient' : 'Patients'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10.5px] text-slate-500 pt-1">
+                      <span>Last: {lastDate || 'No visits'}</span>
+                      <span className="font-black text-blue-600">View Patients →</span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Referring Doctors Table (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs min-w-[750px]">
               <thead className="bg-slate-50/80 border-b border-slate-100 text-[10px] font-black text-slate-500 uppercase tracking-wider">
                 <tr>
@@ -1027,7 +1121,7 @@ export const DoctorReferences: React.FC = () => {
             className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity duration-200"
           />
 
-          <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
+          <div className="fixed inset-y-0 right-0 max-w-full flex pl-4 sm:pl-10">
             <div className="w-screen max-w-2xl bg-white shadow-2xl flex flex-col border-l border-slate-100 animate-in slide-in-from-right duration-200">
               
               {/* Drawer Top Header */}
@@ -1098,9 +1192,33 @@ export const DoctorReferences: React.FC = () => {
                 </span>
               </div>
 
-              {/* Drawer Patients Table */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-                <div className="border border-slate-100 rounded-2xl overflow-hidden shadow-2xs">
+              {/* Drawer Patients Table & Mobile Cards */}
+              <div className="flex-1 overflow-y-auto p-3.5 sm:p-6">
+                {/* Mobile Drawer Patient Cards (< md) */}
+                <div className="md:hidden space-y-2.5">
+                  {paginatedDrawerPatients.length === 0 ? (
+                    <div className="py-10 text-center text-slate-400 text-xs font-bold">No Referred Patients Found</div>
+                  ) : (
+                    paginatedDrawerPatients.map((p) => (
+                      <div key={p.id} className="border border-slate-100 rounded-2xl p-3 bg-white shadow-2xs space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-black text-slate-900 truncate">{p.patientName}</span>
+                          <span className="font-black text-blue-700 bg-blue-50 border border-blue-200/60 px-2 py-0.5 rounded text-[10.5px] shrink-0">
+                            {p.tokenNo}
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-slate-500 truncate">{p.patientPhone} · {p.place}</p>
+                        <div className="flex items-center justify-between text-[10.5px] text-slate-600 pt-1 border-t border-slate-50">
+                          <span className="font-bold truncate">{p.doctorName}</span>
+                          <span className="text-slate-400 shrink-0">{p.referralDate}</span>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {/* Desktop Drawer Patients Table (>= md) */}
+                <div className="hidden md:block border border-slate-100 rounded-2xl overflow-hidden shadow-2xs">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-black text-slate-500 uppercase tracking-wider">
                       <tr>

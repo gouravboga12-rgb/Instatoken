@@ -930,9 +930,270 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
         </div>
       </div>
 
-      {/* ── Token Queue Table ─────────────────────────────────────────────── */}
+      {/* ── Token Queue Table & Mobile Cards ──────────────────────────────── */}
       <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-100 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+        {/* Mobile Queue Cards (< md) */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filteredTokens.length === 0 ? (
+            <div className="py-12 px-4 text-center text-slate-400 text-xs font-bold">
+              No tokens found for the selected filters.
+            </div>
+          ) : (
+            filteredTokens.map(tok => {
+              const isCurrent = inConsultation?.id === tok.id;
+              const isOnHold = ['late-coming', 'skipped'].includes(tok.status);
+              const isNotVisited = ['not-visited', 'unvisited'].includes(tok.status);
+              const isCompleted = tok.status === 'completed';
+              const otherSessions = doctorSessions.filter(s => s.name.toLowerCase() !== (tok.session || 'morning').toLowerCase());
+
+              return (
+                <div
+                  key={tok.id}
+                  className={`p-3.5 space-y-2.5 text-xs ${isCurrent ? 'bg-blue-50/50' : isOnHold ? 'bg-amber-50/20' : ''}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {tok.status === 'pending_assignment' || tok.tokenNo === null || tok.tokenNo === undefined ? (
+                        <span className="inline-flex items-center justify-center px-2 py-1 rounded-xl font-black text-[10px] bg-amber-100 text-amber-800 border border-amber-300 shrink-0">
+                          Pending #
+                        </span>
+                      ) : (
+                        <span className={`inline-flex items-center justify-center w-9 h-9 rounded-xl font-black text-sm shrink-0 ${
+                          isCurrent
+                            ? 'bg-blue-600 text-white shadow-xs'
+                            : isCompleted
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : isOnHold
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-slate-100 text-slate-800'
+                        }`}>
+                          #{tok.tokenNo}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-extrabold text-slate-800 truncate">{tok.patientName}</span>
+                          {tok.isExisting && (
+                            <span className="text-[9px] font-black text-purple-700 bg-purple-100 border border-purple-200 px-1.5 py-0.2 rounded">
+                              ★ Existing
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10.5px] text-slate-500 font-medium mt-0.5 truncate">
+                          {tok.patientAgeDisplay || `${tok.patientAge}y`}, {tok.patientGender} · {tok.patientPhone}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className={`inline-flex items-center gap-1 text-[9.5px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0 ${tok.status === 'completed'
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : (tok.status === 'checked-in' || tok.status === 'in-consultation')
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : tok.status === 'calling'
+                          ? 'bg-amber-500 text-white'
+                          : tok.status === 'late-coming'
+                            ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                            : isNotVisited
+                              ? 'bg-amber-100 text-amber-700'
+                              : tok.status === 'cancelled'
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-blue-50 text-blue-700'
+                    }`}>
+                      {tok.status === 'checked-in' || tok.status === 'in-consultation'
+                        ? '🩺 In Cabin'
+                        : tok.status === 'calling'
+                          ? '🔊 Calling'
+                          : tok.status === 'completed'
+                            ? '✓ Visited'
+                            : tok.status === 'late-coming'
+                              ? '⏸️ Hold'
+                              : isNotVisited
+                                ? 'Unvisited'
+                                : tok.status}
+                    </span>
+                  </div>
+
+                  {/* Metadata & Fee Strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 uppercase">
+                        {tok.session || 'MORNING'}
+                      </span>
+                      <span className="text-[10px] text-slate-500 font-semibold">{tok.time} · {tok.bookingDate}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentTargetToken(tok)}
+                      className="inline-flex items-center gap-1 cursor-pointer border-none bg-transparent p-0 text-right"
+                    >
+                      <span className="font-black text-slate-800 text-xs">₹{tok.consultationFee}</span>
+                      <span className={`text-[9.5px] font-black px-1.5 py-0.5 rounded ${
+                        tok.paymentStatus === 'paid'
+                          ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                          : 'text-amber-700 bg-amber-50 border border-amber-300'
+                      }`}>
+                        {tok.paymentStatus === 'paid' ? 'Paid' : 'Pending'}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Method 2 inline assignment on mobile */}
+                  {(tok.status === 'pending_assignment' || tok.tokenNo === null || tok.tokenNo === undefined) && (
+                    <div className="flex items-center gap-1.5 bg-indigo-50/70 p-2 rounded-xl border border-indigo-200">
+                      <input
+                        type="text"
+                        placeholder="Assign Token #"
+                        value={manualTokenInputs[tok.id] ?? ''}
+                        onChange={e => setManualTokenInputs(prev => ({ ...prev, [tok.id]: e.target.value }))}
+                        className="flex-1 min-w-0 px-2.5 py-1.5 border border-indigo-300 rounded-lg text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-indigo-600"
+                      />
+                      <button
+                        type="button"
+                        disabled={assigningId === tok.id || !(manualTokenInputs[tok.id] || '').trim()}
+                        onClick={async () => {
+                          const val = (manualTokenInputs[tok.id] || '').trim();
+                          if (!val) return;
+                          setAssigningId(tok.id);
+                          const res = await assignManualTokenNumber(tok.id, val);
+                          setAssigningId(null);
+                          if (!res.success) {
+                            alert(res.message || 'Failed to assign token number');
+                          } else {
+                            setManualTokenInputs(prev => ({ ...prev, [tok.id]: '' }));
+                          }
+                        }}
+                        className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-black cursor-pointer border-none shrink-0"
+                      >
+                        {assigningId === tok.id ? 'Saving...' : 'Assign #'}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Full Touch Action Buttons */}
+                  <div className="flex items-center justify-end gap-1.5 flex-wrap pt-0.5">
+                    {['booked', 'waiting', 'arrived'].includes(tok.status) && (
+                      <button
+                        onClick={() => handleCallPatient(tok.id)}
+                        className="px-2.5 py-1.5 bg-blue-600 text-white rounded-lg text-[11px] font-bold cursor-pointer border-none flex items-center gap-1"
+                      >
+                        <Volume2 size={12} /> Call
+                      </button>
+                    )}
+                    {tok.status === 'calling' && (
+                      <>
+                        <button
+                          onClick={() => handleAdmitCabin(tok.id)}
+                          className="px-2.5 py-1.5 bg-emerald-600 text-white rounded-lg text-[11px] font-bold cursor-pointer border-none flex items-center gap-1"
+                        >
+                          <Play size={12} /> In Cabin
+                        </button>
+                        <button
+                          onClick={() => handleRecallToken(tok.id)}
+                          className="px-2.5 py-1.5 bg-amber-500 text-white rounded-lg text-[11px] font-bold cursor-pointer border-none flex items-center gap-1"
+                        >
+                          <Volume2 size={12} /> Re-Call
+                        </button>
+                      </>
+                    )}
+                    {(tok.status === 'checked-in' || tok.status === 'in-consultation') && (
+                      <>
+                        <button
+                          onClick={() => handleRecallToken(tok.id)}
+                          className="px-2.5 py-1.5 bg-amber-500 text-white rounded-lg text-[11px] font-bold cursor-pointer border-none flex items-center gap-1"
+                        >
+                          <Volume2 size={12} /> Re-Call
+                        </button>
+                        <button
+                          onClick={() => handleCompleteToken(tok.id)}
+                          className="px-2.5 py-1.5 bg-emerald-600 text-white rounded-lg text-[11px] font-bold cursor-pointer border-none flex items-center gap-1"
+                        >
+                          <CheckCircle size={12} /> Visited
+                        </button>
+                      </>
+                    )}
+                    {['booked', 'waiting', 'checked-in', 'calling', 'in-consultation', 'arrived'].includes(tok.status) && (
+                      <>
+                        <button
+                          onClick={() => handlePutOnHold(tok.id)}
+                          className="px-2 py-1.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                        >
+                          <Clock size={11} /> Hold
+                        </button>
+                        <button
+                          onClick={() => handleMarkUnvisitedSingle(tok.id)}
+                          className="px-2 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                        >
+                          <UserX size={11} /> Unvisit
+                        </button>
+                      </>
+                    )}
+                    {['late-coming', 'skipped'].includes(tok.status) && (
+                      <>
+                        <button
+                          onClick={() => handleAdmitCabin(tok.id)}
+                          className="px-2.5 py-1.5 bg-blue-600 text-white rounded-lg text-[11px] font-bold cursor-pointer border-none flex items-center gap-1"
+                        >
+                          <Play size={11} /> Admit
+                        </button>
+                        <button
+                          onClick={() => handleRecallToken(tok.id)}
+                          className="px-2 py-1.5 bg-amber-500 text-white rounded-lg text-[11px] font-bold cursor-pointer border-none flex items-center gap-1"
+                        >
+                          <Volume2 size={11} /> Call
+                        </button>
+                        <button
+                          onClick={() => handleMarkUnvisitedSingle(tok.id)}
+                          className="px-2 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                        >
+                          <UserX size={11} /> Unvisit
+                        </button>
+                      </>
+                    )}
+                    {!isCompleted && otherSessions.map(os => {
+                      const isExpired = isSessionExpiredInIST(os.endTime || os.name, tok.bookingDate || todayStr);
+                      if (isExpired) return null;
+                      return (
+                        <button
+                          key={os.id}
+                          onClick={() => handleShiftSession(tok, os.name)}
+                          className="px-2 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-[10.5px] font-bold cursor-pointer flex items-center gap-1"
+                        >
+                          <Clock size={11} /> Shift {os.name}
+                        </button>
+                      );
+                    })}
+                    <button
+                      onClick={() => setPrintToken(tok)}
+                      className="p-1.5 bg-slate-100 text-slate-600 rounded-lg cursor-pointer border-none"
+                      title="Print Token Slip"
+                    >
+                      <Printer size={13} />
+                    </button>
+                    <button
+                      onClick={() => setViewToken(tok)}
+                      className="p-1.5 bg-slate-100 text-blue-600 rounded-lg cursor-pointer border-none"
+                      title="View Details"
+                    >
+                      <Eye size={13} />
+                    </button>
+                    {['booked', 'waiting'].includes(tok.status) && (
+                      <button
+                        onClick={() => handleCancelToken(tok.id)}
+                        className="p-1.5 bg-red-50 text-red-600 rounded-lg cursor-pointer border-none"
+                        title="Cancel Token"
+                      >
+                        <XCircle size={13} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Queue Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[750px]">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-100 text-[10px] font-black text-slate-500 uppercase tracking-wider">
@@ -1280,8 +1541,8 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
 
       {/* ── Token Detail Modal ────────────────────────────────────────────── */}
       {viewToken && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl shadow-xl w-full max-w-md p-6 space-y-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-black text-slate-800">Token #{viewToken.tokenNo}</h3>
@@ -1354,8 +1615,8 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
 
       {/* ── Print Slip Modal ──────────────────────────────────────────────── */}
       {printToken && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-sm font-black text-slate-800">Print OPD Token Receipt</h3>
               <button
@@ -1426,8 +1687,8 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
 
       {/* ── Confirm Mark Visited Safeguard Modal ───────────────────────── */}
       {confirmVisitToken && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-3 sm:p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">

@@ -146,7 +146,58 @@ export const BillingPayments: React.FC = () => {
         </div>
 
         <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+          {/* Mobile Ledger Cards (< md) */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {filteredPayments.length === 0 ? (
+              <div className="py-12 text-center text-slate-400 text-xs font-medium px-4">
+                No billing records found for the selected filter.
+              </div>
+            ) : (
+              filteredPayments.map(p => {
+                const payMethod = p.paymentMethod || (p.paymentStatus === 'paid' ? 'Online / Desk' : 'Pay at Hospital');
+                const isOnline = payMethod.toLowerCase().includes('online') || payMethod.toLowerCase().includes('razorpay') || payMethod.toLowerCase().includes('upi');
+
+                return (
+                  <div key={p.id} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-black text-blue-600">#{p.tokenNo}</span>
+                          <span className="text-[10px] text-slate-400 font-mono">({(p.id || '').slice(-6)})</span>
+                        </div>
+                        <p className="font-extrabold text-slate-800 mt-0.5 truncate">{p.patientName}</p>
+                        <p className="text-[10px] text-slate-400">{p.patientPhone}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="font-black text-slate-900 text-sm">₹{p.consultationFee || 0}</p>
+                        <span className={`inline-block mt-0.5 text-[9.5px] font-bold px-2 py-0.5 border rounded-full capitalize ${paymentStatusColors[p.paymentStatus] || 'bg-slate-100 text-slate-700'}`}>
+                          {p.paymentStatus || 'pending'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-700 text-[11px] truncate">{p.doctorName}</p>
+                        <p className="text-[10px] text-slate-400 truncate">{p.bookingDate || todayStr}{p.time ? ` · ${p.time}` : ''}</p>
+                      </div>
+                      <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${
+                        isOnline
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}>
+                        {isOnline ? <CreditCard size={10} /> : <Wallet size={10} />}
+                        <span>{payMethod.replace(/\s*\(.*\)/, '')}</span>
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Ledger Table (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full min-w-[750px]">
               <thead className="bg-slate-50 border-b border-slate-100">
                 <tr>

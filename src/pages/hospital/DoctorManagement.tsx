@@ -679,8 +679,8 @@ export const DoctorManagement: React.FC<DoctorManagementProps> = ({ tab: initial
 
       {/* ─── DEPARTMENT MODAL ───────────────────────────────────────────── */}
       {showDeptModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl shadow-xl w-full max-w-md">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-3 sm:p-4">
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto">
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-sm font-black text-slate-800">{editingDept ? 'Edit Department' : 'Add Department'}</h3>
               <button onClick={() => setShowDeptModal(false)} className="p-1 rounded-lg hover:bg-slate-50 cursor-pointer border-none text-slate-400">✕</button>

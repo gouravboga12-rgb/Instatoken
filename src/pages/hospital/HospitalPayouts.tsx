@@ -327,7 +327,7 @@ export const HospitalPayouts: React.FC = () => {
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
-                  className={`flex-1 min-w-[130px] py-3 px-2 text-xs font-black uppercase tracking-wider transition-colors cursor-pointer border-none whitespace-nowrap ${
+                  className={`flex-1 min-w-[110px] sm:min-w-[130px] py-3 px-2.5 text-[11px] sm:text-xs font-black uppercase tracking-wider transition-colors cursor-pointer border-none whitespace-nowrap ${
                     activeTab === tab ? 'bg-blue-50 text-blue-700 border-b-2 border-blue-600' : 'text-slate-400 hover:bg-slate-50'
                   }`}
                 >
