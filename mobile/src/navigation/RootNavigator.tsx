@@ -7,7 +7,6 @@ import * as Linking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { RoleChooserScreen } from '../screens/RoleChooserScreen';
 import { WebContainerScreen } from '../screens/WebContainerScreen';
 
 const Stack = createNativeStackNavigator();
@@ -173,14 +172,13 @@ export const RootNavigator = () => {
   return (
     <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
-        initialRouteName={initialRoute.name}
+        initialRouteName="WebContainer"
         screenOptions={{ headerShown: false }}
       >
-        <Stack.Screen name="RoleChooser" component={RoleChooserScreen} />
         <Stack.Screen
           name="WebContainer"
           component={WebContainerScreen}
-          initialParams={initialRoute.name === 'WebContainer' ? initialRoute.params : undefined}
+          initialParams={initialRoute.params}
         />
       </Stack.Navigator>
     </NavigationContainer>
