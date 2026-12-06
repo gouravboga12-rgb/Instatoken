@@ -121,6 +121,22 @@ export const PrivacyPolicy: React.FC = () => {
             </div>
           </section>
 
+          <section id="account-deletion" className="space-y-3">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <span className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 text-xs font-black flex items-center justify-center">7</span>
+              Account &amp; Data Deletion (Insta Token App)
+            </h2>
+            <p className="text-slate-600">
+              You can permanently delete your <strong>Insta Token</strong> account and personal profile data at any time without needing to keep the app installed:
+            </p>
+            <ul className="list-disc pl-5 space-y-2 text-slate-600">
+              <li><strong>In-App Instant Deletion:</strong> Open <strong>Insta Token</strong> → go to <strong>Profile → Delete Account</strong> → type <code className="px-1.5 py-0.5 bg-slate-100 rounded text-xs font-mono">confirm me</code> and confirm.</li>
+              <li><strong>Web / Email Deletion Request:</strong> Email <a href="mailto:grievance@instatoken.in?subject=Delete%20InstaToken%20Account" className="text-emerald-700 font-bold underline">grievance@instatoken.in</a> or <a href="mailto:info@instatoken.in?subject=Delete%20InstaToken%20Account" className="text-emerald-700 font-bold underline">info@instatoken.in</a> with your registered mobile number or email ID. Requests are processed within 48 hours.</li>
+              <li><strong>What Gets Deleted:</strong> Your phone/email/Google login credentials, saved hospitals/doctors, family member list, notification tokens (FCM), and active sessions are deleted immediately.</li>
+              <li><strong>What Is Retained:</strong> Completed payment transaction receipts and past OPD consultation token ledgers may be retained in anonymized or archived hospital accounting ledgers strictly as required for healthcare and tax compliance.</li>
+            </ul>
+          </section>
+
         </div>
 
       </div>
