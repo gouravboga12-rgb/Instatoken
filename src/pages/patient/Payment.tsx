@@ -226,6 +226,9 @@ export const Payment: React.FC = () => {
       }
 
       const { order, keyId } = orderData;
+      if (!keyId) {
+        throw new Error('Payment gateway key is unavailable. Please try again.');
+      }
 
       try {
         localStorage.setItem(
@@ -253,7 +256,7 @@ export const Payment: React.FC = () => {
 
       // 2. Open Razorpay Checkout Modal (use redirect flow inside Android WebView for Netbanking compatibility)
       const options: any = {
-        key: keyId || 'rzp_test_ThOMWcFfdTPNme',
+        key: keyId,
         amount: order.amount,
         currency: order.currency || 'INR',
         name: 'InstaToken Healthcare',
@@ -363,52 +366,6 @@ export const Payment: React.FC = () => {
     }
   };
 
-  // Instant Test Simulation Bypass (useful for automated testing)
-  const handleTestSimulatedPayment = async () => {
-    setProcessing(true);
-    setErrorMessage(null);
-
-    setTimeout(async () => {
-      try {
-        const dummyPayId = `pay_test_${Date.now().toString().slice(-8)}`;
-
-        try {
-          confetti({
-            particleCount: 150,
-            spread: 80,
-            origin: { y: 0.6 }
-          });
-        } catch (e) {}
-
-        purchaseSubscription(subPlan.name, subPlan.price, subPlan.days);
-
-        if (patientDetails) {
-          const appointmentCreated = await bookToken(
-            patientDetails,
-            hospitalId,
-            doctorId,
-            date,
-            time,
-            'RAZORPAY_TEST',
-            dummyPayId
-          );
-          setProcessing(false);
-          navigate(`/confirmation/${appointmentCreated.id}`);
-        } else {
-          setProcessing(false);
-          if (redirectUrl) {
-            navigate(redirectUrl, { replace: true });
-          } else {
-            navigate('/bookings');
-          }
-        }
-      } catch (err: any) {
-        setErrorMessage(err.message || 'Simulation failed');
-        setProcessing(false);
-      }
-    }, 1000);
-  };
-
   return (
     <div className="pb-24 bg-slate-50 min-h-screen md:min-h-0 md:pb-6 w-full">
       
@@ -427,10 +384,10 @@ export const Payment: React.FC = () => {
           </div>
         </div>
 
-        {/* Live / Test Mode Badge */}
-        <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-700 px-3 py-1 rounded-full text-[10px] font-extrabold shadow-2xs">
-          <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-          <span>Razorpay Test Mode</span>
+        {/* Live Mode Badge */}
+        <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1 rounded-full text-[10px] font-extrabold shadow-2xs">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span>Razorpay Live</span>
         </div>
       </div>
 
@@ -556,23 +513,6 @@ export const Payment: React.FC = () => {
               </p>
             </div>
 
-            {/* Fast Test Pay Option */}
-            <div className="border-t border-slate-100 pt-3 flex items-center justify-between text-xs">
-              <div>
-                <span className="text-[11px] font-extrabold text-slate-600 block">Test Mode Simulation</span>
-                <span className="text-[9.5px] text-slate-400">Instant test confirmation without popup</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleTestSimulatedPayment}
-                disabled={processing}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[10.5px] font-bold transition-all cursor-pointer disabled:opacity-50"
-              >
-                Instant Test Pay
-              </button>
-            </div>
-
           </div>
 
           {/* Trust Footnote */}
@@ -581,7 +521,7 @@ export const Payment: React.FC = () => {
               <span>Merchant:</span>
               <strong className="text-slate-800">InstaToken OPD Services</strong>
             </span>
-            <span className="font-semibold text-slate-400">Key: rzp_test_***Nme</span>
+            <span className="font-semibold text-emerald-600">Live Gateway Active</span>
           </div>
 
         </div>

@@ -736,6 +736,9 @@ export const BookToken: React.FC = () => {
       }
 
       const { order, keyId } = orderData;
+      if (!keyId) {
+        throw new Error('Payment gateway key is unavailable. Please try again.');
+      }
 
       // Save pending booking draft so WebView redirect-mode callback can finalize cleanly
       const pendingDraft = {
@@ -762,7 +765,7 @@ export const BookToken: React.FC = () => {
 
       // 2. Open Razorpay Checkout Modal Directly on Current Screen (use redirect flow inside Android WebView to prevent popup cancellation on Netbanking)
       const options: any = {
-        key: keyId || 'rzp_test_ThOMWcFfdTPNme',
+        key: keyId,
         amount: order.amount,
         currency: order.currency || 'INR',
         name: 'InstaToken Healthcare',
