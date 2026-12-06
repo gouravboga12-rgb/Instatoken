@@ -2142,7 +2142,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     localStorage.setItem('insta_hospital_tokens', JSON.stringify(updated));
     localStorage.setItem(`insta_hospital_tokens_${targetHospId}`, JSON.stringify(updated));
 
-    // Post token to backend with authorization header (Phase 21 & 22)
+    // Post token to backend and reconcile server-confirmed sequential tokenNo
     fetch(`/api/hospitals/${targetHospId}/tokens`, {
       method: 'POST',
       headers: {
@@ -2150,7 +2150,20 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         'Authorization': `Bearer ${authToken}`
       },
       body: JSON.stringify(newToken)
-    }).catch(() => { });
+    })
+      .then(res => res.json())
+      .then(data => {
+        const confirmedNo = data?.token?.tokenNo ?? data?.token?.tokenNumber;
+        if (data?.success && confirmedNo && Number(confirmedNo) !== Number(newToken.tokenNo)) {
+          setTokens(prev => {
+            const reconciled = prev.map(t => t.id === newToken.id ? { ...t, tokenNo: Number(confirmedNo) } : t);
+            localStorage.setItem('insta_hospital_tokens', JSON.stringify(reconciled));
+            localStorage.setItem(`insta_hospital_tokens_${targetHospId}`, JSON.stringify(reconciled));
+            return reconciled;
+          });
+        }
+      })
+      .catch(() => { });
 
     // Automatically create / link patient customer account
     if (getOrCreateCustomerAccount) {

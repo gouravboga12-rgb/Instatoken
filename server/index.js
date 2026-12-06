@@ -632,6 +632,50 @@ function isSessionExpiredInIST(sessionEndTimeOrRange, targetDateStr) {
   return nowMinutesIST >= sessionEndMinutes;
 }
 
+const sessionBookingLocks = new Map();
+async function withSessionLock(lockKey, fn) {
+  const prev = sessionBookingLocks.get(lockKey) || Promise.resolve();
+  let release;
+  const next = new Promise(resolve => { release = resolve; });
+  const tail = prev.then(() => next, () => next);
+  sessionBookingLocks.set(lockKey, tail);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (sessionBookingLocks.get(lockKey) === tail) {
+      sessionBookingLocks.delete(lockKey);
+    }
+  }
+}
+
+async function resolveDoctorSessionEndTime(hospitalId, doctorId, sessionName, store) {
+  const sessLower = String(sessionName || 'morning').toLowerCase();
+  let doctor = null;
+  if (isDbConnected && hospitalId && doctorId) {
+    try {
+      const hospDb = await query(`SELECT data FROM hospitals WHERE id = $1`, [hospitalId]);
+      if (hospDb.rows?.length > 0) {
+        const hData = typeof hospDb.rows[0].data === 'string' ? JSON.parse(hospDb.rows[0].data) : hospDb.rows[0].data;
+        doctor = (hData?.doctors || []).find(d => d.id === doctorId);
+      }
+      if (!doctor) {
+        const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1 OR doctor_id = $1`, [doctorId]);
+        if (docDb.rows?.length > 0) {
+          doctor = typeof docDb.rows[0].data === 'string' ? JSON.parse(docDb.rows[0].data) : docDb.rows[0].data;
+        }
+      }
+    } catch (e) {}
+  }
+  if (!doctor && store) {
+    const docList = store.hospitalDoctors?.[hospitalId] || (store.hospitals || []).find(h => h.id === hospitalId)?.doctors || [];
+    doctor = docList.find(d => d.id === doctorId);
+  }
+  const matched = (doctor?.sessions || []).find(s => String(s.name || '').toLowerCase() === sessLower && s.active !== false);
+  return matched?.endTime || matched?.timing || sessLower;
+}
+
 const INITIAL_HOSPITALS = [
   {
     id: "hosp-apollo",
@@ -2466,7 +2510,7 @@ app.post('/api/hospitals/:id/schedules', async (req, res) => {
 app.get('/api/hospitals/:id/doctors/:doctorId/session-capacity', async (req, res) => {
   try {
     const { id: hospitalId, doctorId } = req.params;
-    const targetDate = req.query.date || new Date().toISOString().split('T')[0];
+    const targetDate = req.query.date || getNowIST().dateStr;
 
     // 1. Fetch Doctor details (specifically sessions & maxTokens)
     let doctor = null;
@@ -3935,8 +3979,9 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
     });
   }
 
-  // Validate session against real-world IST time
-  if (isSessionExpiredInIST(targetSession, targetDate)) {
+  // Validate session against doctor's configured IST schedule
+  const docSessionEnd = await resolveDoctorSessionEndTime(hospitalId, tokenData.doctorId || '', targetSession, store);
+  if (isSessionExpiredInIST(docSessionEnd, targetDate)) {
     return res.status(400).json({
       success: false,
       message: `Cannot generate token: The ${targetSession} OPD session has already concluded for ${targetDate} (IST). Please select an active session.`
@@ -3950,78 +3995,80 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
     hospitalId
   };
 
-  // Ensure unique sequential token number for this doctor, date, and session
+  // Serialize sequential token allocation per (doctor, date, session)
   const docId = newToken.doctorId || '';
   const apptDate = targetDate;
   const apptSession = targetSession;
-  let assignedTokenNumber = Number(newToken.tokenNo || newToken.tokenNumber || 0);
+  await withSessionLock(`${docId}_${apptDate}_${apptSession}`, async () => {
+    let assignedTokenNumber = Number(newToken.tokenNo || newToken.tokenNumber || 0);
 
-  const existingDocTokens = (store.tokens || []).filter(t =>
-    t.doctorId === docId &&
-    (t.bookingDate === apptDate || t.date === apptDate) &&
-    (t.session || 'morning').toLowerCase() === apptSession &&
-    t.status !== 'cancelled' &&
-    t.id !== newToken.id
-  );
-  const maxExisting = existingDocTokens.reduce((max, t) => Math.max(max, Number(t.tokenNo || t.tokenNumber || 0)), 0);
-  const isTaken = existingDocTokens.some(t => Number(t.tokenNo || t.tokenNumber) === assignedTokenNumber);
+    const existingDocTokens = (store.tokens || []).filter(t =>
+      t.doctorId === docId &&
+      (t.bookingDate === apptDate || t.date === apptDate) &&
+      (t.session || 'morning').toLowerCase() === apptSession &&
+      t.status !== 'cancelled' &&
+      t.id !== newToken.id
+    );
+    const maxExisting = existingDocTokens.reduce((max, t) => Math.max(max, Number(t.tokenNo || t.tokenNumber || 0)), 0);
+    const isTaken = existingDocTokens.some(t => Number(t.tokenNo || t.tokenNumber) === assignedTokenNumber);
 
-  if (!assignedTokenNumber || assignedTokenNumber <= maxExisting || isTaken) {
-    assignedTokenNumber = maxExisting + 1;
-  }
+    if (!assignedTokenNumber || assignedTokenNumber <= maxExisting || isTaken) {
+      assignedTokenNumber = maxExisting + 1;
+    }
 
-  if (isDbConnected) {
-    try {
-      const maxDbRes = await query(
-        `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
-        [docId, apptDate, apptSession, newToken.id]
-      );
-      if (maxDbRes.rows && maxDbRes.rows.length > 0 && Number(maxDbRes.rows[0].max_tok) >= assignedTokenNumber) {
-        assignedTokenNumber = Number(maxDbRes.rows[0].max_tok) + 1;
+    if (isDbConnected) {
+      try {
+        const maxDbRes = await query(
+          `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
+          [docId, apptDate, apptSession, newToken.id]
+        );
+        if (maxDbRes.rows && maxDbRes.rows.length > 0 && Number(maxDbRes.rows[0].max_tok) >= assignedTokenNumber) {
+          assignedTokenNumber = Number(maxDbRes.rows[0].max_tok) + 1;
+        }
+      } catch (e) {
+        console.warn('Error querying max token from RDS in walk-in generator:', e.message);
       }
-    } catch (e) {
-      console.warn('Error querying max token from RDS in walk-in generator:', e.message);
     }
-  }
 
-  newToken.tokenNo = assignedTokenNumber;
-  newToken.tokenNumber = assignedTokenNumber;
+    newToken.tokenNo = assignedTokenNumber;
+    newToken.tokenNumber = assignedTokenNumber;
 
-  store.tokens.unshift(newToken);
+    store.tokens.unshift(newToken);
 
-  const ref = newToken.doctorReference || newToken.rmpReference || null;
-  if (ref && hospitalId) {
-    newToken.doctorReference = ref;
-    newToken.rmpReference = ref;
-    autoUpsertDoctorReference(hospitalId, ref).catch(e => console.warn('Doctor ref upsert warning:', e.message));
-  }
-
-  if (isDbConnected) {
-    try {
-      await query(
-        `INSERT INTO tokens (id, hospital_id, doctor_id, token_number, patient_name, patient_phone, status, token_type, session, token_date, data, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
-         ON CONFLICT (id) DO UPDATE SET status = $7, data = $11, updated_at = NOW()`,
-        [
-          newToken.id,
-          hospitalId,
-          newToken.doctorId || '',
-          String(newToken.tokenNo || newToken.tokenNumber || ''),
-          newToken.patientName || '',
-          newToken.patientPhone || '',
-          newToken.status || 'booked',
-          newToken.type || 'online',
-          newToken.session || 'Morning',
-          newToken.bookingDate || new Date().toISOString().split('T')[0],
-          JSON.stringify(newToken)
-        ]
-      );
-    } catch (dbErr) {
-      console.error('Error inserting token into AWS RDS PostgreSQL:', dbErr.message);
+    const ref = newToken.doctorReference || newToken.rmpReference || null;
+    if (ref && hospitalId) {
+      newToken.doctorReference = ref;
+      newToken.rmpReference = ref;
+      autoUpsertDoctorReference(hospitalId, ref).catch(e => console.warn('Doctor ref upsert warning:', e.message));
     }
-  }
 
-  await saveUnifiedStore(store);
+    if (isDbConnected) {
+      try {
+        await query(
+          `INSERT INTO tokens (id, hospital_id, doctor_id, token_number, patient_name, patient_phone, status, token_type, session, token_date, data, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
+           ON CONFLICT (id) DO UPDATE SET status = $7, token_number = $4, data = $11, updated_at = NOW()`,
+          [
+            newToken.id,
+            hospitalId,
+            newToken.doctorId || '',
+            String(newToken.tokenNo || newToken.tokenNumber || ''),
+            newToken.patientName || '',
+            newToken.patientPhone || '',
+            newToken.status || 'booked',
+            newToken.type || 'online',
+            newToken.session || 'Morning',
+            newToken.bookingDate || getNowIST().dateStr,
+            JSON.stringify(newToken)
+          ]
+        );
+      } catch (dbErr) {
+        console.error('Error inserting token into AWS RDS PostgreSQL:', dbErr.message);
+      }
+    }
+
+    await saveUnifiedStore(store);
+  });
   if (newToken && hospitalId) {
     io.to(`hospital_${hospitalId}`).emit('token_booked', newToken);
     console.log(`📡 [Socket.io] Emitted walk-in token_booked to hospital_${hospitalId}`);
@@ -5162,12 +5209,16 @@ app.post('/api/razorpay/create-order', async (req, res) => {
     const targetSession = (session || notes?.session || 'morning').toLowerCase();
     const targetHospId = hospitalId || notes?.hospitalId;
 
-    // Validate session cutoff in real-world IST time
-    if (targetDate && isSessionExpiredInIST(targetSession, targetDate)) {
-      return res.status(400).json({
-        success: false,
-        message: `This OPD session (${targetSession.toUpperCase()}) has already concluded for ${targetDate} (IST). Please select an upcoming session or choose a future date.`
-      });
+    // Validate session cutoff against doctor's configured IST schedule
+    if (targetDate) {
+      const storeForOrder = await getUnifiedStore();
+      const docSessionEnd = await resolveDoctorSessionEndTime(targetHospId, targetDocId, targetSession, storeForOrder);
+      if (isSessionExpiredInIST(docSessionEnd, targetDate)) {
+        return res.status(400).json({
+          success: false,
+          message: `This OPD session (${targetSession.toUpperCase()}) has already concluded for ${targetDate} (IST). Please select an upcoming session or choose a future date.`
+        });
+      }
     }
 
     if (targetDocId && targetDate && isDbConnected) {
@@ -5392,7 +5443,7 @@ app.post('/api/appointments', async (req, res) => {
   appt.gatewayFee = baseGatewayFee;
   appt.collectionMode = isFullOnlineBooking ? 'full_online' : 'token_only';
 
-  const apptDate = appt.date || new Date().toISOString().split('T')[0];
+  const apptDate = appt.date || getNowIST().dateStr;
   const parsedHour = appt.time ? parseInt(appt.time.split(':')[0], 10) : NaN;
   const apptSession = (appt.session || (
     !isNaN(parsedHour)
@@ -5413,6 +5464,9 @@ app.post('/api/appointments', async (req, res) => {
   }
   const isMethod2 = hospTokenMode === 'method2';
 
+  let capacityError = null;
+  let tokenRecord = null;
+  await withSessionLock(`${appt.doctorId || ''}_${apptDate}_${apptSession}`, async () => {
   // Enforce Online Session Hard-Cap
   const isOnline = appt.type !== 'offline' && (appt.type === 'online' || isFullOnlineBooking);
   if (isOnline && isDbConnected) {
@@ -5434,11 +5488,12 @@ app.post('/api/appointments', async (req, res) => {
       );
       const booked = parseInt(countRes.rows[0]?.count, 10) || 0;
       if (booked >= sessionMax) {
-        return res.status(400).json({
+        capacityError = {
           success: false,
           error: `This OPD session has reached full online capacity (${booked}/${sessionMax} tokens booked). Please select another session or visit the hospital reception desk for walk-in availability.`,
           code: 'SESSION_CAPACITY_REACHED'
-        });
+        };
+        return;
       }
     } catch (checkErr) {
       console.warn('Error checking session limit:', checkErr.message);
@@ -5488,7 +5543,7 @@ app.post('/api/appointments', async (req, res) => {
 
   store.appointments = [appt, ...store.appointments.filter(a => a.id !== appt.id)];
 
-  const tokenRecord = {
+  tokenRecord = {
     id: appt.id,
     tokenNo: appt.tokenNumber,
     tokenNumber: appt.tokenNumber,
@@ -5582,6 +5637,10 @@ app.post('/api/appointments', async (req, res) => {
   }
 
   await saveUnifiedStore(store);
+  });
+  if (capacityError) {
+    return res.status(400).json(capacityError);
+  }
   const cleanDocTitle = (tokenRecord.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
   const payBadge = isFullOnlineBooking ? 'Paid Online' : 'Pay at Hospital';
   const sessionLabel = `${apptSession.charAt(0).toUpperCase()}${apptSession.slice(1)} Session`;
