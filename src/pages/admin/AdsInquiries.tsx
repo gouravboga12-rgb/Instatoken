@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import io from 'socket.io-client';
 import { broadcastGlobalSync, onGlobalSync } from '../../utils/syncBus';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import {
@@ -85,6 +86,23 @@ export const AdsInquiries: React.FC = () => {
   useEffect(() => {
     loadInquiries();
 
+    // Connect directly to Socket.IO for live cross-device hospital ad submissions/approvals
+    let socket: any = null;
+    try {
+      const apiBase = (import.meta as any).env?.VITE_API_URL || '';
+      const socketOrigin = apiBase.startsWith('http') ? apiBase.replace(/\/api\/?$/, '') : undefined;
+      socket = io(socketOrigin || undefined, {
+        transports: ['websocket', 'polling'],
+        reconnection: true
+      });
+      socket.on('ads_inquiries_updated', () => {
+        loadInquiries();
+      });
+      socket.on('banners_updated', () => {
+        loadInquiries();
+      });
+    } catch (e) {}
+
     // Listen to real-time events across admin, hospital panel and customer view
     const unsub = onGlobalSync((event: any) => {
       if (
@@ -106,7 +124,12 @@ export const AdsInquiries: React.FC = () => {
         loadInquiries();
       }
     });
-    return unsub;
+    return () => {
+      unsub();
+      if (socket) {
+        try { socket.disconnect(); } catch (e) {}
+      }
+    };
   }, []);
 
   // One-click Approve & Publish Banner
@@ -152,9 +175,15 @@ export const AdsInquiries: React.FC = () => {
       } else {
         // Fallback: create banner directly via /api/banners if route returned not found
         console.warn('Approve route returned unexpected response, attempting direct banner creation fallback...', data);
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
         const durationDays = Number(inq.durationDays) || 30;
-        const endDateStr = new Date(Date.now() + (durationDays * 86400000)).toISOString().split('T')[0];
+        const endDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+          new Date(Date.now() + (durationDays * 86400000))
+        );
+        const resolvedLevel = (inq.targetLevel === 'district' && inq.mandal?.trim()) ? 'mandal' : (inq.targetLevel || 'state');
+        const isCountry = resolvedLevel === 'country' || resolvedLevel === 'all';
+        const isState = resolvedLevel === 'state';
+        const targetLink = inq.link || (inq.hospitalId ? `/hospital-details/${inq.hospitalId}` : '/search');
         const bannerPayload = {
           title: inq.title.trim(),
           subtitle: inq.description || `${inq.hospitalName} Special Announcement`,
@@ -163,8 +192,8 @@ export const AdsInquiries: React.FC = () => {
           imageUrl: inq.imageUrl || 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=1200&q=80',
           mediaType: 'image',
           badge: 'HOSPITAL PROMOTION',
-          linkUrl: inq.link || (inq.hospitalId ? `/hospitals/${inq.hospitalId}` : '/search'),
-          link: inq.link || (inq.hospitalId ? `/hospitals/${inq.hospitalId}` : '/search'),
+          linkUrl: targetLink,
+          link: targetLink,
           ctaText: inq.ctaText || 'Book Token',
           hospitalId: inq.hospitalId || null,
           destinationType: inq.hospitalId ? 'hospital' : 'custom',
@@ -172,12 +201,13 @@ export const AdsInquiries: React.FC = () => {
           active: true,
           startDate: todayStr,
           endDate: endDateStr,
-          targetLevel: inq.targetLevel || 'state',
+          targetLevel: isCountry ? 'country' : resolvedLevel,
           country: 'India',
-          state: inq.state || null,
-          district: inq.district || null,
-          mandal: inq.mandal || null,
-          village: inq.village || null,
+          state: isCountry ? null : (inq.state || null),
+          district: (isCountry || isState) ? null : (inq.district || null),
+          mandal: (isCountry || isState || resolvedLevel === 'district') ? null : (inq.mandal || null),
+          village: resolvedLevel === 'village' ? (inq.village || null) : null,
+          pincode: (isCountry || isState) ? null : (inq.pincode || null),
           displayPanels: ['customer', 'hospital'],
           priority: 15,
           hospitalName: inq.hospitalName
@@ -472,7 +502,7 @@ export const AdsInquiries: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <Globe size={12} className="text-indigo-500 shrink-0" />
                   <span className="truncate">
-                    Geo: <strong className="text-slate-700">{inq.district || inq.state || 'All India'}</strong>
+                    Geo: <strong className="text-slate-700">{inq.targetLevel === 'country' ? 'All India' : (inq.mandal ? `${inq.mandal}, ${inq.district}` : (inq.district || inq.state || 'All India'))}{inq.pincode && inq.targetLevel !== 'country' ? ` (${inq.pincode})` : ''}</strong>
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">

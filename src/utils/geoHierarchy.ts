@@ -44,6 +44,7 @@ export interface BannerRecord {
   district?: string;
   mandal?: string;
   village?: string;
+  pincode?: string;
   displayPanels: ('customer' | 'hospital')[];
   priority?: number;
   createdAt?: string;

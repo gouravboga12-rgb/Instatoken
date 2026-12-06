@@ -6,7 +6,6 @@ import { INDIAN_STATES, getDistricts } from '../../utils/geoHierarchy';
 import {
   Megaphone,
   Mail,
-  Phone,
   Upload,
   CheckCircle2,
   Clock,
@@ -50,14 +49,16 @@ export const AdsPromotion: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Form State
-  const [selectedHospitalId, setSelectedHospitalId] = useState(hospitalProfile?.id || (hospitals[0]?.id ?? ''));
+  const lockedHospitalId = hospitalProfile?.id || '';
+  const [selectedHospitalId, setSelectedHospitalId] = useState(lockedHospitalId || (hospitals[0]?.id ?? ''));
   const [contactPerson, setContactPerson] = useState('');
   const [contactPhone, setContactPhone] = useState(hospitalProfile?.phone || '');
   const [contactEmail, setContactEmail] = useState(hospitalProfile?.email || '');
   const [campaignTitle, setCampaignTitle] = useState('');
   const [campaignDescription, setCampaignDescription] = useState('');
-  const [hospitalLink, setHospitalLink] = useState('');
+  const [hospitalLink, setHospitalLink] = useState(lockedHospitalId ? `/hospital-details/${lockedHospitalId}` : '');
   const [bannerImage, setBannerImage] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [imageInputMode, setImageInputMode] = useState<'upload' | 'url'>('upload');
   const [targetLevel, setTargetLevel] = useState<'country' | 'state' | 'district' | 'mandal' | 'village'>('district');
   const [selectedState, setSelectedState] = useState(hospitalProfile?.state || 'Andhra Pradesh');
@@ -80,10 +81,22 @@ export const AdsPromotion: React.FC = () => {
   const [inquiries, setInquiries] = useState<AdInquiry[]>([]);
   const [loadingInquiries, setLoadingInquiries] = useState(true);
 
+  // Sync locked hospital profile details once HospitalContext finishes loading
+  useEffect(() => {
+    if (hospitalProfile?.id) {
+      setSelectedHospitalId(hospitalProfile.id);
+      setHospitalLink(prev => (!prev || prev.startsWith('/hospital-details/') || prev.startsWith('/hospitals/')) ? `/hospital-details/${hospitalProfile.id}` : prev);
+      if (hospitalProfile.state) setSelectedState(hospitalProfile.state);
+      if (hospitalProfile.city) setSelectedDistrict(hospitalProfile.city);
+      if (hospitalProfile.phone && !contactPhone) setContactPhone(hospitalProfile.phone);
+      if (hospitalProfile.email && !contactEmail) setContactEmail(hospitalProfile.email);
+    }
+  }, [hospitalProfile?.id, hospitalProfile?.state, hospitalProfile?.city]);
+
   // Sync selected hospital link
   useEffect(() => {
     if (selectedHospitalId) {
-      setHospitalLink(`/hospitals/${selectedHospitalId}`);
+      setHospitalLink(`/hospital-details/${selectedHospitalId}`);
     }
   }, [selectedHospitalId]);
 
@@ -145,33 +158,91 @@ export const AdsPromotion: React.FC = () => {
     return unsub;
   }, [selectedHospitalId, hospitalProfile?.id]);
 
-  // Handle local image file upload
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Compress and upload banner creative to S3 (with compressed dataURL preview/fallback)
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
       alert('Please upload an image file (PNG, JPG, WebP).');
+      e.target.value = '';
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert('File size exceeds 5MB. Please choose a smaller image.');
+    if (file.size > 15 * 1024 * 1024) {
+      alert('File size exceeds 15MB. Please choose a smaller image.');
+      e.target.value = '';
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setBannerImage(reader.result);
+    setUploadingImage(true);
+    try {
+      const { dataUrl, blob } = await new Promise<{ dataUrl: string; blob: Blob | null }>((resolve, reject) => {
+        const img = new Image();
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Failed to read image file'));
+        img.onerror = () => reject(new Error('Unsupported or corrupted image format'));
+        reader.onload = ev => {
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            let { width, height } = img;
+            const maxDim = 1200;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(img, 0, 0, width, height);
+              const compressed = canvas.toDataURL('image/jpeg', 0.85);
+              canvas.toBlob(b => resolve({ dataUrl: compressed, blob: b }), 'image/jpeg', 0.85);
+            } else {
+              resolve({ dataUrl: ev.target?.result as string, blob: null });
+            }
+          };
+          img.src = ev.target?.result as string;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      setBannerImage(dataUrl);
+
+      const uploadData = new FormData();
+      if (blob) {
+        const baseName = file.name.replace(/\.[^.]+$/, '') || 'ad-banner';
+        uploadData.append('file', blob, `${baseName}.jpg`);
+      } else {
+        uploadData.append('file', file);
       }
-    };
-    reader.readAsDataURL(file);
+      const res = await fetch('/api/upload', { method: 'POST', body: uploadData });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.url) {
+          setBannerImage(data.url);
+        }
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Failed to process image.');
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
+    }
   };
 
   // Submit Inquiry
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploadingImage) {
+      alert('Please wait for the banner image upload to finish.');
+      return;
+    }
     if (!campaignTitle.trim()) {
       alert('Please enter a campaign title.');
       return;
@@ -181,24 +252,31 @@ export const AdsPromotion: React.FC = () => {
       return;
     }
 
-    const matchedHosp = hospitals.find((h: any) => h.id === selectedHospitalId) || hospitalProfile;
-    const finalHospitalName = matchedHosp?.name || hospitalProfile?.name || 'Hospital';
+    const activeHospitalId = hospitalProfile?.id || selectedHospitalId || 'hosp-default';
+    const matchedHosp = hospitalProfile || hospitals.find((h: any) => h.id === activeHospitalId);
+    const finalHospitalName = matchedHosp?.name || 'Hospital';
+
+    const cleanMandal = mandal.trim();
+    const cleanPincode = pincode.replace(/\D/g, '').slice(0, 6);
+    const resolvedTargetLevel = (targetLevel === 'district' && cleanMandal) ? 'mandal' : targetLevel;
+    const isCountry = resolvedTargetLevel === 'country';
+    const isState = resolvedTargetLevel === 'state';
 
     const payload = {
-      hospitalId: selectedHospitalId || hospitalProfile?.id || 'hosp-default',
+      hospitalId: activeHospitalId,
       hospitalName: finalHospitalName,
       contactPerson: contactPerson.trim() || 'Hospital Administrator',
       contactPhone: contactPhone.trim() || hospitalProfile?.phone || '',
-      contactEmail: contactEmail.trim() || hospitalProfile?.email || 'admin@hospital.com',
+      contactEmail: contactEmail.trim() || hospitalProfile?.email || 'info@instatoken.in',
       title: campaignTitle.trim(),
       description: campaignDescription.trim(),
-      link: hospitalLink.trim() || `/hospitals/${selectedHospitalId}`,
+      link: hospitalLink.trim() || `/hospital-details/${activeHospitalId}`,
       imageUrl: bannerImage,
-      targetLevel,
-      state: targetLevel !== 'country' ? selectedState : (hospitalProfile?.state || 'Telangana'),
-      district: selectedDistrict || hospitalProfile?.city || hospitalProfile?.area || '',
-      mandal: mandal.trim(),
-      pincode: pincode.trim(),
+      targetLevel: resolvedTargetLevel,
+      state: isCountry ? '' : selectedState,
+      district: (isCountry || isState) ? '' : (selectedDistrict || hospitalProfile?.city || hospitalProfile?.area || ''),
+      mandal: (isCountry || isState || resolvedTargetLevel === 'district') ? '' : cleanMandal,
+      pincode: (isCountry || isState) ? '' : cleanPincode,
       ctaText: ctaText.trim() || 'Book Token',
       durationDays: Number(durationDays) || 30,
       notes: notes.trim()
@@ -294,9 +372,9 @@ export const AdsPromotion: React.FC = () => {
           </div>
 
           <div className="mt-4 pt-3 border-t border-blue-100/70 flex items-center justify-between gap-2">
-            <span className="text-xs font-mono font-bold text-blue-800 truncate">ads@instatoken.com</span>
+            <span className="text-xs font-mono font-bold text-blue-800 truncate">info@instatoken.in</span>
             <a
-              href={`mailto:ads@instatoken.com?subject=Ad%20Banner%20Inquiry%20-%20${encodeURIComponent(hospitalProfile?.name || 'Hospital')}`}
+              href={`mailto:info@instatoken.in?subject=Ad%20Banner%20Inquiry%20-%20${encodeURIComponent(hospitalProfile?.name || 'Hospital')}`}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors shadow-xs no-underline shrink-0"
             >
               <Mail size={13} /> Email Admin
@@ -304,28 +382,28 @@ export const AdsPromotion: React.FC = () => {
           </div>
         </div>
 
-        {/* Helpline Card */}
+        {/* Fast Track Card */}
         <div className="bg-white border border-slate-100 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-xs">
           <div className="flex items-start justify-between">
             <div className="space-y-1">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Fast Track Support</span>
-              <h3 className="text-base font-extrabold text-slate-800">Direct Ads Helpline</h3>
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Location Delivery</span>
+              <h3 className="text-base font-extrabold text-slate-800">Verified Regional Targeting</h3>
               <p className="text-xs text-slate-500 max-w-sm">
-                Need urgent campaign placement for medical camps, seasonal OPD drives, or emergency wing launches?
+                Target patients across All India, your entire State, or specifically within your City, District, Locality & Pin Code.
               </p>
             </div>
             <div className="p-2.5 sm:p-3 bg-slate-100 text-slate-700 rounded-xl shadow-xs shrink-0">
-              <Phone size={18} />
+              <MapPin size={18} />
             </div>
           </div>
 
           <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-            <span className="text-xs font-mono font-bold text-slate-700 truncate">+91 98450 12345</span>
+            <span className="text-xs font-mono font-bold text-slate-700 truncate">Support: info@instatoken.in</span>
             <a
-              href="tel:+919845012345"
+              href={`mailto:info@instatoken.in?subject=Urgent%20Ad%20Placement%20-%20${encodeURIComponent(hospitalProfile?.name || 'Hospital')}`}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition-colors no-underline shrink-0"
             >
-              <Phone size={13} /> Call Helpline
+              <Mail size={13} /> Contact Desk
             </a>
           </div>
         </div>
@@ -366,23 +444,25 @@ export const AdsPromotion: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Hospital Entity <span className="text-rose-500">*</span>
                 </label>
-                <select
-                  value={selectedHospitalId}
-                  onChange={e => setSelectedHospitalId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-500 bg-slate-50"
-                  required
-                >
-                  {hospitals.map((h: any) => (
-                    <option key={h.id} value={h.id}>
-                      {h.name} ({h.city || 'Hospital'})
-                    </option>
-                  ))}
-                  {hospitalProfile && !hospitals.some((h: any) => h.id === hospitalProfile.id) && (
-                    <option value={hospitalProfile.id}>
-                      {hospitalProfile.name} (Current Hospital)
-                    </option>
-                  )}
-                </select>
+                {hospitalProfile?.id ? (
+                  <div className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-extrabold text-slate-800 bg-slate-100 flex items-center justify-between gap-2">
+                    <span className="truncate">{hospitalProfile.name} ({hospitalProfile.city || 'Verified Hospital'})</span>
+                    <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full shrink-0">Verified</span>
+                  </div>
+                ) : (
+                  <select
+                    value={selectedHospitalId}
+                    onChange={e => setSelectedHospitalId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-500 bg-slate-50"
+                    required
+                  >
+                    {hospitals.map((h: any) => (
+                      <option key={h.id} value={h.id}>
+                        {h.name} ({h.city || 'Hospital'})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div>
@@ -777,8 +857,10 @@ export const AdsPromotion: React.FC = () => {
                     className="border-2 border-dashed border-slate-200 hover:border-blue-400 bg-slate-50/50 hover:bg-blue-50/20 rounded-2xl p-6 text-center cursor-pointer transition-all"
                   >
                     <Upload size={24} className="mx-auto text-slate-400 mb-2" />
-                    <p className="text-xs font-bold text-slate-700">Click to upload banner creative from device</p>
-                    <p className="text-[10px] text-slate-400 mt-1">Recommended: 1200 x 400 (3:1 aspect ratio), PNG, JPG or WebP up to 5MB</p>
+                    <p className="text-xs font-bold text-slate-700">
+                      {uploadingImage ? 'Compressing & uploading image to Cloud CDN...' : 'Click to upload banner creative from device'}
+                    </p>
+                    <p className="text-[10px] text-slate-400 mt-1">Recommended: 1200 x 400 (3:1 aspect ratio), PNG, JPG or WebP up to 15MB (auto-optimized)</p>
                   </div>
                 </div>
               ) : (
@@ -905,10 +987,12 @@ export const AdsPromotion: React.FC = () => {
             <div className="pt-2 flex justify-end">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || uploadingImage}
                 className="w-full sm:w-auto justify-center px-6 py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-xl text-xs font-black cursor-pointer shadow-md shadow-blue-500/20 transition-all flex items-center gap-2 border-none"
               >
-                {submitting ? (
+                {uploadingImage ? (
+                  <>Uploading Creative...</>
+                ) : submitting ? (
                   <>Submitting Inquiry...</>
                 ) : (
                   <>
@@ -932,7 +1016,7 @@ export const AdsPromotion: React.FC = () => {
               <li>Your ad banner is reviewed by the InstaToken Super Admin team.</li>
               <li>Once approved, the banner appears dynamically on the patient homepage carousel matching your targeted location.</li>
               <li>Clicking the banner takes patients directly to your hospital booking page.</li>
-              <li>You can contact Super Admin at any time via <strong className="text-white">ads@instatoken.com</strong>.</li>
+              <li>You can contact Super Admin at any time via <strong className="text-white">info@instatoken.in</strong>.</li>
             </ul>
           </div>
 
@@ -994,7 +1078,7 @@ export const AdsPromotion: React.FC = () => {
                     <div className="grid grid-cols-2 gap-1 text-[10px] text-slate-500 pt-1 border-t border-slate-100">
                       <span className="flex items-center gap-1">
                         <MapPin size={10} className="text-blue-500" />
-                        {inq.district || inq.state || 'All India'}
+                        {inq.targetLevel === 'country' ? 'All India' : (inq.mandal ? `${inq.mandal}, ${inq.district}` : (inq.district || inq.state || 'All India'))}
                       </span>
                       <span className="flex items-center gap-1">
                         <Clock size={10} className="text-slate-400" />

@@ -4,7 +4,7 @@ import { HOSPITALS, DEPARTMENTS, HEALTH_ARTICLES, MOCK_CUSTOMERS, DEFAULT_MEDICA
 import type { Hospital, Doctor, HealthArticle, CustomerAccount, MedicalRecord } from '../utils/mockData';
 import { broadcastGlobalSync, subscribeGlobalSync, formatTimeSlot, fetchCloudSync } from '../utils/syncBus';
 import { geocodeLocation, reverseGeocode, reverseGeocodeAddressDetails, formatUberRapidoAddress } from '../utils/googleMaps';
-import { INDIAN_STATES, getDistricts } from '../utils/geoHierarchy';
+import { INDIAN_STATES, GEO_HIERARCHY, getDistricts } from '../utils/geoHierarchy';
 import type { GeoLocationDetails, BannerRecord } from '../utils/geoHierarchy';
 import { HOSPITAL_CATEGORIES, type HospitalCategoryOption } from '../utils/hospitalCategories';
 import { verifyCustomerOtpClient } from '../utils/otpService';
@@ -319,6 +319,241 @@ const isDummyPhone = (phone?: string): boolean => {
   return digits === '9876543210' || digits === '1234567890' || digits === '9999999999';
 };
 
+function parseLocationStringToHierarchy(locName: string): GeoLocationDetails {
+  if (!locName) {
+    return {
+      country: 'India',
+      state: 'Karnataka',
+      district: 'Bengaluru Urban',
+      mandal: 'Bengaluru South',
+      city: 'Bengaluru',
+      village: 'Koramangala',
+      formattedAddress: 'Koramangala, Bengaluru'
+    };
+  }
+  const lower = locName.toLowerCase();
+
+  // 1. Common South/Metro city & town aliases
+  if (lower.includes('adoni')) {
+    return {
+      country: 'India',
+      state: 'Andhra Pradesh',
+      district: 'Kurnool',
+      mandal: 'Adoni',
+      city: 'Adoni',
+      formattedAddress: locName
+    };
+  }
+  if (lower.includes('kurnool') || lower.includes('karnool')) {
+    return {
+      country: 'India',
+      state: 'Andhra Pradesh',
+      district: 'Kurnool',
+      mandal: 'Kurnool Urban',
+      city: 'Kurnool',
+      formattedAddress: locName
+    };
+  }
+  if (lower.includes('choppadandi')) {
+    return {
+      country: 'India',
+      state: 'Telangana',
+      district: 'Karimnagar',
+      mandal: 'Choppadandi',
+      village: 'Choppadandi Village',
+      city: 'Karimnagar',
+      formattedAddress: locName
+    };
+  }
+  if (lower.includes('karimnagar')) {
+    return {
+      country: 'India',
+      state: 'Telangana',
+      district: 'Karimnagar',
+      mandal: 'Karimnagar Mandal',
+      city: 'Karimnagar',
+      formattedAddress: locName
+    };
+  }
+  if (lower.includes('warangal') || lower.includes('hanamkonda') || lower.includes('hanumakonda')) {
+    return {
+      country: 'India',
+      state: 'Telangana',
+      district: lower.includes('hanamkonda') || lower.includes('hanumakonda') ? 'Hanumakonda' : 'Warangal',
+      mandal: lower.includes('hanamkonda') || lower.includes('hanumakonda') ? 'Hanamkonda' : 'Warangal Mandal',
+      city: lower.includes('hanamkonda') ? 'Hanamkonda' : 'Warangal',
+      village: lower.includes('hanamkonda') ? 'Hanamkonda Town' : 'Warangal City',
+      formattedAddress: locName
+    };
+  }
+  if (
+    lower.includes('gachibowli') ||
+    lower.includes('madhapur') ||
+    lower.includes('hyderabad') ||
+    lower.includes('secunderabad') ||
+    lower.includes('chaitanyapuri') ||
+    lower.includes('chaithanpuri') ||
+    lower.includes('kothapet') ||
+    lower.includes('banjara hills') ||
+    lower.includes('jubilee hills') ||
+    lower.includes('kukatpally')
+  ) {
+    return {
+      country: 'India',
+      state: 'Telangana',
+      district: 'Hyderabad',
+      mandal: lower.includes('gachibowli') ? 'Serilingampally' : (lower.includes('banjara') || lower.includes('jubilee') ? 'Shaikpet' : 'Hyderabad'),
+      city: 'Hyderabad',
+      village: lower.includes('gachibowli') ? 'Gachibowli' : (lower.includes('chaithanpuri') || lower.includes('chaitanyapuri') ? 'Chaitanyapuri' : 'Hyderabad'),
+      formattedAddress: locName
+    };
+  }
+  if (lower.includes('vijayawada')) {
+    return {
+      country: 'India',
+      state: 'Andhra Pradesh',
+      district: 'NTR (Vijayawada)',
+      mandal: 'Vijayawada Urban',
+      city: 'Vijayawada',
+      formattedAddress: locName
+    };
+  }
+  if (lower.includes('visakhapatnam') || lower.includes('vizag') || lower.includes('ram nagar') || lower.includes('gajuwaka')) {
+    return {
+      country: 'India',
+      state: 'Andhra Pradesh',
+      district: 'Visakhapatnam',
+      mandal: lower.includes('gajuwaka') ? 'Gajuwaka' : 'Visakhapatnam Urban',
+      city: 'Visakhapatnam',
+      formattedAddress: locName
+    };
+  }
+  if (lower.includes('tirupati')) {
+    return {
+      country: 'India',
+      state: 'Andhra Pradesh',
+      district: 'Sri Balaji (Tirupati)',
+      city: 'Tirupati',
+      formattedAddress: locName
+    };
+  }
+  if (
+    lower.includes('bengaluru') ||
+    lower.includes('bangalore') ||
+    lower.includes('koramangala') ||
+    lower.includes('indiranagar') ||
+    lower.includes('whitefield') ||
+    lower.includes('hsr') ||
+    lower.includes('jayanagar') ||
+    lower.includes('marathahalli') ||
+    lower.includes('electronic city')
+  ) {
+    return {
+      country: 'India',
+      state: 'Karnataka',
+      district: 'Bengaluru Urban',
+      mandal: 'Bengaluru South',
+      city: 'Bengaluru',
+      village: lower.includes('koramangala') ? 'Koramangala' : 'Bengaluru',
+      formattedAddress: locName
+    };
+  }
+  if (lower.includes('mumbai') || lower.includes('andheri') || lower.includes('bandra') || lower.includes('borivali')) {
+    return {
+      country: 'India',
+      state: 'Maharashtra',
+      district: 'Mumbai Suburban',
+      city: 'Mumbai',
+      formattedAddress: locName
+    };
+  }
+  if (lower.includes('delhi')) {
+    return {
+      country: 'India',
+      state: 'Delhi',
+      district: 'Central Delhi',
+      city: 'Delhi',
+      formattedAddress: locName
+    };
+  }
+
+  // 2. Scan mandals and villages in GEO_HIERARCHY
+  for (const stateName of Object.keys(GEO_HIERARCHY)) {
+    const districts = GEO_HIERARCHY[stateName];
+    for (const distName of Object.keys(districts)) {
+      const mandals = districts[distName];
+      for (const mandalName of Object.keys(mandals)) {
+        if (mandalName.length >= 4 && lower.includes(mandalName.toLowerCase())) {
+          return {
+            country: 'India',
+            state: stateName,
+            district: distName,
+            mandal: mandalName,
+            city: distName,
+            formattedAddress: locName
+          };
+        }
+        for (const vill of mandals[mandalName]) {
+          if (vill.length >= 4 && lower.includes(vill.toLowerCase())) {
+            return {
+              country: 'India',
+              state: stateName,
+              district: distName,
+              mandal: mandalName,
+              village: vill,
+              city: distName,
+              formattedAddress: locName
+            };
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Dynamic scan across all Indian States and Districts from geoHierarchy
+  const cleanLoc = lower.replace(/[^a-z0-9]/g, '');
+  if (cleanLoc.length >= 3) {
+    for (const stateName of INDIAN_STATES) {
+      const districts = getDistricts('India', stateName);
+      for (const dist of districts) {
+        const cleanDist = dist.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (cleanDist.length >= 3 && (cleanLoc.includes(cleanDist) || cleanDist.includes(cleanLoc))) {
+          return {
+            country: 'India',
+            state: stateName,
+            district: dist,
+            city: dist,
+            formattedAddress: locName
+          };
+        }
+      }
+    }
+    // Check if the query mentions an Indian State name directly
+    for (const stateName of INDIAN_STATES) {
+      if (lower.includes(stateName.toLowerCase())) {
+        return {
+          country: 'India',
+          state: stateName,
+          district: '',
+          city: locName.split(',')[0]?.trim() || '',
+          formattedAddress: locName
+        };
+      }
+    }
+  }
+
+  // Extract 6-digit Indian pincode if present, without forcing an unrelated city/state
+  const pinMatch = locName.match(/\b(\d{6})\b/);
+  return {
+    country: 'India',
+    state: '',
+    district: '',
+    city: locName.split(',')[0]?.trim() || '',
+    pinCode: pinMatch ? pinMatch[1] : '',
+    formattedAddress: locName
+  };
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // --- States ---
   const [user, setUser] = useState<UserProfile | null>(() => {
@@ -618,16 +853,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [userGeoHierarchy, setUserGeoHierarchy] = useState<GeoLocationDetails | null>(() => {
     const saved = localStorage.getItem('insta_user_geo_hierarchy');
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
+      try {
+        const parsedSaved = JSON.parse(saved);
+        if (parsedSaved && (parsedSaved.state || parsedSaved.district || parsedSaved.city)) {
+          return parsedSaved;
+        }
+      } catch (e) {}
     }
-    return {
-      country: 'India',
-      state: 'Telangana',
-      district: 'Karimnagar',
-      mandal: 'Karimnagar Mandal',
-      city: 'Karimnagar',
-      formattedAddress: 'Karimnagar, Telangana'
-    };
+    const storedLoc = localStorage.getItem('insta_location') || 'Koramangala, Bengaluru';
+    return parseLocationStringToHierarchy(storedLoc);
   });
 
   const [activeBanners, setActiveBanners] = useState<BannerRecord[]>([]);
@@ -654,11 +888,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [userGeoHierarchy]);
 
   const fetchActiveBanners = async (geo?: GeoLocationDetails): Promise<BannerRecord[]> => {
-    const targetGeo = geo || userGeoHierarchy || {
-      country: 'India',
-      state: 'Telangana',
-      district: 'Karimnagar'
-    };
+    const targetGeo = geo || userGeoHierarchy || parseLocationStringToHierarchy(currentLocation);
 
     try {
       const params = new URLSearchParams({
@@ -692,132 +922,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [userGeoHierarchy?.district, userGeoHierarchy?.mandal, userGeoHierarchy?.village, userGeoHierarchy?.state, userGeoHierarchy?.city]);
 
   const parseLocationToHierarchy = (locName: string): GeoLocationDetails => {
-    if (!locName) {
-      return {
-        country: 'India',
-        state: 'Telangana',
-        district: 'Hyderabad',
-        city: 'Hyderabad',
-        formattedAddress: ''
-      };
-    }
-    const lower = locName.toLowerCase();
-
-    // 1. Kurnool / Karnool alias check
-    if (lower.includes('kurnool') || lower.includes('karnool')) {
-      return {
-        country: 'India',
-        state: 'Andhra Pradesh',
-        district: 'Kurnool',
-        mandal: 'Kurnool Urban',
-        city: 'Kurnool',
-        formattedAddress: locName
-      };
-    }
-
-    // 2. Specific town/suburb mappings
-    if (lower.includes('choppadandi')) {
-      return {
-        country: 'India',
-        state: 'Telangana',
-        district: 'Karimnagar',
-        mandal: 'Choppadandi',
-        village: 'Choppadandi Village',
-        city: 'Karimnagar',
-        formattedAddress: locName
-      };
-    }
-    if (lower.includes('karimnagar')) {
-      return {
-        country: 'India',
-        state: 'Telangana',
-        district: 'Karimnagar',
-        mandal: 'Karimnagar Mandal',
-        city: 'Karimnagar',
-        formattedAddress: locName
-      };
-    }
-    if (lower.includes('warangal') || lower.includes('hanamkonda') || lower.includes('hanumakonda')) {
-      return {
-        country: 'India',
-        state: 'Telangana',
-        district: 'Warangal',
-        mandal: lower.includes('hanamkonda') || lower.includes('hanumakonda') ? 'Hanumakonda' : 'Warangal Mandal',
-        city: 'Warangal',
-        village: lower.includes('hanamkonda') ? 'Hanamkonda Town' : 'Warangal City',
-        formattedAddress: locName
-      };
-    }
-    if (lower.includes('gachibowli') || lower.includes('madhapur') || lower.includes('hyderabad') || lower.includes('secunderabad') || lower.includes('chaitanyapuri') || lower.includes('chaithanpuri')) {
-      return {
-        country: 'India',
-        state: 'Telangana',
-        district: 'Hyderabad',
-        mandal: lower.includes('gachibowli') ? 'Serilingampally' : 'Hyderabad',
-        city: 'Hyderabad',
-        village: lower.includes('gachibowli') ? 'Gachibowli' : lower.includes('chaithanpuri') || lower.includes('chaitanyapuri') ? 'Chaitanyapuri' : 'Hyderabad',
-        formattedAddress: locName
-      };
-    }
-    if (lower.includes('vijayawada')) {
-      return {
-        country: 'India',
-        state: 'Andhra Pradesh',
-        district: 'Krishna',
-        mandal: 'Vijayawada Urban',
-        city: 'Vijayawada',
-        formattedAddress: locName
-      };
-    }
-    if (lower.includes('visakhapatnam') || lower.includes('vizag') || lower.includes('ram nagar')) {
-      return {
-        country: 'India',
-        state: 'Andhra Pradesh',
-        district: 'Visakhapatnam',
-        mandal: 'Visakhapatnam Urban',
-        city: 'Visakhapatnam',
-        formattedAddress: locName
-      };
-    }
-    if (lower.includes('tirupati')) {
-      return {
-        country: 'India',
-        state: 'Andhra Pradesh',
-        district: 'Sri Balaji (Tirupati)',
-        city: 'Tirupati',
-        formattedAddress: locName
-      };
-    }
-
-    // 3. Dynamic scan across all Indian States and Districts from geoHierarchy
-    const cleanLoc = lower.replace(/[^a-z0-9]/g, '');
-    if (cleanLoc.length >= 3) {
-      for (const stateName of INDIAN_STATES) {
-        const districts = getDistricts('India', stateName);
-        for (const dist of districts) {
-          const cleanDist = dist.toLowerCase().replace(/[^a-z0-9]/g, '');
-          if (cleanDist.length >= 3 && (cleanLoc.includes(cleanDist) || cleanDist.includes(cleanLoc))) {
-            return {
-              country: 'India',
-              state: stateName,
-              district: dist,
-              city: dist,
-              formattedAddress: locName
-            };
-          }
-        }
-      }
-    }
-
-    return {
-      country: 'India',
-      state: 'Karnataka',
-      district: 'Bengaluru Urban',
-      mandal: 'Bengaluru South',
-      city: 'Bengaluru',
-      village: 'Koramangala',
-      formattedAddress: locName
-    };
+    return parseLocationStringToHierarchy(locName);
   };
 
   const setSearchRadiusKm = (km: number) => {
@@ -834,12 +939,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('insta_user_geo_hierarchy', JSON.stringify(parsed));
     fetchActiveBanners(parsed);
 
-    // Asynchronously geocode location for real-time customer distance calculations
+    // Asynchronously geocode location for real-time customer distance calculations & geo enrichment
     geocodeLocation(loc).then(geo => {
       if (geo) {
         const coords = { lat: geo.lat, lng: geo.lng };
         setUserCoords(coords);
         localStorage.setItem('insta_user_coords', JSON.stringify(coords));
+
+        // Enrich userGeoHierarchy if geocoder discovered state/district/pincode missing from text parser
+        if (geo.state || geo.district || geo.pinCode) {
+          const enriched: GeoLocationDetails = {
+            ...parsed,
+            country: geo.country || parsed.country || 'India',
+            state: parsed.state || geo.state || '',
+            district: parsed.district || geo.district || geo.city || '',
+            mandal: parsed.mandal || geo.mandal || '',
+            village: parsed.village || geo.village || '',
+            city: parsed.city || geo.city || '',
+            area: parsed.area || geo.area || '',
+            pinCode: parsed.pinCode || geo.pinCode || '',
+            formattedAddress: loc,
+            lat: geo.lat,
+            lng: geo.lng
+          };
+          if (
+            enriched.state !== parsed.state ||
+            enriched.district !== parsed.district ||
+            enriched.pinCode !== parsed.pinCode
+          ) {
+            setUserGeoHierarchy(enriched);
+            localStorage.setItem('insta_user_geo_hierarchy', JSON.stringify(enriched));
+            fetchActiveBanners(enriched);
+          }
+        }
 
         setUser(prev => {
           if (!prev) return null;
@@ -3278,6 +3410,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentLocationState(locationName);
     localStorage.setItem('insta_location', locationName);
 
+    const parsedGeo = parseLocationToHierarchy(locationName);
+    const mergedGeo: GeoLocationDetails = {
+      ...parsedGeo,
+      ...(resolvedCoords ? { lat: resolvedCoords.lat, lng: resolvedCoords.lng } : {})
+    };
+    setUserGeoHierarchy(mergedGeo);
+    localStorage.setItem('insta_user_geo_hierarchy', JSON.stringify(mergedGeo));
+    fetchActiveBanners(mergedGeo);
+
     setUser(prev => {
       if (!prev) return null;
       const updated = {
@@ -3324,8 +3465,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const geoObj: GeoLocationDetails = {
       country: details.country || 'India',
-      state: details.state || 'Telangana',
-      district: details.district || details.city || 'Hyderabad',
+      state: details.state || '',
+      district: details.district || details.city || '',
       mandal: details.mandal || '',
       village: details.village || details.area || '',
       area: details.area || '',
@@ -3333,7 +3474,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       houseNumber: details.houseNumber || details.streetNumber || '',
       street: details.street || '',
       pinCode: details.pinCode || '',
-      city: details.city || 'Hyderabad',
+      city: details.city || details.district || '',
       formattedAddress: areaName,
       lat: latitude,
       lng: longitude

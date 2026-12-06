@@ -7686,6 +7686,10 @@ function normalizeGeo(str) {
   if (cleaned === 'hyd' || cleaned === 'secunderabad' || cleaned === 'cyberabad') cleaned = 'hyderabad';
   if (cleaned === 'bengaluru' || cleaned === 'bangalore') cleaned = 'bengaluru';
   if (cleaned === 'chaitanyapuri' || cleaned === 'chaithanpuri') cleaned = 'hyderabad';
+  if (cleaned === 'ntrvijayawada' || cleaned === 'ntr') cleaned = 'vijayawada';
+  if (cleaned === 'ysrkadapa' || cleaned === 'cuddapah') cleaned = 'kadapa';
+  if (cleaned === 'sribalajitirupati') cleaned = 'tirupati';
+  if (cleaned === 'sripottisriramulunellore') cleaned = 'nellore';
   return cleaned;
 }
 
@@ -7757,6 +7761,38 @@ async function resolveHospitalCoords(city, address, state) {
   return { lat: null, lng: null, state: state || '' };
 }
 
+const KNOWN_INDIAN_STATES_LIST = [
+  'Andhra Pradesh', 'Telangana', 'Karnataka', 'Maharashtra', 'Tamil Nadu', 'Kerala',
+  'Delhi', 'Gujarat', 'Rajasthan', 'Uttar Pradesh', 'Madhya Pradesh', 'West Bengal',
+  'Bihar', 'Odisha', 'Punjab', 'Haryana', 'Assam', 'Chhattisgarh', 'Jharkhand',
+  'Uttarakhand', 'Himachal Pradesh', 'Goa', 'Jammu & Kashmir', 'Tripura', 'Manipur',
+  'Meghalaya', 'Nagaland', 'Mizoram', 'Sikkim', 'Arunachal Pradesh', 'Puducherry', 'Chandigarh'
+];
+
+function inferUserStateFromLocation(userLoc) {
+  if (userLoc.state && String(userLoc.state).trim()) return userLoc.state;
+  const fields = [userLoc.city, userLoc.district, userLoc.mandal, userLoc.village, userLoc.address, userLoc.formattedAddress]
+    .filter(Boolean)
+    .map(s => String(s));
+
+  for (const field of fields) {
+    const lower = field.toLowerCase();
+    for (const st of KNOWN_INDIAN_STATES_LIST) {
+      if (lower.includes(st.toLowerCase())) return st;
+    }
+    const normField = normalizeGeo(field);
+    if (CITY_COORDS_MAP[normField]?.state) {
+      return CITY_COORDS_MAP[normField].state;
+    }
+    for (const [cityKey, info] of Object.entries(CITY_COORDS_MAP)) {
+      if (cityKey.length >= 4 && lower.includes(cityKey) && info.state) {
+        return info.state;
+      }
+    }
+  }
+  return '';
+}
+
 function matchBannerLocation(banner, userLoc) {
   if (!banner) return false;
 
@@ -7771,8 +7807,9 @@ function matchBannerLocation(banner, userLoc) {
     return true;
   }
 
+  const inferredState = inferUserStateFromLocation(userLoc);
   const bState = normalizeGeo(banner.state);
-  const uState = normalizeGeo(userLoc.state);
+  const uState = normalizeGeo(inferredState);
   if (bState && uState && bState !== uState) {
     return false;
   }
@@ -7783,6 +7820,13 @@ function matchBannerLocation(banner, userLoc) {
   // 2. State level
   if (banner.targetLevel === 'state') {
     return bState === uState;
+  }
+
+  // Optional 6-digit Indian Pin Code guard if both banner and user specify a valid pin code
+  const bPin = String(banner.pincode || banner.pinCode || '').replace(/\D/g, '');
+  const uPin = String(userLoc.pinCode || userLoc.pincode || '').replace(/\D/g, '');
+  if (bPin.length === 6 && uPin.length === 6 && bPin !== uPin) {
+    return false;
   }
 
   const geoIncludes = (a, b) => Boolean(a && b && (a === b || (a.length >= 3 && b.length >= 3 && (a.includes(b) || b.includes(a)))));
@@ -7809,6 +7853,11 @@ function matchBannerLocation(banner, userLoc) {
 
   // 3. District level
   if (banner.targetLevel === 'district') {
+    return true;
+  }
+
+  // Exact matching pin code confirms locality within district
+  if (bPin.length === 6 && uPin.length === 6 && bPin === uPin) {
     return true;
   }
 
@@ -7976,10 +8025,9 @@ app.get('/api/banners/active', async (req, res) => {
   const store = await getUnifiedStore();
   const allBanners = store.locationBanners || INITIAL_LOCATION_BANNERS;
 
-  const { panel = 'customer', country = 'India', state, district, mandal, village, city, address, pinCode } = req.query;
+  const { panel = 'customer', country = 'India', state, district, mandal, village, city, address, pinCode, pincode } = req.query;
   const todayStr = getNowIST().dateStr;
-
-  const userLocation = {
+  const rawUserLoc = {
     country,
     state,
     district,
@@ -7987,7 +8035,11 @@ app.get('/api/banners/active', async (req, res) => {
     village,
     city,
     address,
-    pinCode
+    pinCode: pinCode || pincode || ''
+  };
+  const userLocation = {
+    ...rawUserLoc,
+    state: rawUserLoc.state || inferUserStateFromLocation(rawUserLoc)
   };
 
   const levelWeight = {
@@ -8049,6 +8101,9 @@ app.post('/api/banners', async (req, res) => {
     const isBannerActive = initialStatus === 'active';
 
     const isVideo = bannerData.mediaType === 'video' || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(finalImage || '');
+    const normalizedLevel = bannerData.targetLevel || 'country';
+    const isCountryLevel = normalizedLevel === 'country' || normalizedLevel === 'all';
+    const isStateLevel = normalizedLevel === 'state';
 
     const newBanner = {
       id: bannerData.id || `ban-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`,
@@ -8068,12 +8123,13 @@ app.post('/api/banners', async (req, res) => {
       active: isBannerActive,
       startDate: bannerData.startDate || null,
       endDate: bannerData.endDate || null,
-      targetLevel: bannerData.targetLevel || 'country',
+      targetLevel: normalizedLevel,
       country: bannerData.country || 'India',
-      state: bannerData.state || null,
-      district: bannerData.district || null,
-      mandal: bannerData.mandal || null,
-      village: bannerData.village || null,
+      state: isCountryLevel ? null : (bannerData.state || null),
+      district: (isCountryLevel || isStateLevel) ? null : (bannerData.district || null),
+      mandal: (isCountryLevel || isStateLevel || normalizedLevel === 'district') ? null : (bannerData.mandal || null),
+      village: normalizedLevel === 'village' ? (bannerData.village || null) : null,
+      pincode: (isCountryLevel || isStateLevel) ? null : (bannerData.pincode || bannerData.pinCode || null),
       displayPanels: bannerData.displayPanels && bannerData.displayPanels.length > 0 ? bannerData.displayPanels : ['customer', 'hospital'],
       priority: Number(bannerData.priority) || 1,
       createdAt: new Date().toISOString(),
@@ -8238,6 +8294,7 @@ app.delete('/api/ads-inquiries/:id', async (req, res) => {
     if (deletedBannerId) {
       io.emit('banners_updated', { action: 'delete', id: deletedBannerId });
     }
+    io.emit('ads_inquiries_updated', { action: 'delete', id, deletedBannerId });
 
     res.json({
       success: true,
@@ -8252,38 +8309,53 @@ app.delete('/api/ads-inquiries/:id', async (req, res) => {
 });
 // POST /api/ads-inquiries - Hospital submits an ad inquiry
 app.post('/api/ads-inquiries', async (req, res) => {
-  const store = await getUnifiedStore();
-  store.adsInquiries = store.adsInquiries || [];
+  try {
+    const store = await getUnifiedStore();
+    store.adsInquiries = store.adsInquiries || [];
 
-  const inquiry = {
-    id: `ad-inq-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-    hospitalId: req.body.hospitalId || '',
-    hospitalName: req.body.hospitalName || 'Hospital',
-    contactPerson: req.body.contactPerson || '',
-    contactPhone: req.body.contactPhone || '',
-    contactEmail: req.body.contactEmail || '',
-    title: req.body.title || 'Special Hospital Promotion',
-    description: req.body.description || '',
-    link: req.body.link || '',
-    imageUrl: req.body.imageUrl || '',
-    targetLevel: req.body.targetLevel || 'state',
-    state: req.body.state || '',
-    district: req.body.district || '',
-    mandal: req.body.mandal || '',
-    village: req.body.village || '',
-    pincode: req.body.pincode || '',
-    ctaText: req.body.ctaText || 'Book Token',
-    durationDays: req.body.durationDays || 30,
-    status: 'pending', // 'pending' | 'approved' | 'rejected'
-    notes: req.body.notes || '',
-    createdAt: new Date().toISOString()
-  };
+    const rawLevel = req.body.targetLevel || 'state';
+    const rawMandal = String(req.body.mandal || '').trim();
+    const resolvedLevel = (rawLevel === 'district' && rawMandal) ? 'mandal' : rawLevel;
+    const isCountry = resolvedLevel === 'country' || resolvedLevel === 'all';
+    const isState = resolvedLevel === 'state';
 
-  store.adsInquiries.unshift(inquiry);
-  store.lastUpdated = Date.now();
-  await saveUnifiedStore(store);
+    const rawImage = req.body.imageUrl || req.body.image || '';
+    const finalImage = await resolveBannerImage(rawImage);
 
-  res.status(201).json({ success: true, inquiry });
+    const inquiry = {
+      id: `ad-inq-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+      hospitalId: req.body.hospitalId || '',
+      hospitalName: req.body.hospitalName || 'Hospital',
+      contactPerson: req.body.contactPerson || '',
+      contactPhone: req.body.contactPhone || '',
+      contactEmail: req.body.contactEmail || '',
+      title: String(req.body.title || 'Special Hospital Promotion').trim(),
+      description: req.body.description || '',
+      link: req.body.link || (req.body.hospitalId ? `/hospital-details/${req.body.hospitalId}` : '/search'),
+      imageUrl: finalImage,
+      targetLevel: isCountry ? 'country' : resolvedLevel,
+      state: isCountry ? '' : (req.body.state || ''),
+      district: (isCountry || isState) ? '' : (req.body.district || ''),
+      mandal: (isCountry || isState || resolvedLevel === 'district') ? '' : rawMandal,
+      village: resolvedLevel === 'village' ? (req.body.village || '') : '',
+      pincode: (isCountry || isState) ? '' : String(req.body.pincode || '').replace(/\D/g, '').slice(0, 6),
+      ctaText: req.body.ctaText || 'Book Token',
+      durationDays: Number(req.body.durationDays) || 30,
+      status: 'pending', // 'pending' | 'approved' | 'rejected'
+      notes: req.body.notes || '',
+      createdAt: new Date().toISOString()
+    };
+
+    store.adsInquiries.unshift(inquiry);
+    store.lastUpdated = Date.now();
+    await saveUnifiedStore(store);
+    io.emit('ads_inquiries_updated', { action: 'create', inquiry });
+
+    res.status(201).json({ success: true, inquiry });
+  } catch (err) {
+    console.error('Error submitting ad inquiry:', err);
+    res.status(500).json({ success: false, message: err.message || 'Failed to submit ad inquiry' });
+  }
 });
 
 // GET /api/ads-inquiries - Admin gets all inquiries (or filtered by hospital)
@@ -8329,6 +8401,7 @@ app.patch('/api/ads-inquiries/:id/status', async (req, res) => {
 
   store.lastUpdated = Date.now();
   await saveUnifiedStore(store);
+  io.emit('ads_inquiries_updated', { action: 'status', inquiry: updated });
   res.json({ success: true, inquiry: updated });
 });
 
@@ -8366,13 +8439,18 @@ app.post('/api/ads-inquiries/:id/approve', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Inquiry not found' });
     }
 
-    const todayDate = new Date();
-    const todayStr = todayDate.toISOString().split('T')[0];
+    const todayStr = getNowIST().dateStr;
     const durationDays = Number(inquiry.durationDays) || 30;
-    const endDateStr = new Date(Date.now() + (durationDays * 86400000)).toISOString().split('T')[0];
+    const endDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+      new Date(Date.now() + (durationDays * 86400000))
+    );
     const rawImage = inquiry.imageUrl || inquiry.image || 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=1200&q=80';
     const finalImage = await resolveBannerImage(rawImage);
-    const targetLink = inquiry.link || (inquiry.hospitalId ? `/hospitals/${inquiry.hospitalId}` : '/search');
+    const targetLink = inquiry.link || (inquiry.hospitalId ? `/hospital-details/${inquiry.hospitalId}` : '/search');
+    const rawLevel = inquiry.targetLevel || 'state';
+    const resolvedLevel = (rawLevel === 'district' && inquiry.mandal && String(inquiry.mandal).trim()) ? 'mandal' : rawLevel;
+    const isCountry = resolvedLevel === 'country' || resolvedLevel === 'all';
+    const isState = resolvedLevel === 'state';
 
     // Create the banner with complete fields compatible with both LocationBanners and Customer Home
     const newBanner = {
@@ -8395,13 +8473,13 @@ app.post('/api/ads-inquiries/:id/approve', async (req, res) => {
       active: true,
       startDate: todayStr,
       endDate: endDateStr,
-      targetLevel: inquiry.targetLevel || 'state',
+      targetLevel: isCountry ? 'country' : resolvedLevel,
       country: 'India',
-      state: inquiry.state || '',
-      district: inquiry.district || '',
-      mandal: inquiry.mandal || '',
-      village: inquiry.village || '',
-      pincode: inquiry.pincode || '',
+      state: isCountry ? null : (inquiry.state || null),
+      district: (isCountry || isState) ? null : (inquiry.district || null),
+      mandal: (isCountry || isState || resolvedLevel === 'district') ? null : (inquiry.mandal || null),
+      village: resolvedLevel === 'village' ? (inquiry.village || null) : null,
+      pincode: (isCountry || isState) ? null : (inquiry.pincode || null),
       displayPanels: ['customer', 'hospital'],
       priority: 15,
       createdAt: new Date().toISOString(),
@@ -8414,6 +8492,7 @@ app.post('/api/ads-inquiries/:id/approve', async (req, res) => {
     // Mark inquiry as approved
     inquiry.status = 'approved';
     inquiry.bannerId = newBanner.id;
+    inquiry.imageUrl = finalImage;
     inquiry.updatedAt = new Date().toISOString();
 
     const inqIdx = store.adsInquiries.findIndex(i => i.id === inquiry.id);
@@ -8426,6 +8505,7 @@ app.post('/api/ads-inquiries/:id/approve', async (req, res) => {
     store.lastUpdated = Date.now();
     await saveUnifiedStore(store);
     io.emit('banners_updated', { action: 'approve', banner: newBanner });
+    io.emit('ads_inquiries_updated', { action: 'approve', inquiry, banner: newBanner });
 
     res.json({
       success: true,

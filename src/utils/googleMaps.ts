@@ -374,6 +374,9 @@ export async function geocodeLocation(
           lng: location.lng,
           formattedAddress: details.address,
           city: details.city,
+          district: details.district,
+          mandal: details.mandal,
+          village: details.village,
           state: details.state,
           area: details.area,
           pinCode: details.pinCode,
@@ -402,6 +405,9 @@ export async function geocodeLocation(
           lng: location.lng,
           formattedAddress: details.address,
           city: details.city,
+          district: details.district,
+          mandal: details.mandal,
+          village: details.village,
           state: details.state,
           area: details.area,
           pinCode: details.pinCode,
@@ -428,6 +434,9 @@ export async function geocodeLocation(
         lng: parseFloat(item.lon),
         formattedAddress: parsed.address,
         city: parsed.city,
+        district: parsed.district,
+        mandal: parsed.mandal,
+        village: parsed.village,
         state: parsed.state,
         area: parsed.area,
         pinCode: parsed.pinCode,
@@ -438,15 +447,15 @@ export async function geocodeLocation(
     // Network or CORS fallback
   }
 
-  // 5. Default fallback: Koramangala Bengaluru
+  // 5. Fallback coordinates without fabricating an unrelated city/state name
   return {
     lat: 12.9352,
     lng: 77.6244,
     formattedAddress: query,
-    city: 'Bengaluru',
-    state: 'Karnataka',
-    area: 'Koramangala',
-    pinCode: '560095',
+    city: '',
+    state: '',
+    area: '',
+    pinCode: '',
     country: 'India'
   };
 }

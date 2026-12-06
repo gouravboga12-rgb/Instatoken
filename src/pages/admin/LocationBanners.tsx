@@ -7,8 +7,7 @@ import {
 } from 'lucide-react';
 import {
   INDIAN_STATES,
-  getDistricts,
-  matchLocationHierarchy
+  getDistricts
 } from '../../utils/geoHierarchy';
 import type { BannerRecord } from '../../utils/geoHierarchy';
 import { broadcastGlobalSync } from '../../utils/syncBus';
@@ -56,8 +55,11 @@ export const LocationBanners: React.FC = () => {
     state: string;
     district: string;
     mandal: string;
+    pincode: string;
     displayPanels: ('customer' | 'hospital')[];
     priority: number;
+    startDate: string;
+    endDate: string;
     showCtaButton: boolean;
     showOverlayText: boolean;
   }>({
@@ -76,8 +78,11 @@ export const LocationBanners: React.FC = () => {
     state: 'Telangana',
     district: 'Hyderabad',
     mandal: '',
+    pincode: '',
     displayPanels: ['customer', 'hospital'],
     priority: 1,
+    startDate: '',
+    endDate: '',
     showCtaButton: true,
     showOverlayText: false
   });
@@ -85,10 +90,40 @@ export const LocationBanners: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
-  // Optional tester/simulator collapsed by default
+  // Optional tester/simulator collapsed by default (queries live backend /api/banners/active)
   const [showTester, setShowTester] = useState(false);
   const [simState, setSimState] = useState('Telangana');
   const [simDistrict, setSimDistrict] = useState('Hyderabad');
+  const [simMandal, setSimMandal] = useState('');
+  const [simResultCount, setSimResultCount] = useState<number>(0);
+  const [simMatchedBanners, setSimMatchedBanners] = useState<BannerRecord[]>([]);
+  const [simLoading, setSimLoading] = useState(false);
+
+  useEffect(() => {
+    if (!showTester) return;
+    let cancelled = false;
+    setSimLoading(true);
+    const params = new URLSearchParams({
+      panel: 'customer',
+      country: 'India',
+      state: simState,
+      district: simDistrict,
+      ...(simMandal.trim() ? { mandal: simMandal.trim(), city: simMandal.trim() } : {})
+    });
+    fetch(`/api/banners/active?${params.toString()}`)
+      .then(r => r.json())
+      .then(data => {
+        if (!cancelled && data.success && Array.isArray(data.banners)) {
+          setSimMatchedBanners(data.banners);
+          setSimResultCount(data.banners.length);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setSimLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [showTester, simState, simDistrict, simMandal, banners]);
 
   // Searchable combobox state for state & district pickers
   const [stateSearchQ, setStateSearchQ] = useState('');
@@ -365,8 +400,11 @@ export const LocationBanners: React.FC = () => {
       state: 'Telangana',
       district: 'Hyderabad',
       mandal: '',
+      pincode: '',
       displayPanels: ['customer', 'hospital'],
       priority: 1,
+      startDate: '',
+      endDate: '',
       showCtaButton: true,
       showOverlayText: false
     });
@@ -400,8 +438,11 @@ export const LocationBanners: React.FC = () => {
       state: b.state || 'Telangana',
       district: b.district || 'Hyderabad',
       mandal: b.mandal || '',
+      pincode: b.pincode || '',
       displayPanels: b.displayPanels || ['customer', 'hospital'],
       priority: b.priority || 1,
+      startDate: b.startDate || '',
+      endDate: b.endDate || '',
       showCtaButton: b.showCtaButton !== false,
       showOverlayText: Boolean(b.showOverlayText)
     });
@@ -468,8 +509,11 @@ export const LocationBanners: React.FC = () => {
       district: (resolvedTargetLevel === 'district' || resolvedTargetLevel === 'mandal') ? formData.district : null,
       mandal: hasMandal ? formData.mandal.trim() : null,
       village: null,
+      pincode: (resolvedTargetLevel === 'district' || resolvedTargetLevel === 'mandal') ? (formData.pincode.replace(/\D/g, '').slice(0, 6) || null) : null,
       displayPanels: formData.displayPanels || ['customer', 'hospital'],
-      priority: 1,
+      priority: Number(formData.priority) || 1,
+      startDate: formData.startDate || null,
+      endDate: formData.endDate || null,
       showCtaButton: formData.showCtaButton,
       showOverlayText: formData.showOverlayText
     };
@@ -695,17 +739,38 @@ export const LocationBanners: React.FC = () => {
               </select>
             </div>
 
-            <div className="sm:col-span-2 flex items-end">
-              <div className="w-full p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-300">
-                  Targeted Users in: <strong className="text-white">India → {simState} → {simDistrict}</strong>
+            <div>
+              <label className="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1">Optional Locality / Mandal</label>
+              <input
+                type="text"
+                value={simMandal}
+                onChange={e => setSimMandal(e.target.value)}
+                placeholder="e.g. Choppadandi, Banjara Hills"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div className="flex items-end">
+              <div className="w-full p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-300 truncate">
+                  {simState} → {simDistrict}{simMandal.trim() ? ` → ${simMandal.trim()}` : ''}
                 </span>
-                <span className="text-xs font-black text-emerald-400 bg-emerald-950/80 border border-emerald-800 px-2.5 py-1 rounded-lg">
-                  {banners.filter(b => b.status === 'active' && matchLocationHierarchy(b, { country: 'India', state: simState, district: simDistrict })).length} Active Banners Delivered
+                <span className="text-xs font-black text-emerald-400 bg-emerald-950/80 border border-emerald-800 px-2.5 py-1 rounded-lg shrink-0">
+                  {simLoading ? 'Testing...' : `${simResultCount} Live Banners`}
                 </span>
               </div>
             </div>
           </div>
+
+          {simMatchedBanners.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {simMatchedBanners.map(mb => (
+                <span key={mb.id} className="text-[10px] font-bold bg-slate-800 text-slate-200 border border-slate-700 px-2.5 py-1 rounded-lg">
+                  {mb.title} <span className="text-blue-400">({mb.targetLevel})</span>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1413,17 +1478,31 @@ export const LocationBanners: React.FC = () => {
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-500 mb-1">
-                        Optional Locality / Area (e.g. Kothapet, Banjara Hills, Koramangala)
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.mandal}
-                        onChange={e => setFormData({ ...formData, mandal: e.target.value })}
-                        placeholder="Leave blank for entire city, or specify locality"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800"
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                          Optional Locality / Area (e.g. Kothapet, Banjara Hills)
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.mandal}
+                          onChange={e => setFormData({ ...formData, mandal: e.target.value })}
+                          placeholder="Leave blank for entire city"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                          Optional Pin Code (6 digits)
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.pincode}
+                          onChange={e => setFormData({ ...formData, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })}
+                          placeholder="e.g. 518001 (Optional)"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800"
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1696,6 +1775,28 @@ export const LocationBanners: React.FC = () => {
                         ? 'Auto-linked to selected hospital OPD booking page'
                         : 'Supports internal routes (/search), external links (https://...), WhatsApp, or tel: links'}
                     </span>
+                  </div>
+                </div>
+
+                {/* Optional Validity Dates */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700 mb-1">Start Date (Optional)</label>
+                    <input
+                      type="date"
+                      value={formData.startDate}
+                      onChange={e => setFormData({ ...formData, startDate: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700 mb-1">End Date (Optional)</label>
+                    <input
+                      type="date"
+                      value={formData.endDate}
+                      onChange={e => setFormData({ ...formData, endDate: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800"
+                    />
                   </div>
                 </div>
 

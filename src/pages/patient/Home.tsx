@@ -251,6 +251,11 @@ export const Home: React.FC<HomeProps> = ({
   // Slide index state for Hero Slider
   const [currentSlide, setCurrentSlide] = useState(0);
 
+  // Reset slide index whenever location-matched banners change to prevent out-of-bounds dot desync
+  useEffect(() => {
+    setCurrentSlide(0);
+  }, [displayBanners.length, userGeoHierarchy?.state, userGeoHierarchy?.district, userGeoHierarchy?.mandal]);
+
   // Auto scroll slides
   useEffect(() => {
     if (displayBanners.length <= 1) return;
