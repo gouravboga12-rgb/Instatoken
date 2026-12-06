@@ -25,7 +25,11 @@
         "ACCESS_NETWORK_STATE",
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
+        "POST_NOTIFICATIONS",
         "VIBRATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "intentFilters": [
         {
@@ -77,7 +81,8 @@
         {
           "locationAlwaysAndWhenInUsePermission": "Allow InstaToken to access your location to calculate real-time hospital distances and detect your area."
         }
-      ]
+      ],
+      "./plugins/withUpiQueries"
     ],
     "extra": {
       "eas": {
