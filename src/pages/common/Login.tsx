@@ -41,11 +41,11 @@ const specializations = [
 ];
 
 export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
-  const { login, loginWithPhoneOtp } = useApp();
+  const { loginWithGoogleProfile, loginWithPhoneOtp } = useApp();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<'login' | 'signup'>('login');
-  const [step, setStep] = useState<'form' | 'otp'>('form');
+  const [step, setStep] = useState<'form' | 'otp' | 'google_details'>('form');
 
   // Form fields
   const [phone, setPhone] = useState('');
@@ -54,6 +54,10 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
   const [avatarUrl, setAvatarUrl] = useState('');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [pendingGoogleProfile, setPendingGoogleProfile] = useState<{ email: string; name?: string; picture?: string; given_name?: string } | null>(null);
+  const [googleAge, setGoogleAge] = useState('');
+  const [googleGender, setGoogleGender] = useState<'Male' | 'Female' | 'Other'>('Male');
+  const [googleCity, setGoogleCity] = useState('');
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -79,7 +83,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
   const completeAuthSuccess = (method: 'otp' | 'google') => {
     try {
       localStorage.setItem('insta_onboarded', 'true');
-    } catch {}
+    } catch { }
     onSuccess(method);
   };
 
@@ -95,7 +99,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
           })
         );
       }
-    } catch {}
+    } catch { }
     navigate('/hospital/login');
   };
 
@@ -238,9 +242,68 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
     }
   };
 
-  // Google OAuth
+  // Google OAuth (always force account chooser after logout; ask basic details for brand-new accounts)
   const [googleLoading, setGoogleLoading] = useState(false);
+
+  const handleGoogleAccountSelected = async (profile: { email: string; name?: string; picture?: string; given_name?: string }) => {
+    const res = await loginWithGoogleProfile(profile);
+    if (res.needsRegistration) {
+      setPendingGoogleProfile(profile);
+      setName(profile.name || profile.given_name || '');
+      setPhone('');
+      setGoogleAge('');
+      setGoogleGender('Male');
+      setGoogleCity('');
+      setError('');
+      setStep('google_details');
+      return;
+    }
+    if (res.success) {
+      completeAuthSuccess('google');
+    }
+  };
+
+  const handleCompleteGoogleRegistration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!pendingGoogleProfile) {
+      setStep('form');
+      return;
+    }
+    if (!name.trim()) {
+      setError('Please enter your full name.');
+      return;
+    }
+    const clean10 = normalizePhoneInput(phone);
+    if (!clean10 || clean10.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await loginWithGoogleProfile(pendingGoogleProfile, {
+        name: name.trim(),
+        phone: clean10,
+        age: googleAge.trim(),
+        gender: googleGender,
+        location: googleCity.trim()
+      });
+      if (res.success) {
+        completeAuthSuccess('google');
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Could not complete registration. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const latestGoogleHandlerRef = useRef(handleGoogleAccountSelected);
+  latestGoogleHandlerRef.current = handleGoogleAccountSelected;
+
   const triggerGoogleLogin = useGoogleLogin({
+    prompt: 'select_account',
     onSuccess: async (tokenResponse) => {
       setLoading(true);
       setGoogleLoading(true);
@@ -251,8 +314,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         });
         const profile = await res.json();
         if (profile?.email) {
-          await login(profile.email, 'google', profile.name || profile.given_name, true, profile);
-          completeAuthSuccess('google');
+          await latestGoogleHandlerRef.current(profile);
         } else {
           setError('Could not retrieve email from Google profile.');
         }
@@ -278,8 +340,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         setGoogleLoading(true);
         setError('');
         try {
-          await login(profile.email, 'google', profile.name || profile.given_name, true, profile);
-          completeAuthSuccess('google');
+          await latestGoogleHandlerRef.current(profile);
         } catch (err: any) {
           setError(err?.message || 'Native Google Sign-In failed.');
         } finally {
@@ -291,7 +352,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
     return () => {
       delete (window as any).__handleNativeGoogleLogin;
     };
-  }, [login, onSuccess]);
+  }, []);
 
   const handleGoogleClick = () => {
     if ((window as any).ReactNativeWebView) {
@@ -304,10 +365,10 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
   // Shared Google 4-color SVG icon
   const GoogleIcon = () => (
     <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-      <path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.38 1.69l3.27-3.27C17.67 1.64 15.04 1 12 1 7.35 1 3.37 3.65 1.39 7.56l3.85 2.99c.9-2.7 3.42-4.51 6.76-4.51z"/>
-      <path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-1.99 3.41-4.92 3.41-8.6z"/>
-      <path fill="#FBBC05" d="M5.24 10.55c-.24-.72-.38-1.49-.38-2.28s.14-1.56.38-2.28L1.39 7.01C.5 8.81 0 10.84 0 12.99s.5 4.18 1.39 5.98l3.85-2.99c-.24-.72-.38-1.49-.38-2.28z"/>
-      <path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.7-2.87c-1.18.79-2.69 1.26-4.26 1.26-3.34 0-5.86-1.81-6.76-4.51L1.39 16.96C3.37 20.35 7.35 23 12 23z"/>
+      <path fill="#EA4335" d="M12 5.04c1.66 0 3.2.57 4.38 1.69l3.27-3.27C17.67 1.64 15.04 1 12 1 7.35 1 3.37 3.65 1.39 7.56l3.85 2.99c.9-2.7 3.42-4.51 6.76-4.51z" />
+      <path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-1.99 3.41-4.92 3.41-8.6z" />
+      <path fill="#FBBC05" d="M5.24 10.55c-.24-.72-.38-1.49-.38-2.28s.14-1.56.38-2.28L1.39 7.01C.5 8.81 0 10.84 0 12.99s.5 4.18 1.39 5.98l3.85-2.99c-.24-.72-.38-1.49-.38-2.28z" />
+      <path fill="#34A853" d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.7-2.87c-1.18.79-2.69 1.26-4.26 1.26-3.34 0-5.86-1.81-6.76-4.51L1.39 16.96C3.37 20.35 7.35 23 12 23z" />
     </svg>
   );
 
@@ -479,11 +540,10 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
           <button
             type="button"
             onClick={() => switchMode('login')}
-            className={`flex-1 py-2.5 px-3 rounded-full text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              mode === 'login'
-                ? 'bg-gradient-to-r from-[#1762ea] via-[#1457d5] to-[#104ecf] text-white shadow-md shadow-blue-600/30'
-                : 'text-[#1e3a8a] hover:text-[#0f172a] bg-transparent'
-            }`}
+            className={`flex-1 py-2.5 px-3 rounded-full text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${mode === 'login'
+              ? 'bg-gradient-to-r from-[#1762ea] via-[#1457d5] to-[#104ecf] text-white shadow-md shadow-blue-600/30'
+              : 'text-[#1e3a8a] hover:text-[#0f172a] bg-transparent'
+              }`}
           >
             <User className={`w-4 h-4 ${mode === 'login' ? 'fill-white text-white' : 'text-[#1e3a8a]'}`} />
             <span>Sign In</span>
@@ -491,11 +551,10 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
           <button
             type="button"
             onClick={() => switchMode('signup')}
-            className={`flex-1 py-2.5 px-3 rounded-full text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              mode === 'signup'
-                ? 'bg-gradient-to-r from-[#1762ea] via-[#1457d5] to-[#104ecf] text-white shadow-md shadow-blue-600/30'
-                : 'text-[#1e3a8a] hover:text-[#0f172a] bg-transparent'
-            }`}
+            className={`flex-1 py-2.5 px-3 rounded-full text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${mode === 'signup'
+              ? 'bg-gradient-to-r from-[#1762ea] via-[#1457d5] to-[#104ecf] text-white shadow-md shadow-blue-600/30'
+              : 'text-[#1e3a8a] hover:text-[#0f172a] bg-transparent'
+              }`}
           >
             <UserPlus className={`w-4 h-4 ${mode === 'signup' ? 'text-white' : 'text-[#1e3a8a]'}`} />
             <span>Register Patient</span>
@@ -507,12 +566,16 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
         <h2 className="text-2xl sm:text-[27px] font-black text-[#0f172a] tracking-tight leading-tight font-heading">
           {step === 'otp'
             ? 'Verify 6-Digit OTP'
-            : <>Login to <span className="text-[#0c56db]">InstaToken</span></>}
+            : step === 'google_details'
+              ? <>Complete <span className="text-[#0c56db]">Patient Profile</span></>
+              : <>Login to <span className="text-[#0c56db]">InstaToken</span></>}
         </h2>
         <p className="text-slate-500 text-xs sm:text-[13px] font-medium leading-relaxed max-w-xs mx-auto mt-1">
           {step === 'otp'
             ? `Enter the 6-digit OTP code sent to +91 ${normalizePhoneInput(phone)}.`
-            : 'Book Your Hospital Token in Seconds'}
+            : step === 'google_details'
+              ? 'New Google account detected. Enter your basic details to continue.'
+              : 'Book Your Hospital Token in Seconds'}
         </p>
       </div>
 
@@ -580,26 +643,31 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
       )}
 
       {step === 'otp' && renderOtpVerificationForm()}
+      {step === 'google_details' && renderGoogleDetailsForm()}
 
-      <div className="relative flex py-3 items-center">
-        <div className="flex-grow border-t border-slate-200" />
-        <span className="flex-shrink mx-3 text-slate-400 text-xs font-black uppercase tracking-widest font-heading">OR</span>
-        <div className="flex-grow border-t border-slate-200" />
-      </div>
+      {step !== 'google_details' && (
+        <>
+          <div className="relative flex py-3 items-center">
+            <div className="flex-grow border-t border-slate-200" />
+            <span className="flex-shrink mx-3 text-slate-400 text-xs font-black uppercase tracking-widest font-heading">OR</span>
+            <div className="flex-grow border-t border-slate-200" />
+          </div>
 
-      <div className="space-y-3">
-        <button
-          type="button"
-          onClick={handleGoogleClick}
-          disabled={loading || googleLoading}
-          className="w-full py-3 px-4 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50/90 hover:border-slate-300 text-slate-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xs transition-all cursor-pointer active:scale-[0.99] disabled:opacity-60"
-        >
-          <GoogleIcon />
-          <span>Continue with Google</span>
-        </button>
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={handleGoogleClick}
+              disabled={loading || googleLoading}
+              className="w-full py-3 px-4 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50/90 hover:border-slate-300 text-slate-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xs transition-all cursor-pointer active:scale-[0.99] disabled:opacity-60"
+            >
+              <GoogleIcon />
+              <span>Continue with Google</span>
+            </button>
 
-        {renderPartnerLoginCard()}
-      </div>
+            {renderPartnerLoginCard()}
+          </div>
+        </>
+      )}
 
       <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-slate-400 font-medium">
         <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">Terms &amp; Conditions</a>
@@ -679,6 +747,157 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
           <span>{mode === 'login' ? 'Verify OTP & Sign In' : 'Verify OTP & Register'}</span>
         )}
       </button>
+    </form>
+  );
+
+  // Shared Basic Details Registration Step for New Google Accounts
+  const renderGoogleDetailsForm = () => (
+    <form onSubmit={handleCompleteGoogleRegistration} className="space-y-3 text-left">
+      {pendingGoogleProfile && (
+        <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl bg-[#f0f6ff] border border-blue-200">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {pendingGoogleProfile.picture ? (
+              <img
+                src={pendingGoogleProfile.picture}
+                alt={pendingGoogleProfile.name || 'Google'}
+                className="w-9 h-9 rounded-full object-cover border border-white shadow-xs shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center shrink-0 border border-blue-100">
+                <GoogleIcon />
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-wider text-blue-700">Google Verified Account</p>
+              <p className="text-xs font-bold text-slate-800 truncate">{pendingGoogleProfile.email}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setStep('form');
+              setError('');
+              handleGoogleClick();
+            }}
+            className="text-[10.5px] font-bold text-blue-600 hover:underline shrink-0 cursor-pointer border-none bg-transparent"
+          >
+            Switch
+          </button>
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <label className="block text-xs font-bold text-slate-700">Full Patient Name *</label>
+        <div className="relative flex items-center bg-[#f8faff] border border-slate-200/90 rounded-2xl px-3.5 py-2.5 focus-within:border-[#0c56db] focus-within:bg-white transition-all shadow-2xs">
+          <User className="w-4 h-4 text-blue-600 shrink-0" />
+          <div className="h-5 w-[1px] bg-slate-200 mx-2.5 shrink-0" />
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Enter full patient name"
+            required
+            className="w-full bg-transparent text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <label className="block text-xs font-bold text-slate-700">Mobile Number *</label>
+        <div className="relative flex items-center bg-[#f8faff] border border-slate-200/90 rounded-2xl px-3.5 py-2.5 focus-within:border-[#0c56db] focus-within:bg-white transition-all shadow-2xs">
+          <IndiaFlagIcon />
+          <span className="text-xs font-black text-slate-800 mx-2 select-none">+91</span>
+          <input
+            type="tel"
+            inputMode="numeric"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+            placeholder="10-digit mobile number"
+            maxLength={10}
+            required
+            className="w-full bg-transparent text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none"
+          />
+          <Smartphone className="w-4 h-4 text-slate-400 shrink-0 ml-1" />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="space-y-1">
+          <label className="block text-xs font-bold text-slate-700">Age (Optional)</label>
+          <input
+            type="number"
+            min={0}
+            max={120}
+            value={googleAge}
+            onChange={(e) => setGoogleAge(e.target.value)}
+            placeholder="e.g. 28"
+            className="w-full px-3.5 py-2.5 bg-[#f8faff] border border-slate-200/90 rounded-2xl text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0c56db] focus:bg-white"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="block text-xs font-bold text-slate-700">Gender</label>
+          <select
+            value={googleGender}
+            onChange={(e) => setGoogleGender(e.target.value as 'Male' | 'Female' | 'Other')}
+            className="w-full px-3 py-2.5 bg-[#f8faff] border border-slate-200/90 rounded-2xl text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0c56db] focus:bg-white cursor-pointer"
+          >
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <label className="block text-xs font-bold text-slate-700">City / Area (Optional)</label>
+        <input
+          type="text"
+          value={googleCity}
+          onChange={(e) => setGoogleCity(e.target.value)}
+          placeholder="e.g. Karimnagar, Telangana"
+          className="w-full px-3.5 py-2.5 bg-[#f8faff] border border-slate-200/90 rounded-2xl text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:border-[#0c56db] focus:bg-white"
+        />
+      </div>
+
+      <button
+        type="submit"
+        disabled={loading}
+        className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#0d67f5] via-[#0952d8] to-[#0540b0] text-white font-black text-sm relative flex items-center justify-center shadow-lg shadow-blue-600/25 hover:from-[#0b5ce0] hover:to-[#04369a] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-70 font-heading"
+      >
+        {loading ? (
+          <RefreshCw className="w-4 h-4 animate-spin text-white" />
+        ) : (
+          <>
+            <span>Complete Registration &amp; Continue</span>
+            <ArrowRight className="w-4 h-4 stroke-[2.5] absolute right-5" />
+          </>
+        )}
+      </button>
+
+      <div className="flex items-center justify-between pt-1 text-[11.5px]">
+        <button
+          type="button"
+          onClick={() => {
+            setStep('form');
+            setPendingGoogleProfile(null);
+            setError('');
+          }}
+          className="text-slate-500 font-bold hover:text-blue-600 flex items-center gap-1 border-none bg-transparent cursor-pointer"
+        >
+          <ArrowLeft size={12} /> Back to Login
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setStep('form');
+            setError('');
+            handleGoogleClick();
+          }}
+          className="text-[#0c56db] font-bold hover:underline border-none bg-transparent cursor-pointer"
+        >
+          Choose different Gmail
+        </button>
+      </div>
     </form>
   );
 
@@ -779,9 +998,8 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
             {[0, 1, 2, 3].map((dotIdx) => (
               <span
                 key={dotIdx}
-                className={`h-1.5 rounded-full transition-all duration-200 ${
-                  activeSlide === dotIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/55'
-                }`}
+                className={`h-1.5 rounded-full transition-all duration-200 ${activeSlide === dotIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/55'
+                  }`}
               />
             ))}
           </div>
@@ -807,6 +1025,8 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
               <h2 className="text-[26px] font-black tracking-tight leading-tight font-heading text-[#0b1846]">
                 {step === 'otp' ? (
                   <>Verify <span className="text-[#0c56db]">6-Digit OTP</span></>
+                ) : step === 'google_details' ? (
+                  <>Complete <span className="text-[#0c56db]">Profile</span></>
                 ) : mode === 'signup' ? (
                   <>Register on <span className="text-[#0c56db]">InstaToken</span></>
                 ) : (
@@ -816,13 +1036,15 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
               <p className="text-[13px] font-medium text-slate-500 mt-1">
                 {step === 'otp'
                   ? `Enter the 6-digit OTP code sent to +91 ${normalizePhoneInput(phone)}`
-                  : 'Book Your Hospital Token in Seconds'}
+                  : step === 'google_details'
+                    ? 'New Google account — enter basic patient details'
+                    : 'Book Your Hospital Token in Seconds'}
               </p>
             </div>
 
             {renderErrorAlert()}
 
-            {/* Step 1: Mobile Input & Primary CTA */}
+            {/* Step 1: Mobile Input & Primary CTA / Step 2: OTP / Step 3: Google Basic Details */}
             {step === 'form' ? (
               <form onSubmit={handleSendOtp} className="space-y-3">
                 {mode === 'signup' && renderSignupExtraFields()}
@@ -906,31 +1128,37 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
                   )}
                 </div>
               </form>
-            ) : (
+            ) : step === 'otp' ? (
               renderOtpVerificationForm()
+            ) : (
+              renderGoogleDetailsForm()
             )}
 
-            {/* OR Divider */}
-            <div className="relative flex py-3 items-center">
-              <div className="flex-grow border-t border-slate-200" />
-              <span className="flex-shrink mx-3 text-slate-500 text-xs font-bold uppercase tracking-wider">OR</span>
-              <div className="flex-grow border-t border-slate-200" />
-            </div>
+            {step !== 'google_details' && (
+              <>
+                {/* OR Divider */}
+                <div className="relative flex py-3 items-center">
+                  <div className="flex-grow border-t border-slate-200" />
+                  <span className="flex-shrink mx-3 text-slate-500 text-xs font-bold uppercase tracking-wider">OR</span>
+                  <div className="flex-grow border-t border-slate-200" />
+                </div>
 
-            {/* Continue with Google + InstaToken Partner Login */}
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={handleGoogleClick}
-                disabled={loading || googleLoading}
-                className="w-full py-3 px-4 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 text-[#0b1846] font-bold text-[14px] flex items-center justify-center gap-2.5 shadow-xs transition-all cursor-pointer active:scale-[0.99] disabled:opacity-60"
-              >
-                <GoogleIcon />
-                <span>Continue with Google</span>
-              </button>
+                {/* Continue with Google + InstaToken Partner Login */}
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    onClick={handleGoogleClick}
+                    disabled={loading || googleLoading}
+                    className="w-full py-3 px-4 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 text-[#0b1846] font-bold text-[14px] flex items-center justify-center gap-2.5 shadow-xs transition-all cursor-pointer active:scale-[0.99] disabled:opacity-60"
+                  >
+                    <GoogleIcon />
+                    <span>Continue with Google</span>
+                  </button>
 
-              {renderPartnerLoginCard()}
-            </div>
+                  {renderPartnerLoginCard()}
+                </div>
+              </>
+            )}
 
             {/* 4-Column Trust Strip Card */}
             <div className="mt-4 bg-white border border-slate-100 rounded-2xl shadow-sm grid grid-cols-4 divide-x divide-slate-100 py-3 px-1">

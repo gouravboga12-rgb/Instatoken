@@ -29,6 +29,8 @@ export interface UserProfile {
   name: string;
   email: string;
   phone: string;
+  age?: string;
+  gender?: string;
   role: 'patient' | 'admin';
   savedHospitals: string[];
   savedDoctors: string[];
@@ -122,6 +124,10 @@ interface AppContextType {
   updateUserLocation: (locationName: string, coords?: { lat: number; lng: number }) => Promise<void>;
   getOrCreateCustomerAccount: (name: string, phone: string, email?: string) => CustomerAccount;
   login: (emailOrPhone: string, passwordOrOtp: string, optionalName?: string, isGoogleAuth?: boolean, googleProfile?: any) => Promise<boolean> | boolean;
+  loginWithGoogleProfile: (
+    googleProfile: { email: string; name?: string; picture?: string; given_name?: string },
+    registrationDetails?: { name: string; phone: string; age?: string; gender?: string; location?: string }
+  ) => Promise<{ success: boolean; needsRegistration?: boolean; message?: string }>;
   loginWithPhoneOtp: (phone: string, otp: string, name?: string, email?: string, mode?: 'login' | 'signup', avatar?: string) => Promise<{ success: boolean; isNewUser?: boolean; needName?: boolean; notFound?: boolean; message?: string }>;
   signup: (name: string, email: string, phone: string, password?: string, avatar?: string) => Promise<boolean> | boolean;
   logout: () => void;
@@ -1945,6 +1951,97 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return true;
   };
 
+  const loginWithGoogleProfile = async (
+    googleProfile: { email: string; name?: string; picture?: string; given_name?: string },
+    registrationDetails?: { name: string; phone: string; age?: string; gender?: string; location?: string }
+  ): Promise<{ success: boolean; needsRegistration?: boolean; message?: string }> => {
+    const cleanEmail = String(googleProfile?.email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      throw new Error('Could not retrieve email from Google profile.');
+    }
+
+    const res = await fetch('/api/customers/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        emailOrPhone: cleanEmail,
+        password: 'google',
+        isGoogleAuth: true,
+        googleProfile,
+        ...(registrationDetails
+          ? {
+              completeGoogleSignup: true,
+              name: registrationDetails.name,
+              phone: registrationDetails.phone,
+              age: registrationDetails.age || '',
+              gender: registrationDetails.gender || 'Male',
+              location: registrationDetails.location || ''
+            }
+          : {})
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.message || 'Google authentication failed.');
+    }
+
+    if (data.needsRegistration) {
+      return { success: true, needsRegistration: true };
+    }
+
+    if (data.customer) {
+      const cust = data.customer;
+      const profile: UserProfile = {
+        id: cust.id,
+        name: cust.name,
+        email: cust.email || cleanEmail,
+        phone: cust.phone || '',
+        age: cust.age,
+        gender: cust.gender,
+        role: 'patient',
+        savedHospitals: cust.savedHospitals || [],
+        savedDoctors: cust.savedDoctors || [],
+        familyMembers: cust.familyMembers || [],
+        subscription: cust.subscription || {
+          planName: "3-Day Pass",
+          expiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+          price: 10
+        },
+        location: cust.location,
+        lat: cust.lat,
+        lng: cust.lng,
+        avatar: cleanAvatarUrl(cust.avatar)
+      };
+
+      setUser(profile);
+      localStorage.setItem('insta_user', JSON.stringify(profile));
+      try { sessionStorage.setItem('insta_post_login_location_prompt', '1'); } catch {}
+
+      setCustomers(prev => {
+        const idx = prev.findIndex(c => c.id === cust.id || (cust.phone && c.phone === cust.phone));
+        let next;
+        if (idx !== -1) {
+          next = [...prev];
+          next[idx] = { ...next[idx], ...cust };
+        } else {
+          next = [cust, ...prev];
+        }
+        localStorage.setItem('insta_customers', JSON.stringify(next));
+        return next;
+      });
+
+      addNotification(
+        registrationDetails ? "Registration Complete" : "Logged in Successfully",
+        `Welcome${registrationDetails ? '' : ' back'}, ${cust.name}!`,
+        "success"
+      );
+      return { success: true, needsRegistration: false };
+    }
+
+    throw new Error('Unexpected response during Google sign-in.');
+  };
+
   const loginWithPhoneOtp = async (phone: string, otp: string, name?: string, email?: string, mode?: 'login' | 'signup', avatar?: string): Promise<{ success: boolean; isNewUser?: boolean; needName?: boolean; notFound?: boolean; message?: string }> => {
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     const res = await verifyCustomerOtpClient(cleanPhone, otp, name, email, mode, avatar);
@@ -3611,6 +3708,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateUserLocation,
       getOrCreateCustomerAccount,
       login,
+      loginWithGoogleProfile,
       loginWithPhoneOtp,
       signup,
       logout,

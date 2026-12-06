@@ -3309,10 +3309,21 @@ app.post('/api/customers/signup', async (req, res) => {
   }
 });
 
-// POST /api/customers/login - Strict Password-Protected Customer Login
+// POST /api/customers/login - Strict Password-Protected Customer Login & Google Flow
 app.post('/api/customers/login', async (req, res) => {
   try {
-    const { emailOrPhone, password, isGoogleAuth, googleProfile } = req.body;
+    const {
+      emailOrPhone,
+      password,
+      isGoogleAuth,
+      googleProfile,
+      completeGoogleSignup,
+      name,
+      phone,
+      age,
+      gender,
+      location
+    } = req.body;
     if (!emailOrPhone) {
       return res.status(400).json({ success: false, message: 'Email or phone is required.' });
     }
@@ -3331,33 +3342,128 @@ app.post('/api/customers/login', async (req, res) => {
       return false;
     });
 
-    // Google OAuth Login bypasses password check
+    if (!customer && isDbConnected) {
+      try {
+        const dbRes = await query(
+          `SELECT id, name, phone, email, location, data
+           FROM customers
+           WHERE ($1 != '' AND RIGHT(REGEXP_REPLACE(COALESCE(phone,''), '\\D', '', 'g'), 10) = $1)
+              OR ($2 != '' AND LOWER(email) = $2)
+           LIMIT 1`,
+          [normPhone || '', normEmail || '']
+        );
+        if (dbRes.rows.length > 0) {
+          const raw = dbRes.rows[0].data;
+          customer = typeof raw === 'string' ? JSON.parse(raw) : (raw || dbRes.rows[0]);
+          if (customer && !store.customers.some(c => c.id === customer.id)) {
+            store.customers.unshift(customer);
+          }
+        }
+      } catch (dbErr) {
+        console.warn('Error querying customer during login:', dbErr.message);
+      }
+    }
+
+    // Google OAuth Login & Registered vs. New-Account Basic Details Gate
     if ((isGoogleAuth || password === 'google') && isEmail) {
-      if (!customer) {
-        customer = {
-          id: `cust-${Date.now()}`,
-          name: googleProfile?.name || cleanInput.split('@')[0],
+      const hasValidPhone = Boolean(customer && normalizeCustomerPhone(customer.phone).length === 10);
+
+      if (completeGoogleSignup === true) {
+        const cleanName = String(name || googleProfile?.name || '').trim();
+        const cleanPhone10 = normalizeCustomerPhone(phone || '');
+        if (!cleanName) {
+          return res.status(400).json({ success: false, message: 'Full name is required to complete registration.' });
+        }
+        if (cleanPhone10.length !== 10) {
+          return res.status(400).json({ success: false, message: 'Please enter a valid 10-digit mobile number.' });
+        }
+
+        // Check if a customer record already exists with this phone number (e.g. OTP/walk-in patient)
+        let phoneMatchedCustomer = store.customers.find(c => normalizeCustomerPhone(c.phone) === cleanPhone10);
+        if (!phoneMatchedCustomer && isDbConnected) {
+          try {
+            const pRes = await query(
+              `SELECT id, name, phone, email, location, data FROM customers WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone,''), '\\D', '', 'g'), 10) = $1 LIMIT 1`,
+              [cleanPhone10]
+            );
+            if (pRes.rows.length > 0) {
+              const raw = pRes.rows[0].data;
+              phoneMatchedCustomer = typeof raw === 'string' ? JSON.parse(raw) : (raw || pRes.rows[0]);
+            }
+          } catch (e) {}
+        }
+
+        const targetBase = customer || phoneMatchedCustomer;
+        const resolvedCustomer = {
+          ...(targetBase || {}),
+          id: targetBase?.id || `cust-${Date.now()}`,
+          name: cleanName,
           email: normEmail,
-          phone: '',
-          password: '',
-          location: 'Hyderabad, Telangana',
-          joinedDate: new Date().toISOString().split('T')[0],
-          status: 'active',
-          avatar: sanitizeCustomerAvatar(googleProfile?.picture),
-          familyMembers: [],
-          savedDoctors: [],
-          savedHospitals: [],
-          subscription: {
-            planName: "3-Day Pass",
+          phone: cleanPhone10,
+          age: age ? String(age).trim() : (targetBase?.age || ''),
+          gender: gender ? String(gender).trim() : (targetBase?.gender || 'Male'),
+          password: targetBase?.password || '',
+          location: (location && String(location).trim()) || targetBase?.location || 'Hyderabad, Telangana',
+          joinedDate: targetBase?.joinedDate || new Date().toISOString().split('T')[0],
+          status: targetBase?.status || 'active',
+          avatar: sanitizeCustomerAvatar(googleProfile?.picture) || targetBase?.avatar || '',
+          familyMembers: targetBase?.familyMembers || [],
+          savedDoctors: targetBase?.savedDoctors || [],
+          savedHospitals: targetBase?.savedHospitals || [],
+          subscription: targetBase?.subscription || {
+            planName: '3-Day Pass',
             expiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
             price: 10
           },
-          bookings: []
+          bookings: targetBase?.bookings || []
         };
-        store.customers.unshift(customer);
+
+        store.customers = store.customers.filter(c =>
+          c.id !== resolvedCustomer.id &&
+          (c.email || '').trim().toLowerCase() !== normEmail
+        );
+        store.customers.unshift(resolvedCustomer);
         await saveUnifiedStore(store);
+
+        if (isDbConnected) {
+          try {
+            await query(
+              `INSERT INTO customers (id, name, phone, email, location, data, created_at, updated_at)
+               VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+               ON CONFLICT (id) DO UPDATE SET name = $2, phone = $3, email = $4, location = $5, data = $6, updated_at = NOW()`,
+              [
+                resolvedCustomer.id,
+                resolvedCustomer.name,
+                resolvedCustomer.phone,
+                resolvedCustomer.email,
+                resolvedCustomer.location,
+                JSON.stringify(resolvedCustomer)
+              ]
+            );
+          } catch (dbErr) {
+            console.warn('Error persisting Google customer to RDS:', dbErr.message);
+          }
+        }
+
+        return res.json({ success: true, customer: resolvedCustomer, isNewUser: true });
       }
-      return res.json({ success: true, customer });
+
+      // Initial Google tap: log in directly ONLY if registered with basic details (name + 10-digit phone)
+      if (customer && hasValidPhone) {
+        return res.json({ success: true, customer, isNewUser: false });
+      }
+
+      // New or incomplete Google account: ask basic patient details before saving
+      return res.json({
+        success: true,
+        needsRegistration: true,
+        existingPartial: Boolean(customer),
+        googleProfile: {
+          name: customer?.name || googleProfile?.name || cleanInput.split('@')[0],
+          email: normEmail,
+          picture: sanitizeCustomerAvatar(googleProfile?.picture) || customer?.avatar || ''
+        }
+      });
     }
 
     if (!customer) {

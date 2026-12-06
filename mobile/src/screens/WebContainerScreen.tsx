@@ -235,6 +235,7 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
             await AsyncStorage.removeItem('saved_active_role');
           }
           if (logoutRole === 'patient') {
+            await GoogleSignin.signOut().catch(() => {});
             const tokenData = await Notifications.getDevicePushTokenAsync().catch(() => null);
             if (tokenData?.data) {
               axios
@@ -298,6 +299,10 @@ export const WebContainerScreen: React.FC<WebContainerScreenProps> = ({
   const triggerNativeGoogleSignIn = async () => {
     try {
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      // Clear cached native Google session so Android always shows the Gmail account selector
+      try {
+        await GoogleSignin.signOut();
+      } catch (e) {}
       const response = await GoogleSignin.signIn();
       const profile = response.data?.user || (response as any).user;
 
