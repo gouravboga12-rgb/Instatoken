@@ -2,7 +2,7 @@
   "expo": {
     "name": "InstaToken",
     "slug": "instatoken",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "in.instatoken.app",
-      "versionCode": 4,
+      "versionCode": 5,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#0054f2",
@@ -80,6 +80,16 @@
         "expo-location",
         {
           "locationAlwaysAndWhenInUsePermission": "Allow InstaToken to access your location to calculate real-time hospital distances and detect your area."
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 35,
+            "targetSdkVersion": 35,
+            "minSdkVersion": 24
+          }
         }
       ],
       "./plugins/withUpiQueries"
