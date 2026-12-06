@@ -8476,6 +8476,45 @@ app.delete('/api/hospital-categories/:id', async (req, res) => {
   }
 });
 
+// Convert Mapbox Geocoding v6 GeoJSON feature into Google-compatible GeocodeResult shape
+function mapboxFeatureToGoogleResult(feature, fallbackLat, fallbackLng) {
+  if (!feature || !feature.properties) return null;
+  const props = feature.properties;
+  const ctx = props.context || {};
+  const coords = feature.geometry?.coordinates || props.coordinates ? [
+    feature.geometry?.coordinates?.[0] ?? props.coordinates?.longitude ?? fallbackLng,
+    feature.geometry?.coordinates?.[1] ?? props.coordinates?.latitude ?? fallbackLat
+  ] : [fallbackLng, fallbackLat];
+
+  const components = [];
+  const pushComp = (name, types) => {
+    if (name && String(name).trim()) {
+      components.push({ long_name: String(name).trim(), short_name: String(name).trim(), types });
+    }
+  };
+
+  pushComp(ctx.street?.name || ctx.address?.street_name, ['route']);
+  pushComp(ctx.neighborhood?.name, ['neighborhood']);
+  pushComp(ctx.locality?.name, ['sublocality_level_1', 'sublocality']);
+  pushComp(ctx.place?.name, ['locality']);
+  pushComp(ctx.district?.name, ['administrative_area_level_2']);
+  pushComp(ctx.region?.name, ['administrative_area_level_1']);
+  pushComp(ctx.postcode?.name, ['postal_code']);
+  pushComp(ctx.country?.name, ['country']);
+
+  return {
+    formatted_address: props.full_address || props.place_formatted || props.name || '',
+    address_components: components,
+    geometry: {
+      location: {
+        lat: Number(coords[1]),
+        lng: Number(coords[0])
+      }
+    },
+    provider: 'mapbox'
+  };
+}
+
 // Proxy Reverse Geocode endpoint (with 60s coordinate cache for Zomato/Rapido-grade speed & reliability)
 const reverseGeoCache = new Map();
 app.get('/api/reverse-geocode', async (req, res) => {
@@ -8487,6 +8526,28 @@ app.get('/api/reverse-geocode', async (req, res) => {
   const cached = reverseGeoCache.get(cacheKey);
   if (cached && (Date.now() - cached.ts) < 60000) {
     return res.json(cached.payload);
+  }
+
+  // 1. Try Mapbox Geocoding v6 (server-side token from .env)
+  const mapboxToken = process.env.MAPBOX_ACCESS_TOKEN || '';
+  if (mapboxToken) {
+    try {
+      const mRes = await fetch(
+        `https://api.mapbox.com/search/geocode/v6/reverse?longitude=${encodeURIComponent(lng)}&latitude=${encodeURIComponent(lat)}&language=en&access_token=${encodeURIComponent(mapboxToken)}`
+      );
+      if (mRes.ok) {
+        const mData = await mRes.json();
+        const feat = Array.isArray(mData?.features) ? mData.features[0] : null;
+        const converted = mapboxFeatureToGoogleResult(feat, Number(lat), Number(lng));
+        if (converted && converted.formatted_address) {
+          const payload = { success: true, result: converted, provider: 'mapbox' };
+          reverseGeoCache.set(cacheKey, { ts: Date.now(), payload });
+          return res.json(payload);
+        }
+      }
+    } catch (mErr) {
+      console.warn('Server Mapbox reverse-geocode error:', mErr.message);
+    }
   }
 
   const key = process.env.GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY || '';
@@ -8577,6 +8638,27 @@ app.get('/api/geocode', async (req, res) => {
   if (!queryParam) {
     return res.status(400).json({ success: false, message: 'query parameter required' });
   }
+
+  // 1. Try Mapbox Geocoding v6 Forward (server-side token from .env)
+  const mapboxToken = process.env.MAPBOX_ACCESS_TOKEN || '';
+  if (mapboxToken) {
+    try {
+      const mRes = await fetch(
+        `https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(queryParam)}&country=in&limit=1&language=en&access_token=${encodeURIComponent(mapboxToken)}`
+      );
+      if (mRes.ok) {
+        const mData = await mRes.json();
+        const feat = Array.isArray(mData?.features) ? mData.features[0] : null;
+        const converted = mapboxFeatureToGoogleResult(feat, 17.385, 78.4867);
+        if (converted) {
+          return res.json({ success: true, result: converted, provider: 'mapbox' });
+        }
+      }
+    } catch (mErr) {
+      console.warn('Server Mapbox geocode error:', mErr.message);
+    }
+  }
+
   const key = process.env.GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY || '';
   if (key) {
     try {
@@ -8588,6 +8670,22 @@ app.get('/api/geocode', async (req, res) => {
     } catch (err) {
       console.warn('Server geocode error:', err.message);
     }
+  }
+
+  // 3. OpenStreetMap Nominatim Fallback
+  try {
+    const nRes = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(queryParam)}&limit=1&addressdetails=1`,
+      { headers: { 'User-Agent': 'InstaToken-Healthcare/1.0', 'Accept-Language': 'en' } }
+    );
+    if (nRes.ok) {
+      const nData = await nRes.json();
+      if (Array.isArray(nData) && nData.length > 0) {
+        return res.json({ success: true, nominatim: nData[0] });
+      }
+    }
+  } catch (nErr) {
+    console.warn('Server Nominatim geocode error:', nErr.message);
   }
   res.json({ success: false });
 });
