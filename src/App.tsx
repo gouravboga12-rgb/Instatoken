@@ -578,7 +578,10 @@ const AppContent: React.FC = () => {
 
       {/* Bottom Navigation Menu (visible on mobile & tablet for all patient pages) */}
       {showBottomNav && (
-        <div className="lg:hidden fixed bottom-0 left-0 w-full bg-white/95 backdrop-blur-md border-t border-slate-100 flex items-center justify-around py-2.5 z-40 shadow-lg">
+        <div
+          className="lg:hidden fixed bottom-0 left-0 w-full bg-white/95 backdrop-blur-md border-t border-slate-100 flex items-center justify-around pt-2.5 z-40 shadow-lg"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+        >
           <button 
             onClick={() => navigate('/')}
             className={`flex flex-col items-center gap-0.5 cursor-pointer transition-colors ${
