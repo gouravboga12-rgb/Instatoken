@@ -9,7 +9,7 @@
     "scheme": "instatoken",
     "splash": {
       "image": "./assets/splash-icon.png",
-      "backgroundColor": "#004fe9",
+      "backgroundColor": "#012fda",
       "resizeMode": "contain"
     },
     "android": {
