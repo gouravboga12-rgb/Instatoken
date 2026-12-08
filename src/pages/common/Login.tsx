@@ -45,7 +45,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<'login' | 'signup'>('login');
-  const [step, setStep] = useState<'form' | 'otp' | 'google_details'>('form');
+  const [step, setStep] = useState<'form' | 'otp' | 'google_details' | 'otp_details'>('form');
 
   // Form fields
   const [phone, setPhone] = useState('');
@@ -296,14 +296,45 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
 
       if (res.needName) {
         setMode('signup');
-        setStep('form');
-        setError('Please enter your full name to complete registration.');
+        setStep('otp_details');
+        setError('');
         return;
       }
 
       completeAuthSuccess('otp');
     } catch (err: any) {
-      setError(err?.message || 'Invalid OTP code. Please check and try again.');
+      const msg = err?.message || '';
+      if (msg.toLowerCase().includes('no registered account') || msg.toLowerCase().includes('not registered')) {
+        setMode('signup');
+        setStep('otp_details');
+        setError('');
+        return;
+      }
+      setError(msg || 'Invalid OTP code. Please check and try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCompleteOtpRegistration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!name.trim()) {
+      setError('Please enter your full name to complete registration.');
+      return;
+    }
+    const code = otpDigits.join('').trim();
+    const clean10 = normalizePhoneInput(phone);
+    setLoading(true);
+    try {
+      const res = await loginWithPhoneOtp(clean10, code, name.trim(), email.trim(), 'signup', avatarUrl || undefined);
+      if (res.needName) {
+        setError('Please enter your full name to complete registration.');
+        return;
+      }
+      completeAuthSuccess('otp');
+    } catch (err: any) {
+      setError(err?.message || 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -725,7 +756,48 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
       {step === 'otp' && renderOtpVerificationForm()}
       {step === 'google_details' && renderGoogleDetailsForm()}
 
-      {step !== 'google_details' && (
+      {step === 'otp_details' && (
+        <form onSubmit={handleCompleteOtpRegistration} className="space-y-4">
+          <div className="bg-blue-50/70 border border-blue-100 rounded-xl px-3.5 py-2.5 text-xs text-[#0c56db] font-medium">
+            OTP verified for +91 {normalizePhoneInput(phone)}. Enter your name to complete registration.
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+              Full Name *
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Enter your full name"
+              required
+              autoFocus
+              className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0c56db] focus:ring-2 focus:ring-blue-100 outline-none text-sm font-medium text-slate-800"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+              Email (Optional)
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0c56db] focus:ring-2 focus:ring-blue-100 outline-none text-sm font-medium text-slate-800"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-3.5 rounded-xl bg-[#0c56db] hover:bg-[#0946b3] text-white font-bold text-sm shadow-md shadow-blue-500/20 transition-all disabled:opacity-60"
+          >
+            {loading ? 'Creating Account...' : 'Complete Registration'}
+          </button>
+        </form>
+      )}
+
+      {step !== 'google_details' && step !== 'otp_details' && (
         <>
           <div className="relative flex py-3 items-center">
             <div className="flex-grow border-t border-slate-200" />
@@ -1005,15 +1077,11 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
 
           {/* Centered Logo Emblem + Wordmark */}
           <div className="relative z-10 flex flex-col items-center text-center mb-4">
-            <svg className="w-16 h-14 drop-shadow-sm mb-1" viewBox="0 0 120 96" fill="none">
-              {/* Swirling healthcare lotus petals */}
-              <path d="M60 12C48 12 41 24 52 33C42 25 27 31 31 44C21 43 16 56 26 63C22 75 34 83 45 76C50 86 64 87 71 76C82 83 94 75 90 63C100 56 95 43 85 44C89 31 74 25 64 33C75 24 68 12 60 12Z" fill="rgba(255,255,255,0.22)" />
-              <path d="M60 8C51 11 49 23 58 29C47 21 31 24 31 38C20 38 14 51 25 59C19 71 31 82 43 74C47 86 62 89 71 78C83 84 97 73 91 59C102 51 96 38 85 38C85 24 69 21 58 29C67 23 65 11 60 8Z" fill="#FFFFFF" />
-              {/* Center blue aperture + medical plus cutout */}
-              <circle cx="60" cy="49" r="16" fill="#0647c6" />
-              <path d="M60 39V59M50 49H70" stroke="#FFFFFF" strokeWidth="5.5" strokeLinecap="round" />
-              <path d="M44 50C52 44 68 44 76 50" stroke="#0647c6" strokeWidth="2" strokeLinecap="round" />
-            </svg>
+            <img
+              src="/instatoken-logo.png"
+              alt="InstaToken"
+              className="w-16 h-16 object-contain drop-shadow-sm mb-1"
+            />
             <h1 className="text-[30px] font-black text-white tracking-tight leading-none font-heading">
               InstaToken
             </h1>
