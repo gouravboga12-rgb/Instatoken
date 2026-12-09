@@ -92,14 +92,6 @@
           }
         }
       ],
-      [
-        "expo-splash-screen",
-        {
-          "image": "./assets/splash-icon.png",
-          "backgroundColor": "#004fe9",
-          "imageWidth": 280
-        }
-      ],
       "./plugins/withUpiQueries"
     ],
     "extra": {
