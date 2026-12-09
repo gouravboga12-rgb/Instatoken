@@ -155,14 +155,11 @@ export const HospitalDashboard: React.FC = () => {
         {/* Action Buttons */}
         <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap w-full md:w-auto">
           <button
-            onClick={() => {
-              setGeneratedSlip(null);
-              setShowWalkInModal(true);
-            }}
+            onClick={() => navigate('/hospital/tokens/add')}
             className="flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2 sm:py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm shadow-blue-500/20 cursor-pointer border-none transition-all active:scale-95"
           >
             <UserPlus size={15} />
-            <span>+ Walk-in Token</span>
+            <span>+ Add Token</span>
           </button>
 
           <button

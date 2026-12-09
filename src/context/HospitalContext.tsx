@@ -1713,9 +1713,23 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const hospitalLogout = () => {
     setHospitalUser(null);
     setAuthToken('');
+    setDoctors([]);
+    setStaff([]);
+    setDepartments([]);
+    setTokens([]);
     localStorage.removeItem('insta_hospital_auth_token');
     localStorage.removeItem('insta_hospital_user');
     localStorage.removeItem('insta_current_hospital_id');
+    // Clear cached per-hospital doctors so a new registration on this device starts clean
+    try {
+      Object.keys(localStorage).forEach(k => {
+        if (k.startsWith('insta_hospital_doctors_') || k.startsWith('insta_hospital_staff_')) {
+          localStorage.removeItem(k);
+        }
+      });
+    } catch (e) {
+      // ignore
+    }
     setActiveSection('dashboard');
     if (typeof window !== 'undefined' && (window as any).ReactNativeWebView) {
       try {
