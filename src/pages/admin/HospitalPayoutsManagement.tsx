@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Banknote, CheckCircle2, Clock, Copy,
+  Banknote, Calendar, CheckCircle2, Clock, Copy,
   RefreshCw, Search, Send, X, AlertCircle
 } from 'lucide-react';
 
@@ -48,6 +48,71 @@ export const HospitalPayoutsManagement: React.FC = () => {
   const [statementSettlements, setStatementSettlements] = useState<any[]>([]);
   const [statementLoading, setStatementLoading] = useState(false);
   const [statementSummary, setStatementSummary] = useState<any>(null);
+  const [statementDateFilter, setStatementDateFilter] = useState<'all' | 'today' | 'yesterday' | 'week' | 'custom'>('all');
+  const [statementFromDate, setStatementFromDate] = useState('');
+  const [statementToDate, setStatementToDate] = useState('');
+
+  const toISTDateKey = (raw?: string | null): string => {
+    if (!raw) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    const d = new Date(raw);
+    if (isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+  };
+
+  const formatISTDateLabel = (raw?: string | null): string => {
+    const key = toISTDateKey(raw);
+    if (!key) return '—';
+    const d = new Date(`${key}T12:00:00+05:30`);
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    }).format(d);
+  };
+
+  const formatISTTimeLabel = (t: any): string => {
+    if (t.time) return `${t.time} IST`;
+    if (t.createdAt) {
+      const d = new Date(t.createdAt);
+      if (!isNaN(d.getTime())) {
+        return `${new Intl.DateTimeFormat('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true
+        }).format(d)} IST`;
+      }
+    }
+    return '—';
+  };
+
+  const todayISTKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const yesterdayISTKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(Date.now() - 86400000));
+  const weekAgoISTKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(Date.now() - 6 * 86400000));
+
+  const matchesStatementDate = (raw?: string | null): boolean => {
+    if (statementDateFilter === 'all') return true;
+    const key = toISTDateKey(raw);
+    if (!key) return false;
+    if (statementDateFilter === 'today') return key === todayISTKey;
+    if (statementDateFilter === 'yesterday') return key === yesterdayISTKey;
+    if (statementDateFilter === 'week') return key >= weekAgoISTKey && key <= todayISTKey;
+    if (statementDateFilter === 'custom') {
+      if (statementFromDate && key < statementFromDate) return false;
+      if (statementToDate && key > statementToDate) return false;
+      return true;
+    }
+    return true;
+  };
+
+  const filteredStatementTokens = statementTokens.filter(t =>
+    matchesStatementDate(t.bookingDate || t.createdAt)
+  );
+  const filteredStatementSettlements = statementSettlements.filter(s =>
+    matchesStatementDate(s.created_at || s.createdAt)
+  );
 
   // Unsettled tokens for Settle Modal
   const [unsettledTokensForSettle, setUnsettledTokensForSettle] = useState<any[]>([]);
@@ -790,10 +855,13 @@ export const HospitalPayoutsManagement: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-black text-white">{statementTarget.name} — Financial Statement</h3>
-                <p className="text-xs text-slate-400">Audit trail of advance patient tokens & past settlement disbursements</p>
+                <p className="text-xs text-slate-400">Audit trail of advance patient tokens & past settlement disbursements (IST)</p>
               </div>
               <button
-                onClick={() => setStatementTarget(null)}
+                onClick={() => {
+                  setStatementTarget(null);
+                  setStatementDateFilter('all');
+                }}
                 className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 cursor-pointer border-none bg-transparent"
               >
                 <X size={18} />
@@ -826,26 +894,79 @@ export const HospitalPayoutsManagement: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[10px] uppercase font-bold">Online Consultations</span>
-                    <strong className="text-blue-400 font-black text-sm">{statementSummary?.fullOnlineCount ?? statementTokens.filter(t => t.isFullOnline).length} / {statementTokens.length}</strong>
+                    <strong className="text-blue-400 font-black text-sm">
+                      {statementDateFilter === 'all'
+                        ? (statementSummary?.fullOnlineCount ?? statementTokens.filter(t => t.isFullOnline).length)
+                        : filteredStatementTokens.filter(t => t.isFullOnline).length} / {filteredStatementTokens.length}
+                    </strong>
                     <span className="text-[10px] text-slate-500 block mt-0.5">Online vs Total tokens</span>
                   </div>
                 </div>
 
+                {/* IST Date-Wise Filter Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-800/50 border border-slate-800 rounded-2xl p-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1 mr-1">
+                      <Calendar size={12} className="text-blue-400" /> IST Date Filter:
+                    </span>
+                    {([
+                      { id: 'all', label: 'All Dates' },
+                      { id: 'today', label: 'Today' },
+                      { id: 'yesterday', label: 'Yesterday' },
+                      { id: 'week', label: 'Last 7 Days' },
+                      { id: 'custom', label: 'Custom Range' }
+                    ] as const).map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setStatementDateFilter(opt.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border transition-colors ${
+                          statementDateFilter === opt.id
+                            ? 'bg-blue-600 text-white border-blue-500'
+                            : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {statementDateFilter === 'custom' && (
+                    <div className="flex items-center gap-1.5 text-[11px]">
+                      <input
+                        type="date"
+                        value={statementFromDate}
+                        onChange={e => setStatementFromDate(e.target.value)}
+                        className="px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-white text-[11px]"
+                      />
+                      <span className="text-slate-500">to</span>
+                      <input
+                        type="date"
+                        value={statementToDate}
+                        onChange={e => setStatementToDate(e.target.value)}
+                        className="px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-white text-[11px]"
+                      />
+                    </div>
+                  )}
+                </div>
+
                 {/* Past Settlements Log */}
                 <div>
-                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-2">Past Payout Disbursements ({statementSettlements.length})</h4>
-                  {statementSettlements.length === 0 ? (
-                    <p className="text-xs text-slate-500 italic p-3 bg-slate-800/40 rounded-xl">No payouts disbursed yet.</p>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-2">Past Payout Disbursements ({filteredStatementSettlements.length})</h4>
+                  {filteredStatementSettlements.length === 0 ? (
+                    <p className="text-xs text-slate-500 italic p-3 bg-slate-800/40 rounded-xl">No payouts disbursed in this date range.</p>
                   ) : (
                     <div className="space-y-2">
-                      {statementSettlements.map((s: any) => (
+                      {filteredStatementSettlements.map((s: any) => (
                         <div key={s.id} className="p-3 bg-emerald-950/30 border border-emerald-500/30 rounded-xl flex items-center justify-between text-xs">
                           <div>
                             <div className="font-black text-emerald-300">₹{Number(s.payout_amount).toLocaleString('en-IN')}</div>
                             <div className="text-[11px] text-slate-400 mt-0.5">
                               {s.payment_method} · UTR / Ref: <span className="font-mono text-white font-bold">{s.utr_reference}</span>
                             </div>
-                            <div className="text-[10px] text-slate-500">{s.created_at_ist} {s.settled_by_admin ? `· by ${s.settled_by_admin}` : ''}</div>
+                            <div className="text-[10px] text-slate-500">
+                              {s.created_at_ist ? `${s.created_at_ist} IST` : formatISTDateLabel(s.created_at)} {s.settled_by_admin ? `· by ${s.settled_by_admin}` : ''}
+                            </div>
                           </div>
                           <span className="bg-emerald-500/20 text-emerald-400 text-[10px] font-bold px-2.5 py-1 rounded-full border border-emerald-500/30">
                             Settled ✓
@@ -860,21 +981,22 @@ export const HospitalPayoutsManagement: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">
-                      Patient Token Transactions ({statementTokens.length})
+                      Patient Token Transactions ({filteredStatementTokens.length})
                     </h4>
                     <span className="text-[10px] text-slate-500 font-medium">
-                      Segregated: Full Online vs Counter / Desk
+                      Segregated: Full Online vs Counter / Desk · All times in IST
                     </span>
                   </div>
 
-                  {statementTokens.length === 0 ? (
-                    <p className="text-xs text-slate-500 italic p-3 bg-slate-800/40 rounded-xl">No tokens recorded for this hospital.</p>
+                  {filteredStatementTokens.length === 0 ? (
+                    <p className="text-xs text-slate-500 italic p-3 bg-slate-800/40 rounded-xl">No tokens recorded for this date filter.</p>
                   ) : (
                     <div className="overflow-x-auto border border-slate-800 rounded-xl">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-slate-950 text-[10px] uppercase text-slate-400">
                           <tr>
                             <th className="py-2.5 px-3">Token #</th>
+                            <th className="py-2.5 px-3">Date & Time (IST)</th>
                             <th className="py-2.5 px-3">Patient</th>
                             <th className="py-2.5 px-3">Doctor</th>
                             <th className="py-2.5 px-3">Payment Mode</th>
@@ -885,13 +1007,17 @@ export const HospitalPayoutsManagement: React.FC = () => {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-800">
-                          {statementTokens.map((t: any) => {
+                          {filteredStatementTokens.map((t: any) => {
                             const isOnline = Boolean(t.isFullOnline || t.collectionMode === 'full_online');
                             const isSettled = t.settlementStatus === 'settled' || t.paymentCollection?.settlementStatus === 'settled';
 
                             return (
                               <tr key={t.id} className="hover:bg-slate-800/30">
                                 <td className="py-2 px-3 font-mono font-bold text-white">#{t.tokenNo || t.tokenNumber}</td>
+                                <td className="py-2 px-3 whitespace-nowrap">
+                                  <div className="font-bold text-slate-200">{formatISTDateLabel(t.bookingDate || t.createdAt)}</div>
+                                  <div className="text-[10px] text-slate-400 font-mono">{formatISTTimeLabel(t)}</div>
+                                </td>
                                 <td className="py-2 px-3">
                                   <div className="font-medium text-slate-200">{t.patientName}</div>
                                   {t.patientPhone && <div className="text-[10px] text-slate-400 font-mono">{t.patientPhone}</div>}

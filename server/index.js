@@ -7670,6 +7670,10 @@ app.get('/api/admin/hospital-settlements/:hospitalId/statement', async (req, res
           const d = row.data || {};
           const isOnline = isFullOnlineToken({ ...row, data: d });
           const docFee = getDoctorFee({ ...row, data: d });
+          const rawDate = d.bookingDate || row.token_date || row.created_at;
+          const istDate = rawDate
+            ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(rawDate))
+            : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
           allTokens.push({
             id: row.id,
             tokenNo: row.token_number || d.tokenNo || d.tokenNumber || 1,
@@ -7681,7 +7685,9 @@ app.get('/api/admin/hospital-settlements/:hospitalId/statement', async (req, res
             status: row.status,
             consultationFee: docFee,
             totalFee: Number(d.totalFee || 0),
-            bookingDate: d.bookingDate || row.token_date || (row.created_at ? new Date(row.created_at).toISOString().split('T')[0] : 'Today'),
+            bookingDate: istDate,
+            time: d.time || '',
+            createdAt: row.created_at || d.createdAt || null,
             collectionMode: isOnline ? 'full_online' : 'counter',
             isFullOnline: isOnline,
             netDueToHospital: isOnline ? docFee : 0,
@@ -7704,6 +7710,10 @@ app.get('/api/admin/hospital-settlements/:hospitalId/statement', async (req, res
       seenIds.add(t.id);
       const isOnline = isFullOnlineToken(t);
       const docFee = getDoctorFee(t);
+      const rawDate = t.bookingDate || t.date || t.createdAt;
+      const istDate = rawDate
+        ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(rawDate))
+        : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
       allTokens.push({
         id: t.id,
         tokenNo: t.tokenNo || t.tokenNumber || 1,
@@ -7715,7 +7725,9 @@ app.get('/api/admin/hospital-settlements/:hospitalId/statement', async (req, res
         status: t.status,
         consultationFee: docFee,
         totalFee: Number(t.totalFee || 0),
-        bookingDate: t.bookingDate || 'Today',
+        bookingDate: istDate,
+        time: t.time || '',
+        createdAt: t.createdAt || null,
         collectionMode: isOnline ? 'full_online' : 'counter',
         isFullOnline: isOnline,
         netDueToHospital: isOnline ? docFee : 0,
