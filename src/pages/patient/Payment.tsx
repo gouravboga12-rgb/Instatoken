@@ -181,7 +181,7 @@ export const Payment: React.FC = () => {
   const { fee, patientDetails, hospitalId, doctorId, date, time, redirectUrl } = state;
   const isFullOnlineBooking = Boolean((state as any).isFullOnline || (state as any).collectionMode === 'full_online');
   const docFee = Number(fee) || 0;
-  const tokenFee = (state as any).tokenBaseFee || (patientDetails as any)?.tokenBaseFee || state.platformFee || patientDetails?.platformFee || Math.max(10, Math.round((docFee || 500) * 0.05));
+  const tokenFee = (state as any).tokenBaseFee || (patientDetails as any)?.tokenBaseFee || state.platformFee || patientDetails?.platformFee || Math.max(1, Math.round((docFee || 500) * 0.05));
   
   // Unified 3% Payment Gateway Engine (Base Amount + 3% Gateway Fee)
   const onlineBase = isFullOnlineBooking ? (docFee + tokenFee) : tokenFee;

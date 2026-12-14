@@ -2499,7 +2499,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ? (patientDetails as any).tokenFee
       : ((patientDetails as any).tokenBaseFee !== undefined
         ? (patientDetails as any).tokenBaseFee
-        : Math.max(10, Math.round(baseConsultation * (platformFeePercent / 100))));
+        : Math.max(1, Math.round(baseConsultation * (platformFeePercent / 100))));
     const onlineBase = isFullOnline ? (baseConsultation + tokenFee) : tokenFee;
     const gatewayFee = patientDetails.gatewayFee !== undefined
       ? patientDetails.gatewayFee

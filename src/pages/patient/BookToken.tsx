@@ -656,7 +656,7 @@ export const BookToken: React.FC = () => {
     const effectivePaymentMode = livePaymentMode || hospital?.payment_mode || (hospital as any)?.paymentMode || 'token_only';
     const isFullOnline = effectivePaymentMode === 'full_online';
     const docFee = doctor.consultationFee || 500;
-    const tokenFee = Math.max(10, Math.round(docFee * ((platformFeePercent || 5) / 100)));
+    const tokenFee = Math.max(1, Math.round(docFee * ((platformFeePercent || 5) / 100)));
     
     // Unified 3% Payment Gateway Engine (Base Amount + 3% Gateway Fee)
     const onlineBase = isFullOnline ? (docFee + tokenFee) : tokenFee;
@@ -1359,7 +1359,7 @@ export const BookToken: React.FC = () => {
             const effectivePaymentMode = livePaymentMode || hospital?.payment_mode || (hospital as any)?.paymentMode || 'token_only';
     const isFullOnline = effectivePaymentMode === 'full_online';
             const docFee = doctor.consultationFee || 500;
-            const tokenFee = Math.max(10, Math.round(docFee * ((platformFeePercent || 5) / 100)));
+            const tokenFee = Math.max(1, Math.round(docFee * ((platformFeePercent || 5) / 100)));
             const onlineBase = isFullOnline ? (docFee + tokenFee) : tokenFee;
             const platformFee = parseFloat((onlineBase * 0.03).toFixed(2));
             const totalPayable = parseFloat((onlineBase + platformFee).toFixed(2));

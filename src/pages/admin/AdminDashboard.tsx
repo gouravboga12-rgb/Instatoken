@@ -221,7 +221,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
     const platVal = Number(a?.platformFee);
     const gwVal = Number(a?.gatewayFee);
     if (platVal > 0 && platVal !== gwVal) return platVal;
-    return Math.max(10, Math.round(fee * (feePercent / 100)));
+    return Math.max(1, Math.round(fee * (feePercent / 100)));
   };
 
   const isAppointmentFullOnline = (a: any): boolean => {
