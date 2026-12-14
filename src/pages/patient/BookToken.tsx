@@ -93,10 +93,14 @@ export const BookToken: React.FC = () => {
     return unsubscribe;
   }, []);
 
-  // Fetch real-time payment mode directly from backend on mount and sync changes
+  // Fetch real-time payment mode & admin platform fee directly from backend on mount and sync changes
   const [liveTokenMode, setLiveTokenMode] = useState<'method1' | 'method2'>(
     ((hospital as any)?.token_mode || (hospital as any)?.tokenMode) === 'method2' ? 'method2' : 'method1'
   );
+  const [livePlatformFeePercent, setLivePlatformFeePercent] = useState<number>(platformFeePercent || 5);
+  useEffect(() => {
+    setLivePlatformFeePercent(platformFeePercent || 5);
+  }, [platformFeePercent]);
   useEffect(() => {
     if (!hospitalId) return;
     let isMounted = true;
@@ -108,6 +112,14 @@ export const BookToken: React.FC = () => {
           if (data.token_mode === 'method1' || data.token_mode === 'method2') {
             setLiveTokenMode(data.token_mode);
           }
+        }
+      })
+      .catch(() => {});
+    fetch('/api/admin/settings')
+      .then(res => res.json())
+      .then(data => {
+        if (isMounted && data.success && data.settings?.platformFeePercent !== undefined) {
+          setLivePlatformFeePercent(Number(data.settings.platformFeePercent));
         }
       })
       .catch(() => {});
@@ -656,7 +668,7 @@ export const BookToken: React.FC = () => {
     const effectivePaymentMode = livePaymentMode || hospital?.payment_mode || (hospital as any)?.paymentMode || 'token_only';
     const isFullOnline = effectivePaymentMode === 'full_online';
     const docFee = doctor.consultationFee || 500;
-    const tokenFee = Math.max(1, Math.round(docFee * ((platformFeePercent || 5) / 100)));
+    const tokenFee = Math.max(1, Math.round(docFee * ((livePlatformFeePercent || 5) / 100)));
     
     // Unified 3% Payment Gateway Engine (Base Amount + 3% Gateway Fee)
     const onlineBase = isFullOnline ? (docFee + tokenFee) : tokenFee;
@@ -1359,7 +1371,7 @@ export const BookToken: React.FC = () => {
             const effectivePaymentMode = livePaymentMode || hospital?.payment_mode || (hospital as any)?.paymentMode || 'token_only';
     const isFullOnline = effectivePaymentMode === 'full_online';
             const docFee = doctor.consultationFee || 500;
-            const tokenFee = Math.max(1, Math.round(docFee * ((platformFeePercent || 5) / 100)));
+            const tokenFee = Math.max(1, Math.round(docFee * ((livePlatformFeePercent || 5) / 100)));
             const onlineBase = isFullOnline ? (docFee + tokenFee) : tokenFee;
             const platformFee = parseFloat((onlineBase * 0.03).toFixed(2));
             const totalPayable = parseFloat((onlineBase + platformFee).toFixed(2));

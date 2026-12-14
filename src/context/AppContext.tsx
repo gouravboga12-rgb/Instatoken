@@ -830,6 +830,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setPlatformFeePercent = async (percent: number) => {
     const val = Math.max(1, Math.min(50, percent));
     setPlatformFeePercentState(val);
+    try { localStorage.setItem('insta_platform_fee_percent', String(val)); } catch {}
     try {
       await fetch('/api/admin/settings', {
         method: 'POST',
@@ -1067,7 +1068,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .then(res => res.json())
       .then(data => {
         if (data.success && data.settings?.platformFeePercent) {
-          setPlatformFeePercentState(Number(data.settings.platformFeePercent));
+          const val = Number(data.settings.platformFeePercent);
+          setPlatformFeePercentState(val);
+          try { localStorage.setItem('insta_platform_fee_percent', String(val)); } catch {}
         }
       })
       .catch(err => console.warn('Failed to fetch admin settings from server:', err));
@@ -1325,7 +1328,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       } else if (event.type === 'PLATFORM_FEE_UPDATED') {
         if (event.data?.platformFeePercent) {
-          setPlatformFeePercentState(Number(event.data.platformFeePercent));
+          const val = Number(event.data.platformFeePercent);
+          setPlatformFeePercentState(val);
+          try { localStorage.setItem('insta_platform_fee_percent', String(val)); } catch {}
         }
 
       } else if (event.type === 'HOSPITAL_TOKEN_CALLED') {

@@ -6842,6 +6842,7 @@ app.post('/api/admin/settings', async (req, res) => {
     store.settings.platformFeePercent = Number(platformFeePercent);
   }
   await saveUnifiedStore(store);
+  io.emit('platform_fee_updated', { platformFeePercent: store.settings.platformFeePercent });
   res.json({ success: true, settings: store.settings });
 });
 
