@@ -4,8 +4,8 @@ import { useHospital } from '../../context/HospitalContext';
 import type { TokenRecord } from '../../context/HospitalContext';
 import {
   CheckCircle, Clock, Play,
-  XCircle, Search,
-  Printer, Eye, Phone, Wifi, WifiOff,
+  Search,
+  Printer, Phone, Wifi, WifiOff,
   Volume2, Sparkles, UserX,
   Wallet, MapPin, AlertTriangle, CheckCircle2, X
 } from 'lucide-react';
@@ -343,6 +343,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
 
   const handleMarkVisitedSingle = async (tok: TokenRecord) => {
     void handleShiftSession;
+    void handleCancelToken;
     const tokLabel = tok.tokenNo ? `Token #${tok.tokenNo}` : tok.patientName;
     const ok = await confirm({
       title: 'Mark Token as Visited?',
@@ -497,11 +498,10 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
           <button
             type="button"
             onClick={() => setSelectedSessionFilter('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition-all flex items-center gap-1.5 shrink-0 border-none ${
-              selectedSessionFilter === 'all'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-200/70'
-            }`}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition-all flex items-center gap-1.5 shrink-0 border-none ${selectedSessionFilter === 'all'
+              ? 'bg-blue-600 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-200/70'
+              }`}
           >
             <span>All Shifts</span>
             <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${selectedSessionFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
@@ -521,22 +521,20 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                 key={sess.id}
                 type="button"
                 onClick={() => setSelectedSessionFilter(sKey)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition-all flex items-center gap-1.5 shrink-0 border-none ${
-                  isSelected
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : isCurrentNow
-                      ? 'bg-emerald-100/80 text-emerald-800 font-black'
-                      : 'text-slate-600 hover:bg-slate-200/70'
-                }`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition-all flex items-center gap-1.5 shrink-0 border-none ${isSelected
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : isCurrentNow
+                    ? 'bg-emerald-100/80 text-emerald-800 font-black'
+                    : 'text-slate-600 hover:bg-slate-200/70'
+                  }`}
               >
                 <span>{icon}</span>
                 <span>{sess.name}</span>
                 {isCurrentNow && !isSelected && (
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 )}
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
-                  isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                }`}>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                  }`}>
                   {sStat.waiting}
                 </span>
               </button>
@@ -769,11 +767,10 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
             <button
               type="button"
               onClick={() => setStatusTab('all')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all ${
-                statusTab === 'all'
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all ${statusTab === 'all'
+                ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
             >
               All ({totalSessionDoctorTokens.length})
             </button>
@@ -782,16 +779,14 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
               <button
                 type="button"
                 onClick={() => setStatusTab('pending_assignment')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all flex items-center gap-1.5 ${
-                  statusTab === 'pending_assignment'
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                    : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-                }`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all flex items-center gap-1.5 ${statusTab === 'pending_assignment'
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                  : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                  }`}
               >
                 <span>Pending #</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  statusTab === 'pending_assignment' ? 'bg-white/20 text-white' : 'bg-indigo-200 text-indigo-800'
-                }`}>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${statusTab === 'pending_assignment' ? 'bg-white/20 text-white' : 'bg-indigo-200 text-indigo-800'
+                  }`}>
                   {pendingAssignmentTokens.length}
                 </span>
               </button>
@@ -800,16 +795,14 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
             <button
               type="button"
               onClick={() => setStatusTab('active')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all flex items-center gap-1.5 ${
-                statusTab === 'active'
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all flex items-center gap-1.5 ${statusTab === 'active'
+                ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
             >
               <span>Waiting / Cabin</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                statusTab === 'active' ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-700'
-              }`}>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${statusTab === 'active' ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-700'
+                }`}>
                 {activeQueue.length}
               </span>
             </button>
@@ -817,16 +810,14 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
             <button
               type="button"
               onClick={() => setStatusTab('not-visited')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all flex items-center gap-1.5 ${
-                statusTab === 'not-visited'
-                  ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all flex items-center gap-1.5 ${statusTab === 'not-visited'
+                ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
             >
               <span>On-Hold</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                statusTab === 'not-visited' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-700'
-              }`}>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${statusTab === 'not-visited' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-700'
+                }`}>
                 {onHoldToday.length}
               </span>
             </button>
@@ -834,16 +825,14 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
             <button
               type="button"
               onClick={() => setStatusTab('completed')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all flex items-center gap-1.5 ${
-                statusTab === 'completed'
-                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all flex items-center gap-1.5 ${statusTab === 'completed'
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
             >
               <span>Visited</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                statusTab === 'completed' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700'
-              }`}>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${statusTab === 'completed' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700'
+                }`}>
                 {completedToday.length}
               </span>
             </button>
@@ -851,16 +840,14 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
             <button
               type="button"
               onClick={() => setStatusTab('cancelled')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all flex items-center gap-1.5 ${
-                statusTab === 'cancelled'
-                  ? 'bg-red-600 text-white border-red-600 shadow-xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer border transition-all flex items-center gap-1.5 ${statusTab === 'cancelled'
+                ? 'bg-red-600 text-white border-red-600 shadow-xs'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
             >
               <span>Cancelled</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                statusTab === 'cancelled' ? 'bg-white/20 text-white' : 'bg-red-100 text-red-700'
-              }`}>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${statusTab === 'cancelled' ? 'bg-white/20 text-white' : 'bg-red-100 text-red-700'
+                }`}>
                 {cancelledToday.length}
               </span>
             </button>
@@ -898,11 +885,10 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                     setCustomDate(todayStr);
                   }
                 }}
-                className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer border transition-all ${
-                  dateFilter === opt.key
-                    ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                }`}
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer border transition-all ${dateFilter === opt.key
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
               >
                 {opt.label}
               </button>
@@ -971,15 +957,14 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                           Pending #
                         </span>
                       ) : (
-                        <span className={`inline-flex items-center justify-center w-9 h-9 rounded-xl font-black text-sm shrink-0 ${
-                          isCurrent
-                            ? 'bg-blue-600 text-white shadow-xs'
-                            : isCompleted
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : isOnHold
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-slate-100 text-slate-800'
-                        }`}>
+                        <span className={`inline-flex items-center justify-center w-9 h-9 rounded-xl font-black text-sm shrink-0 ${isCurrent
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : isCompleted
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : isOnHold
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-slate-100 text-slate-800'
+                          }`}>
                           #{tok.tokenNo}
                         </span>
                       )}
@@ -1030,7 +1015,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                               : tok.status === 'cancelled'
                                 ? 'bg-red-100 text-red-700'
                                 : 'bg-blue-50 text-blue-700'
-                    }`}>
+                      }`}>
                       {tok.status === 'checked-in' || tok.status === 'in-consultation'
                         ? '🩺 In Cabin'
                         : tok.status === 'calling'
@@ -1059,11 +1044,10 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                       className="inline-flex items-center gap-1 cursor-pointer border-none bg-transparent p-0 text-right"
                     >
                       <span className="font-black text-slate-800 text-xs">₹{tok.consultationFee}</span>
-                      <span className={`text-[9.5px] font-black px-1.5 py-0.5 rounded ${
-                        tok.paymentStatus === 'paid'
-                          ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
-                          : 'text-amber-700 bg-amber-50 border border-amber-300'
-                      }`}>
+                      <span className={`text-[9.5px] font-black px-1.5 py-0.5 rounded ${tok.paymentStatus === 'paid'
+                        ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                        : 'text-amber-700 bg-amber-50 border border-amber-300'
+                        }`}>
                         {tok.paymentStatus === 'paid' ? 'Paid' : 'Pending'}
                       </span>
                     </button>
@@ -1241,12 +1225,12 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                           </span>
                         ) : (
                           <span className={`inline-flex items-center justify-center w-8 h-8 rounded-xl font-black text-sm ${isCurrent
-                              ? 'bg-blue-600 text-white shadow-xs'
-                              : isCompleted
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : isOnHold
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-slate-100 text-slate-800'
+                            ? 'bg-blue-600 text-white shadow-xs'
+                            : isCompleted
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : isOnHold
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-slate-100 text-slate-800'
                             }`}>
                             #{tok.tokenNo}
                           </span>
@@ -1289,10 +1273,10 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-1.5">
                           <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${(tok.session || '').toLowerCase().includes('morn')
-                              ? 'bg-amber-50 text-amber-800 border-amber-200'
-                              : (tok.session || '').toLowerCase().includes('even')
-                                ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
-                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : (tok.session || '').toLowerCase().includes('even')
+                              ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                             }`}>
                             {(tok.session || '').toLowerCase().includes('morn') ? '🌅 ' : (tok.session || '').toLowerCase().includes('even') ? '🌙 ' : '☀️ '}
                             {tok.session ? tok.session.toUpperCase() : 'MORNING'}
@@ -1322,10 +1306,10 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                           title="Click to record or update payment status / method"
                         >
                           <span className={`text-[9.5px] font-black px-1.5 py-0.5 rounded flex items-center gap-1 transition-all group-hover:scale-102 ${tok.paymentStatus === 'paid'
-                              ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
-                              : isNotVisited
-                                ? 'text-amber-700 bg-amber-50 border border-amber-200'
-                                : 'text-amber-700 bg-amber-50 border border-amber-300 font-extrabold shadow-2xs'
+                            ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                            : isNotVisited
+                              ? 'text-amber-700 bg-amber-50 border border-amber-200'
+                              : 'text-amber-700 bg-amber-50 border border-amber-300 font-extrabold shadow-2xs'
                             }`}>
                             {tok.paymentStatus === 'paid' ? (
                               <>
@@ -1344,18 +1328,18 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
 
                       <td className="py-3.5 px-4">
                         <span className={`inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider ${tok.status === 'completed'
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : (tok.status === 'checked-in' || tok.status === 'in-consultation')
-                              ? 'bg-blue-600 text-white shadow-xs animate-pulse'
-                              : tok.status === 'calling'
-                                ? 'bg-amber-500 text-white animate-bounce'
-                                : tok.status === 'late-coming'
-                                  ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                                  : isNotVisited
-                                    ? 'bg-amber-100 text-amber-700'
-                                    : tok.status === 'cancelled'
-                                      ? 'bg-red-100 text-red-700'
-                                      : 'bg-blue-50 text-blue-700'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : (tok.status === 'checked-in' || tok.status === 'in-consultation')
+                            ? 'bg-blue-600 text-white shadow-xs animate-pulse'
+                            : tok.status === 'calling'
+                              ? 'bg-amber-500 text-white animate-bounce'
+                              : tok.status === 'late-coming'
+                                ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                                : isNotVisited
+                                  ? 'bg-amber-100 text-amber-700'
+                                  : tok.status === 'cancelled'
+                                    ? 'bg-red-100 text-red-700'
+                                    : 'bg-blue-50 text-blue-700'
                           }`}>
                           {tok.status === 'checked-in' || tok.status === 'in-consultation'
                             ? '🩺 In Cabin'
