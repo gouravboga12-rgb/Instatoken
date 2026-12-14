@@ -341,6 +341,20 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
     updateTokenStatus(id, 'late-coming');
   };
 
+  const handleMarkVisitedSingle = async (tok: TokenRecord) => {
+    const tokLabel = tok.tokenNo ? `Token #${tok.tokenNo}` : tok.patientName;
+    const ok = await confirm({
+      title: 'Mark Token as Visited?',
+      message: `Confirm that ${tokLabel} (${tok.patientName}) has completed their visit?`,
+      confirmText: 'Mark Visited',
+      cancelText: 'Cancel',
+      variant: 'info'
+    });
+    if (ok) {
+      await updateTokenStatus(tok.id, 'completed');
+    }
+  };
+
   const handleMarkUnvisitedSingle = async (id: string) => {
     const tok = doctorTokens.find(t => t.id === id);
     const tokLabel = tok ? `Token #${tok.tokenNo} (${tok.patientName})` : 'this token';
@@ -1120,6 +1134,12 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                           <Clock size={11} /> Hold
                         </button>
                         <button
+                          onClick={() => handleMarkVisitedSingle(tok)}
+                          className="px-2 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                        >
+                          <CheckCircle size={11} /> Visit
+                        </button>
+                        <button
                           onClick={() => handleMarkUnvisitedSingle(tok.id)}
                           className="px-2 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1"
                         >
@@ -1142,6 +1162,12 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                           <Volume2 size={11} /> Call
                         </button>
                         <button
+                          onClick={() => handleMarkVisitedSingle(tok)}
+                          className="px-2 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                        >
+                          <CheckCircle size={11} /> Visit
+                        </button>
+                        <button
                           onClick={() => handleMarkUnvisitedSingle(tok.id)}
                           className="px-2 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1"
                         >
@@ -1149,19 +1175,6 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                         </button>
                       </>
                     )}
-                    {!isCompleted && otherSessions.map(os => {
-                      const isExpired = isSessionExpiredInIST(os.endTime || os.name, tok.bookingDate || todayStr);
-                      if (isExpired) return null;
-                      return (
-                        <button
-                          key={os.id}
-                          onClick={() => handleShiftSession(tok, os.name)}
-                          className="px-2 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-[10.5px] font-bold cursor-pointer flex items-center gap-1"
-                        >
-                          <Clock size={11} /> Shift {os.name}
-                        </button>
-                      );
-                    })}
                     <button
                       onClick={() => setPrintToken(tok)}
                       className="p-1.5 bg-slate-100 text-slate-600 rounded-lg cursor-pointer border-none"

@@ -302,19 +302,39 @@ export const MyBookings: React.FC = () => {
                 (() => {
                   const key = `${appt.hospitalId}_${appt.doctorId}_${appt.date || new Date().toISOString().split('T')[0]}_${String(appt.session || '').toLowerCase()}`;
                   const liveCurrent = currentServingMap[key];
+                  const myNum = Number(appt.tokenNumber);
+                  const ahead = liveCurrent && myNum ? myNum - liveCurrent : null;
+                  const isNear = ahead !== null && ahead > 0 && ahead <= 3;
                   return (
-                    <div className="mt-2 inline-flex items-center gap-2 bg-white/95 border border-blue-200/80 rounded-xl px-2.5 py-1.5 shadow-2xs">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                      <span className="text-[11px] font-bold text-slate-600">
-                        Current Token:{' '}
-                        <strong className="text-emerald-700 font-black">
-                          {liveCurrent ? `#${liveCurrent}` : 'Waiting to start'}
-                        </strong>
-                      </span>
-                      <span className="text-slate-300">|</span>
-                      <span className="text-[11px] font-bold text-slate-600">
-                        My Token: <strong className="text-blue-700 font-black">#{appt.tokenNumber}</strong>
-                      </span>
+                    <div className="mt-2 space-y-1.5">
+                      {isNear && (
+                        <div className="bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 shadow-2xs">
+                          <div className="text-[11px] font-black text-amber-800 uppercase tracking-wide">
+                            🔔 Your Turn Is Coming!
+                          </div>
+                          <div className="text-[11px] font-semibold text-amber-900 mt-0.5">
+                            Token No. {liveCurrent} is running now. Please be ready for your turn.
+                          </div>
+                        </div>
+                      )}
+                      <div className="inline-flex items-center gap-2 flex-wrap bg-white/95 border border-blue-200/80 rounded-xl px-2.5 py-1.5 shadow-2xs">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                        <span className="text-[11px] font-bold text-slate-600">
+                          Current Token:{' '}
+                          <strong className="text-emerald-700 font-black">
+                            {liveCurrent ? `#${liveCurrent}` : 'Waiting to start'}
+                          </strong>
+                        </span>
+                        <span className="text-slate-300">|</span>
+                        <span className="text-[11px] font-bold text-slate-600">
+                          My Token: <strong className="text-blue-700 font-black">#{appt.tokenNumber}</strong>
+                        </span>
+                        {ahead !== null && ahead > 0 && (
+                          <span className="text-[10px] font-bold text-slate-500">
+                            ({ahead} {ahead === 1 ? 'token' : 'tokens'} ahead)
+                          </span>
+                        )}
+                      </div>
                     </div>
                   );
                 })()
