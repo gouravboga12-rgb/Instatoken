@@ -97,6 +97,7 @@ export const BookToken: React.FC = () => {
   const [liveTokenMode, setLiveTokenMode] = useState<'method1' | 'method2'>(
     ((hospital as any)?.token_mode || (hospital as any)?.tokenMode) === 'method2' ? 'method2' : 'method1'
   );
+  const [liveHospitalStatus, setLiveHospitalStatus] = useState<string>(hospital?.status || 'active');
   const [livePlatformFeePercent, setLivePlatformFeePercent] = useState<number>(platformFeePercent || 5);
   useEffect(() => {
     setLivePlatformFeePercent(platformFeePercent || 5);
@@ -111,6 +112,9 @@ export const BookToken: React.FC = () => {
           if (data.payment_mode) setLivePaymentMode(data.payment_mode);
           if (data.token_mode === 'method1' || data.token_mode === 'method2') {
             setLiveTokenMode(data.token_mode);
+          }
+          if (data.status) {
+            setLiveHospitalStatus(data.status);
           }
         }
       })
@@ -588,9 +592,15 @@ export const BookToken: React.FC = () => {
     }
   };
 
+  const isHospitalDisabled = liveHospitalStatus === 'disabled' || (hospital as any)?.status === 'disabled';
+
   const handleProceedToBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isPaymentProcessing) return;
+    if (isHospitalDisabled) {
+      setError('This hospital is currently disabled by InstaToken administration. Token bookings are temporarily suspended.');
+      return;
+    }
     setError('');
     setFieldErrors({});
 
@@ -1458,17 +1468,26 @@ export const BookToken: React.FC = () => {
                   </div>
                 </div>
 
+                {isHospitalDisabled && (
+                  <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-3.5 text-xs font-bold flex items-center gap-2">
+                    <span>🚫</span>
+                    <span>This hospital is currently disabled by administration. Online token bookings are temporarily suspended.</span>
+                  </div>
+                )}
+
                 {/* 3. Big Action Button matching Image 78 */}
                 <button 
                   type="submit"
-                  disabled={!isDoctorOnlineAvailable || isPaymentProcessing}
+                  disabled={isHospitalDisabled || !isDoctorOnlineAvailable || isPaymentProcessing}
                   className={`w-full py-4 px-6 rounded-2xl flex items-center justify-center gap-2 font-black text-sm text-white shadow-lg transition-all cursor-pointer ${
-                    !isDoctorOnlineAvailable || isPaymentProcessing
-                      ? 'bg-blue-400 text-white/90 cursor-not-allowed shadow-none'
+                    isHospitalDisabled || !isDoctorOnlineAvailable || isPaymentProcessing
+                      ? 'bg-slate-400 text-white/90 cursor-not-allowed shadow-none'
                       : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/25 transform hover:scale-[1.01] active:scale-[0.99]'
                   }`}
                 >
-                  {isPaymentProcessing ? (
+                  {isHospitalDisabled ? (
+                    <span>Hospital Temporarily Disabled</span>
+                  ) : isPaymentProcessing ? (
                     <>
                       <Loader2 size={18} className="animate-spin text-white" />
                       <span>Connecting Payment Gateway...</span>

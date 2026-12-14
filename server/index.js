@@ -7295,12 +7295,14 @@ app.get('/api/hospitals/:hospitalId/public-payment-settings', async (req, res) =
   const { hospitalId } = req.params;
   let payment_mode = 'token_only';
   let token_mode = 'method1';
+  let status = 'active';
   if (isDbConnected) {
     try {
-      const r = await query('SELECT payment_mode, token_mode FROM hospitals WHERE id=$1', [hospitalId]);
+      const r = await query("SELECT payment_mode, token_mode, data->>'status' as status FROM hospitals WHERE id=$1", [hospitalId]);
       if (r.rows.length > 0) {
         if (r.rows[0].payment_mode) payment_mode = r.rows[0].payment_mode;
         if (r.rows[0].token_mode) token_mode = r.rows[0].token_mode;
+        if (r.rows[0].status) status = r.rows[0].status;
       }
     } catch (e) {
       console.warn('Error fetching public payment mode from RDS:', e.message);
@@ -7310,8 +7312,9 @@ app.get('/api/hospitals/:hospitalId/public-payment-settings', async (req, res) =
     const hosp = (store.hospitals || []).find(h => h.id === hospitalId);
     if (hosp?.payment_mode) payment_mode = hosp.payment_mode;
     if (hosp?.token_mode || hosp?.tokenMode) token_mode = hosp.token_mode || hosp.tokenMode;
+    if (hosp?.status) status = hosp.status;
   }
-  res.json({ success: true, hospitalId, payment_mode, token_mode });
+  res.json({ success: true, hospitalId, payment_mode, token_mode, status });
 });
 
 // GET /api/hospitals/:hospitalId/payment-settings

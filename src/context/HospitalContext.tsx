@@ -1558,12 +1558,18 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     fetch('/api/hospitals')
       .then(res => res.json())
       .then(data => {
-        if (data?.store?.hospitalProfiles) {
-          const prof = data.store.hospitalProfiles[targetHospId];
-          if (prof) {
-            setHospitalProfile(prev => ({ ...prev, ...prof }));
-            localStorage.setItem('insta_hospital_profile', JSON.stringify(prof));
-            localStorage.setItem(`insta_hospital_profile_${targetHospId}`, JSON.stringify(prof));
+        if (data?.store?.hospitalProfiles || Array.isArray(data?.hospitals)) {
+          const prof = data?.store?.hospitalProfiles?.[targetHospId] || {};
+          const hospRow = Array.isArray(data?.hospitals) ? data.hospitals.find((h: any) => h.id === targetHospId) : null;
+          const mergedStatus = prof.status || hospRow?.status;
+          const mergedProf = { ...prof, ...(mergedStatus ? { status: mergedStatus } : {}) };
+          if (Object.keys(mergedProf).length > 0) {
+            setHospitalProfile(prev => {
+              const next = { ...prev, ...mergedProf };
+              localStorage.setItem('insta_hospital_profile', JSON.stringify(next));
+              localStorage.setItem(`insta_hospital_profile_${targetHospId}`, JSON.stringify(next));
+              return next;
+            });
           }
         }
       })
