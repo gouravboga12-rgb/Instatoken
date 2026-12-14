@@ -992,9 +992,28 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                             </span>
                           )}
                         </div>
-                        <p className="text-[10.5px] text-slate-500 font-medium mt-0.5 truncate">
-                          {tok.patientAgeDisplay || `${tok.patientAge}y`}, {tok.patientGender} · {tok.patientPhone}
+                        <p className="text-[10.5px] text-slate-500 font-medium mt-0.5 flex items-center gap-1.5 flex-wrap">
+                          {(tok.patientAgeDisplay || tok.patientAge || tok.patientGender) && (
+                            <>
+                              <span>
+                                {[tok.patientAgeDisplay || (tok.patientAge ? `${tok.patientAge}y` : ''), tok.patientGender].filter(Boolean).join(', ')}
+                              </span>
+                              <span>·</span>
+                            </>
+                          )}
+                          <span>{tok.patientPhone}</span>
+                          {(tok.patientAddress || (tok as any).address || (tok as any).place) && (
+                            <>
+                              <span>·</span>
+                              <span className="text-slate-600 font-semibold">{tok.patientAddress || (tok as any).address || (tok as any).place}</span>
+                            </>
+                          )}
                         </p>
+                        {((tok.doctorReference && tok.doctorReference.name) || (tok.rmpReference && tok.rmpReference.name)) && (
+                          <p className="text-[9.5px] font-bold text-indigo-700 mt-0.5">
+                            Doctor Ref: Dr. {tok.doctorReference?.name || tok.rmpReference?.name}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -1244,8 +1263,12 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                           )}
                         </div>
                         <div className="text-[10px] text-slate-400 font-medium flex items-center gap-2 mt-0.5 flex-wrap">
-                          <span>{tok.patientAgeDisplay || `${tok.patientAge}y`}, {tok.patientGender}</span>
-                          <span>·</span>
+                          {(tok.patientAgeDisplay || tok.patientAge || tok.patientGender) && (
+                            <>
+                              <span>{[tok.patientAgeDisplay || (tok.patientAge ? `${tok.patientAge}y` : ''), tok.patientGender].filter(Boolean).join(', ')}</span>
+                              <span>·</span>
+                            </>
+                          )}
                           <span className="flex items-center gap-1"><Phone size={10} /> {tok.patientPhone}</span>
                           {(tok.patientAddress || (tok as any).address || (tok as any).place) && (
                             <>
@@ -1491,31 +1514,6 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
 
                           {/* Shift session buttons removed */}
 
-                          <button
-                            onClick={() => setPrintToken(tok)}
-                            className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
-                            title="Print Token Slip"
-                          >
-                            <Printer size={13} />
-                          </button>
-
-                          <button
-                            onClick={() => setViewToken(tok)}
-                            className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg cursor-pointer transition-colors"
-                            title="View Details"
-                          >
-                            <Eye size={13} />
-                          </button>
-
-                          {['booked', 'waiting'].includes(tok.status) && (
-                            <button
-                              onClick={() => handleCancelToken(tok.id)}
-                              className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
-                              title="Cancel Token"
-                            >
-                              <XCircle size={13} />
-                            </button>
-                          )}
                         </div>
                       </td>
                     </tr>
