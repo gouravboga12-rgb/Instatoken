@@ -2998,23 +2998,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const toggleDisableHospital = (hospitalId: string) => {
-    let nextStatus: 'active' | 'disabled' = 'disabled';
+    const currentHosp = hospitals.find(h => h.id === hospitalId);
+    const nextStatus: 'active' | 'disabled' = currentHosp?.status === 'disabled' ? 'active' : 'disabled';
+    if (currentHosp) {
+      const msg = nextStatus === 'disabled'
+        ? `${currentHosp.name} account is now DISABLED. Token bookings suspended.`
+        : `${currentHosp.name} account is now ACTIVE. Token bookings resumed.`;
+      addNotification(
+        nextStatus === 'disabled' ? "Hospital Account Disabled" : "Hospital Account Enabled",
+        msg,
+        nextStatus === 'disabled' ? "warning" : "success"
+      );
+    }
     setHospitals(prev => {
-      const updated = prev.map(h => {
-        if (h.id === hospitalId) {
-          nextStatus = h.status === 'disabled' ? 'active' : 'disabled';
-          const msg = nextStatus === 'disabled'
-            ? `${h.name} account is now DISABLED. Token bookings suspended.`
-            : `${h.name} account is now ACTIVE. Token bookings resumed.`;
-          addNotification(
-            nextStatus === 'disabled' ? "Hospital Account Disabled" : "Hospital Account Enabled",
-            msg,
-            nextStatus === 'disabled' ? "warning" : "success"
-          );
-          return { ...h, status: nextStatus };
-        }
-        return h;
-      });
+      const updated = prev.map(h => h.id === hospitalId ? { ...h, status: nextStatus } : h);
       try { localStorage.setItem('insta_hospitals', JSON.stringify(updated)); } catch {}
       return updated;
     });

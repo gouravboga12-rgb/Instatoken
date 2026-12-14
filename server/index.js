@@ -1164,10 +1164,16 @@ async function getUnifiedStore() {
                 payment_mode: r.payment_mode || r.data?.payment_mode || 'token_only',
                 paymentMode: r.payment_mode || r.data?.payment_mode || 'token_only',
                 token_mode: resolvedTokenMode,
-                tokenMode: resolvedTokenMode
+                tokenMode: resolvedTokenMode,
+                status: r.data?.status || 'active'
               };
               if (idx === -1) store.hospitals.push(merged);
               else store.hospitals[idx] = { ...store.hospitals[idx], ...merged };
+              store.hospitalProfiles = store.hospitalProfiles || {};
+              store.hospitalProfiles[r.id] = {
+                ...(store.hospitalProfiles[r.id] || {}),
+                status: merged.status
+              };
             });
           }
         } catch (hospErr) {
@@ -1181,8 +1187,8 @@ async function getUnifiedStore() {
             profRows.rows.forEach(r => {
               if (r.profile_data) {
                 store.hospitalProfiles[r.hospital_id] = {
-                  ...(store.hospitalProfiles[r.hospital_id] || {}),
-                  ...r.profile_data
+                  ...r.profile_data,
+                  ...(store.hospitalProfiles[r.hospital_id] || {})
                 };
               }
             });
@@ -2441,6 +2447,10 @@ app.patch('/api/hospitals/:hospitalId/status', async (req, res) => {
           `UPDATE hospitals SET data = jsonb_set(COALESCE(data, '{}'::jsonb), '{status}', to_jsonb($2::text)), updated_at = NOW() WHERE id = $1`,
           [hospitalId, nextStatus]
         );
+        await query(
+          `UPDATE hospital_profiles SET profile_data = jsonb_set(COALESCE(profile_data, '{}'::jsonb), '{status}', to_jsonb($2::text)), updated_at = NOW() WHERE hospital_id = $1`,
+          [hospitalId, nextStatus]
+        ).catch(() => {});
       } catch (dbErr) {
         console.warn('Error updating hospital status in RDS:', dbErr.message);
       }
