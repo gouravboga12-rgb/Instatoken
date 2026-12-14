@@ -471,11 +471,17 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
         {/* Doctor Identity */}
         <div className="flex items-center gap-3.5 shrink-0">
           <div className="relative shrink-0">
-            <img
-              src={doctor.photo || 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=400&auto=format&fit=crop&q=80'}
-              alt={doctor.name}
-              className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border border-slate-200 shadow-xs"
-            />
+            {doctor.photo ? (
+              <img
+                src={doctor.photo}
+                alt={doctor.name}
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border border-slate-200 shadow-xs"
+              />
+            ) : (
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-blue-50 text-blue-600 font-black text-lg flex items-center justify-center border border-blue-100 shadow-xs">
+                {(doctor.name || 'D').replace(/^Dr\.?\s*/i, '').charAt(0).toUpperCase() || 'D'}
+              </div>
+            )}
             <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${doctor.active ? 'bg-emerald-500' : 'bg-slate-400'}`} />
           </div>
 

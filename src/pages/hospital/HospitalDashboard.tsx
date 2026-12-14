@@ -45,8 +45,10 @@ export const HospitalDashboard: React.FC = () => {
   }, [doctors, walkInDoctorId]);
 
   // Format greeting & dates
-  const rawName = hospitalUser?.name || hospitalProfile?.name || 'Hospital Admin';
-  const firstName = rawName.replace(/^Dr\.\s*/i, '').split(' ')[0] || 'Hospital Admin';
+  const displayHospitalName = hospitalProfile?.name || hospitalUser?.name || 'Hospital Admin';
+  const greetingName = hospitalProfile?.name
+    ? hospitalProfile.name.trim()
+    : (displayHospitalName.replace(/^Dr\.\s*/i, '').split(' ')[0] || 'Hospital Admin');
 
   const today = new Date();
   const todayStr = getISTDateOffset(0);
@@ -149,7 +151,7 @@ export const HospitalDashboard: React.FC = () => {
               <span className="text-[11px] sm:text-xs font-bold text-slate-500">{dateFormatted}</span>
             </div>
             <h2 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight font-heading mt-1">
-              Welcome, {firstName} 👋
+              Welcome, {greetingName} 👋
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-400 font-semibold mt-0.5 truncate">
               {hospitalProfile?.name || 'Hospital Panel'} · Live queue and OPD doctor operations
