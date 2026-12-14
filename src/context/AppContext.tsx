@@ -1559,6 +1559,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       });
 
+      socket.on('turn_approaching', (payload: any) => {
+        if (!payload?.tokenNo) return;
+        const onManagementRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
+        if (onManagementRoute) return;
+        const docName = (payload.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
+        const hospName = payload.hospitalName || 'Hospital';
+        const notifId = `notif-near-${payload.tokenId || payload.tokenNo}`;
+        setNotifications(prev => {
+          if (prev.some(n => n.id === notifId)) return prev;
+          return [{
+            id: notifId,
+            title: '🔔 Your Turn Is Coming!',
+            message: `Token No. ${payload.currentTokenNumber} is running now at ${hospName} (Dr. ${docName}). Your token #${payload.tokenNo} is 2 turns away—please be ready.`,
+            timestamp: new Date().toISOString(),
+            read: false,
+            type: 'info'
+          }, ...prev];
+        });
+      });
+
       let myPhone = (user?.phone || '').replace(/\D/g, '').slice(-10);
       if (!myPhone) {
         try {

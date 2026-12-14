@@ -38,36 +38,80 @@ try {
   console.warn('⚠️ [Firebase Admin] Init error:', fbErr.message);
 }
 
+async function collectPatientFcmTokens(phone, tokenId) {
+  const cleanPhone = phone ? String(phone).replace(/\D/g, '').slice(-10) : '';
+  const cleanTokenId = tokenId ? String(tokenId) : '';
+  if (!cleanPhone && !cleanTokenId) return [];
+
+  const tokens = new Set();
+  if (cleanPhone && fcmTokensStore[cleanPhone]) {
+    fcmTokensStore[cleanPhone].forEach(t => tokens.add(t));
+  }
+  if (cleanTokenId && fcmTokensStore[cleanTokenId]) {
+    fcmTokensStore[cleanTokenId].forEach(t => tokens.add(t));
+  }
+
+  if (isDbConnected) {
+    try {
+      const dbRes = await query(
+        `SELECT token FROM fcm_tokens WHERE (role IS NULL OR role = 'patient') AND ((phone IS NOT NULL AND phone = $1) OR (token_id IS NOT NULL AND token_id = $2))`,
+        [cleanPhone || 'invalid_phone', cleanTokenId || 'invalid_token']
+      );
+      dbRes.rows.forEach(r => tokens.add(r.token));
+    } catch (e) {
+      // Table might not exist yet
+    }
+  }
+  return Array.from(tokens);
+}
+
+async function sendFcmNearTurnAlert(phone, tokenId, payload) {
+  if (!firebaseApp) return;
+  try {
+    const admin = require('firebase-admin');
+    const tokenList = await collectPatientFcmTokens(phone, tokenId);
+    if (tokenList.length === 0) return;
+
+    const docName = (payload.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
+    const hospName = payload.hospitalName || 'Hospital';
+    const message = {
+      tokens: tokenList,
+      notification: {
+        title: '🔔 Your Turn Is Coming!',
+        body: `Token No. ${payload.currentTokenNumber} is running now at ${hospName} (Dr. ${docName}). Your token #${payload.tokenNo} is 2 turns away—please be ready.`
+      },
+      data: {
+        type: 'TURN_APPROACHING',
+        tokenId: String(tokenId || ''),
+        tokenNo: String(payload.tokenNo || ''),
+        currentTokenNumber: String(payload.currentTokenNumber || ''),
+        doctorName: docName,
+        hospitalName: hospName,
+        url: `https://instatoken.in/bookings`,
+        deepLink: `instatoken://bookings`
+      },
+      android: {
+        priority: 'high',
+        notification: {
+          channelId: 'doctor-calling',
+          sound: 'default',
+          priority: 'high'
+        }
+      }
+    };
+    await admin.messaging().sendEachForMulticast(message);
+    console.log(`📲 [FCM] Sent 2-turns-away push to ${tokenList.length} device(s) for Token #${payload.tokenNo}`);
+  } catch (err) {
+    console.error('❌ [FCM] Near-turn push error:', err.message);
+  }
+}
+
 async function sendFcmCallingAlert(phone, tokenId, callPayload) {
   if (!firebaseApp) return;
   try {
     const admin = require('firebase-admin');
     const cleanPhone = phone ? String(phone).replace(/\D/g, '').slice(-10) : '';
-    const cleanTokenId = tokenId ? String(tokenId) : '';
-    if (!cleanPhone && !cleanTokenId) return;
-
-    const tokens = new Set();
-
-    if (cleanPhone && fcmTokensStore[cleanPhone]) {
-      fcmTokensStore[cleanPhone].forEach(t => tokens.add(t));
-    }
-    if (cleanTokenId && fcmTokensStore[cleanTokenId]) {
-      fcmTokensStore[cleanTokenId].forEach(t => tokens.add(t));
-    }
-
-    if (isDbConnected) {
-      try {
-        const dbRes = await query(
-          `SELECT token FROM fcm_tokens WHERE (role IS NULL OR role = 'patient') AND ((phone IS NOT NULL AND phone = $1) OR (token_id IS NOT NULL AND token_id = $2))`,
-          [cleanPhone || 'invalid_phone', cleanTokenId || 'invalid_token']
-        );
-        dbRes.rows.forEach(r => tokens.add(r.token));
-      } catch (e) {
-        // Table might not exist yet
-      }
-    }
-
-    const tokenList = Array.from(tokens);
+    const tokenList = await collectPatientFcmTokens(phone, tokenId);
     if (tokenList.length === 0) {
       console.log(`ℹ️ [FCM] No registered push tokens for patient ${cleanPhone || tokenId}`);
       return;
@@ -4644,6 +4688,15 @@ app.patch('/api/hospitals/:hospitalId/tokens/:tokenId/status', requireHospitalAu
         currentTokenNumber: cur.currentTokenNumber,
         status: cur.status,
       });
+      if (cur.currentTokenNumber) {
+        notifyUpcomingPatientsNearTurn(
+          targetToken.hospitalId || hospitalId,
+          targetToken.doctorId,
+          targetToken.bookingDate || targetToken.date || targetToken.tokenDate,
+          targetToken.session,
+          cur.currentTokenNumber
+        );
+      }
     }).catch(() => {});
     console.log(`📡 [Socket.io] Emitted token_status_changed to hospital_${hospitalId} for token ${targetToken.id}: ${targetToken.status}`);
   }
@@ -4888,6 +4941,62 @@ async function computeCurrentServingToken(hospitalId, doctorId, date, session) {
     }
   }
   return { currentTokenNumber: null, status: null };
+}
+
+async function notifyUpcomingPatientsNearTurn(hospitalId, doctorId, date, session, currentTokenNumber) {
+  if (!isDbConnected || !hospitalId || !doctorId || !currentTokenNumber) return;
+  try {
+    const targetDate = String(date || new Date().toISOString().split('T')[0]);
+    const targetSession = session ? String(session).toLowerCase() : '';
+    const params = [String(hospitalId), String(doctorId), targetDate];
+    let sessionClause = '';
+    if (targetSession) {
+      params.push(targetSession);
+      sessionClause = `AND LOWER(COALESCE(session, '')) = $4`;
+    }
+    const res = await query(
+      `SELECT id, token_number, patient_phone, patient_name, data FROM tokens
+       WHERE hospital_id = $1 AND doctor_id = $2
+         AND (token_date::text = $3 OR data->>'bookingDate' = $3)
+         ${sessionClause}
+         AND LOWER(status) IN ('booked', 'waiting', 'arrived')
+         AND NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer > $5
+       ORDER BY NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer ASC
+       LIMIT 3`,
+      [...params, Number(currentTokenNumber)]
+    );
+    // Notify only the patient who is 2nd in line (index 1 when currentTokenNumber is waiting, or tokenNo === currentTokenNumber + 2)
+    const rows = res.rows || [];
+    const targetRow = rows.find((r, idx) => {
+      const tNum = Number(r.token_number);
+      return tNum === Number(currentTokenNumber) + 2 || idx === 1;
+    });
+    if (!targetRow || targetRow.data?.nearTurnNotified) return;
+
+    // Mark notified atomically before sending so no duplicate alerts ever fire
+    await query(
+      `UPDATE tokens SET data = jsonb_set(COALESCE(data, '{}'::jsonb), '{nearTurnNotified}', 'true'::jsonb), updated_at = NOW() WHERE id = $1`,
+      [targetRow.id]
+    );
+
+    const d = targetRow.data || {};
+    const cleanPhone = String(targetRow.patient_phone || d.patientPhone || '').replace(/\D/g, '').slice(-10);
+    const payload = {
+      tokenId: targetRow.id,
+      tokenNo: Number(targetRow.token_number),
+      currentTokenNumber: Number(currentTokenNumber),
+      hospitalId,
+      doctorId,
+      doctorName: d.doctorName || 'Doctor',
+      hospitalName: d.hospitalName || 'Hospital',
+    };
+    if (cleanPhone) {
+      io.to(`patient_${cleanPhone}`).emit('turn_approaching', payload);
+    }
+    await sendFcmNearTurnAlert(cleanPhone, targetRow.id, payload);
+  } catch (err) {
+    console.warn('Near-turn alert check warning:', err.message);
+  }
 }
 
 // ─── Get Currently Serving Token for a Specific Hospital + Doctor + Date + Session ──
