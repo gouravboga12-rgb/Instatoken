@@ -1190,6 +1190,18 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setTokens(prev => prev.map(t => (t.id === shiftedTok.id) ? { ...t, ...shiftedTok } : t));
       });
 
+      socket.on('hospital_status_changed', (payload: any) => {
+        if (!payload?.hospitalId || payload.hospitalId !== targetHospId || !payload?.status) return;
+        setHospitalProfile(prev => {
+          const next = { ...prev, status: payload.status };
+          try {
+            localStorage.setItem('insta_hospital_profile', JSON.stringify(next));
+            localStorage.setItem(`insta_hospital_profile_${targetHospId}`, JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      });
+
       // 4. Live Token Deleted
       socket.on('token_deleted', ({ tokenId, appointmentId }: { tokenId: string; appointmentId?: string }) => {
         if (!tokenId && !appointmentId) return;
@@ -1548,7 +1560,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       .then(data => {
         if (data?.store?.hospitalProfiles) {
           const prof = data.store.hospitalProfiles[targetHospId];
-          if (prof && prof.address) {
+          if (prof) {
             setHospitalProfile(prev => ({ ...prev, ...prof }));
             localStorage.setItem('insta_hospital_profile', JSON.stringify(prof));
             localStorage.setItem(`insta_hospital_profile_${targetHospId}`, JSON.stringify(prof));

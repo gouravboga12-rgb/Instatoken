@@ -1564,6 +1564,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       });
 
+      socket.on('hospital_status_changed', (payload: any) => {
+        if (!payload?.hospitalId || !payload?.status) return;
+        setHospitals(prev => {
+          const updated = prev.map(h => h.id === payload.hospitalId ? { ...h, status: payload.status } : h);
+          try { localStorage.setItem('insta_hospitals', JSON.stringify(updated)); } catch {}
+          return updated;
+        });
+      });
+
       socket.on('turn_approaching', (payload: any) => {
         if (!payload?.tokenNo) return;
         const onManagementRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
@@ -2989,21 +2998,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const toggleDisableHospital = (hospitalId: string) => {
-    setHospitals(prev => prev.map(h => {
-      if (h.id === hospitalId) {
-        const nextStatus = h.status === 'disabled' ? 'active' : 'disabled';
-        const msg = nextStatus === 'disabled'
-          ? `${h.name} account is now DISABLED. Token bookings suspended.`
-          : `${h.name} account is now ACTIVE. Token bookings resumed.`;
-        addNotification(
-          nextStatus === 'disabled' ? "Hospital Account Disabled" : "Hospital Account Enabled",
-          msg,
-          nextStatus === 'disabled' ? "warning" : "success"
-        );
-        return { ...h, status: nextStatus };
+    let nextStatus: 'active' | 'disabled' = 'disabled';
+    setHospitals(prev => {
+      const updated = prev.map(h => {
+        if (h.id === hospitalId) {
+          nextStatus = h.status === 'disabled' ? 'active' : 'disabled';
+          const msg = nextStatus === 'disabled'
+            ? `${h.name} account is now DISABLED. Token bookings suspended.`
+            : `${h.name} account is now ACTIVE. Token bookings resumed.`;
+          addNotification(
+            nextStatus === 'disabled' ? "Hospital Account Disabled" : "Hospital Account Enabled",
+            msg,
+            nextStatus === 'disabled' ? "warning" : "success"
+          );
+          return { ...h, status: nextStatus };
+        }
+        return h;
+      });
+      try { localStorage.setItem('insta_hospitals', JSON.stringify(updated)); } catch {}
+      return updated;
+    });
+
+    try {
+      const profKey = `insta_hospital_profile_${hospitalId}`;
+      const rawProf = localStorage.getItem(profKey);
+      if (rawProf) {
+        const parsed = JSON.parse(rawProf);
+        localStorage.setItem(profKey, JSON.stringify({ ...parsed, status: nextStatus }));
       }
-      return h;
-    }));
+    } catch {}
+
+    fetch(`/api/hospitals/${hospitalId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: nextStatus })
+    }).catch(err => console.warn('Failed to persist hospital status:', err));
+
+    broadcastGlobalSync('HOSPITAL_UPDATED', { hospitalId, status: nextStatus });
   };
 
   const deleteHospital = async (hospitalId: string): Promise<boolean> => {

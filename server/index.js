@@ -2417,6 +2417,45 @@ app.get('/api/hospitals', async (req, res) => {
   res.json({ success: true, hospitals: store.hospitals, store });
 });
 
+// PATCH /api/hospitals/:hospitalId/status - Toggle Hospital Active / Disabled (Super Admin)
+app.patch('/api/hospitals/:hospitalId/status', async (req, res) => {
+  try {
+    const { hospitalId } = req.params;
+    const nextStatus = req.body?.status === 'disabled' ? 'disabled' : 'active';
+    const store = await getUnifiedStore();
+
+    store.hospitals = (store.hospitals || []).map(h =>
+      h.id === hospitalId ? { ...h, status: nextStatus } : h
+    );
+    store.hospitalProfiles = store.hospitalProfiles || {};
+    if (store.hospitalProfiles[hospitalId]) {
+      store.hospitalProfiles[hospitalId] = { ...store.hospitalProfiles[hospitalId], status: nextStatus };
+    } else {
+      const matched = (store.hospitals || []).find(h => h.id === hospitalId);
+      store.hospitalProfiles[hospitalId] = { ...(matched || { id: hospitalId }), status: nextStatus };
+    }
+
+    if (isDbConnected) {
+      try {
+        await query(
+          `UPDATE hospitals SET data = jsonb_set(COALESCE(data, '{}'::jsonb), '{status}', to_jsonb($2::text)), updated_at = NOW() WHERE id = $1`,
+          [hospitalId, nextStatus]
+        );
+      } catch (dbErr) {
+        console.warn('Error updating hospital status in RDS:', dbErr.message);
+      }
+    }
+
+    await saveUnifiedStore(store);
+    io.emit('hospital_status_changed', { hospitalId, status: nextStatus });
+    io.to(`hospital_${hospitalId}`).emit('hospital_status_changed', { hospitalId, status: nextStatus });
+    res.json({ success: true, hospitalId, status: nextStatus });
+  } catch (err) {
+    console.error('Error toggling hospital status:', err);
+    res.status(500).json({ success: false, message: 'Failed to update hospital status' });
+  }
+});
+
 // DELETE /api/hospitals/:id - Permanently Delete Hospital from AWS RDS (Super Admin)
 app.delete('/api/hospitals/:id', async (req, res) => {
   try {
@@ -4311,6 +4350,12 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
 
   const store = await getUnifiedStore();
   const hospProfile = store.hospitalProfiles?.[hospitalId] || (store.hospitals || []).find(h => h.id === hospitalId);
+  if (hospProfile?.status === 'disabled') {
+    return res.status(403).json({
+      success: false,
+      message: 'Hospital account is currently disabled by administration. Token creation is suspended.'
+    });
+  }
   const hospTokenMode = hospProfile?.token_mode || hospProfile?.tokenMode || 'method1';
   if (hospTokenMode === 'method2') {
     return res.status(403).json({
@@ -6064,8 +6109,14 @@ app.post('/api/appointments', async (req, res) => {
       : 'morning');
   const apptSession = (appt.session || inferredFromTime).toLowerCase();
 
-  // Determine hospital token_mode ('method1' automated vs 'method2' manual assignment)
+  // Determine hospital token_mode ('method1' automated vs 'method2' manual assignment) and disabled status
   const targetHospProfile = store.hospitalProfiles?.[appt.hospitalId] || (store.hospitals || []).find(h => h.id === appt.hospitalId);
+  if (targetHospProfile?.status === 'disabled') {
+    return res.status(403).json({
+      success: false,
+      message: 'This hospital account is currently disabled by administration. Token bookings are suspended.'
+    });
+  }
   let hospTokenMode = targetHospProfile?.token_mode || targetHospProfile?.tokenMode || 'method1';
   if (isDbConnected && appt.hospitalId) {
     try {
