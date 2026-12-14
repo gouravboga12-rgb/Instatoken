@@ -8,12 +8,17 @@ import { Button } from '../../components/ui/Button';
 import { ArrowLeft, Clock, Calendar, CheckCircle2, XCircle, AlertCircle, Trash2, RotateCw } from 'lucide-react';
 import { subscribeGlobalSync } from '../../utils/syncBus';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
+import { io } from 'socket.io-client';
+import { API_BASE_URL } from '../../config/api';
 
 export const MyBookings: React.FC = () => {
   const { user, appointments, cancelAppointment, deleteAppointment, clearPastHistory, refreshAppointments } = useApp();
   const navigate = useNavigate();
   const confirm = useConfirm();
   const [activeTab, setActiveTab] = React.useState<'active' | 'history'>('active');
+
+  // Live "Current Token" map keyed by `${hospitalId}_${doctorId}_${date}_${session}`
+  const [currentServingMap, setCurrentServingMap] = React.useState<Record<string, number | null>>({});
 
   // Manual Refresh & Pull-to-Refresh State
   const [isRefreshing, setIsRefreshing] = React.useState(false);
@@ -38,6 +43,16 @@ export const MyBookings: React.FC = () => {
   React.useEffect(() => {
     refreshAppointments();
 
+    const socket = io(API_BASE_URL, { transports: ['websocket', 'polling'] });
+    socket.on('current_token_updated', (payload: any) => {
+      if (!payload?.hospitalId || !payload?.doctorId) return;
+      const key = `${payload.hospitalId}_${payload.doctorId}_${payload.date || new Date().toISOString().split('T')[0]}_${String(payload.session || '').toLowerCase()}`;
+      setCurrentServingMap(prev => ({
+        ...prev,
+        [key]: payload.currentTokenNumber ? Number(payload.currentTokenNumber) : null,
+      }));
+    });
+
     const unsubscribe = subscribeGlobalSync((event) => {
       if (
         event?.type === 'APPOINTMENT_STATUS_UPDATED' ||
@@ -51,9 +66,39 @@ export const MyBookings: React.FC = () => {
     });
 
     return () => {
+      socket.disconnect();
       unsubscribe();
     };
   }, [refreshAppointments]);
+
+  // Fetch initial current-serving token for each active booking (strictly isolated by hospital + doctor + date + session)
+  React.useEffect(() => {
+    const active = appointments.filter(a => !['completed', 'cancelled', 'no-show'].includes(String(a.status || '').toLowerCase()));
+    if (active.length === 0) return;
+    const seen = new Set<string>();
+    active.forEach(appt => {
+      if (!appt.hospitalId || !appt.doctorId) return;
+      const dateStr = appt.date || new Date().toISOString().split('T')[0];
+      const sessStr = String(appt.session || '').toLowerCase();
+      const key = `${appt.hospitalId}_${appt.doctorId}_${dateStr}_${sessStr}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const qs = new URLSearchParams({
+        hospitalId: String(appt.hospitalId),
+        doctorId: String(appt.doctorId),
+        date: dateStr,
+        ...(sessStr ? { session: sessStr } : {}),
+      });
+      fetch(`${API_BASE_URL}/api/tokens/current-serving?${qs.toString()}`)
+        .then(r => r.json())
+        .then(data => {
+          if (data?.success) {
+            setCurrentServingMap(prev => ({ ...prev, [key]: data.currentTokenNumber ?? null }));
+          }
+        })
+        .catch(() => {});
+    });
+  }, [appointments]);
 
   // Mobile Pull-to-Refresh Gesture Handlers
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -253,6 +298,27 @@ export const MyBookings: React.FC = () => {
                   {appt.collectionMode === 'full_online' || appt.paymentMethod?.toLowerCase().includes('full online') ? '✓ Fee Paid Online' : 'Pay at Desk'}
                 </span>
               </div>
+              {!isHistory && !isPendingAssign && (
+                (() => {
+                  const key = `${appt.hospitalId}_${appt.doctorId}_${appt.date || new Date().toISOString().split('T')[0]}_${String(appt.session || '').toLowerCase()}`;
+                  const liveCurrent = currentServingMap[key];
+                  return (
+                    <div className="mt-2 inline-flex items-center gap-2 bg-white/95 border border-blue-200/80 rounded-xl px-2.5 py-1.5 shadow-2xs">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                      <span className="text-[11px] font-bold text-slate-600">
+                        Current Token:{' '}
+                        <strong className="text-emerald-700 font-black">
+                          {liveCurrent ? `#${liveCurrent}` : 'Waiting to start'}
+                        </strong>
+                      </span>
+                      <span className="text-slate-300">|</span>
+                      <span className="text-[11px] font-bold text-slate-600">
+                        My Token: <strong className="text-blue-700 font-black">#{appt.tokenNumber}</strong>
+                      </span>
+                    </div>
+                  );
+                })()
+              )}
             </div>
 
             <div className="shrink-0 text-right bg-white/90 border border-slate-200/80 px-2.5 py-2 rounded-xl shadow-2xs">

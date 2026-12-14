@@ -4781,6 +4781,14 @@ app.post('/api/hospitals/:hospitalId/tokens/:tokenId/call', requireHospitalAuth,
   }
   // 3. Notify hospital room of target token status change to 'calling'
   io.to(`hospital_${hospitalId}`).emit('token_status_changed', targetToken);
+  io.emit('current_token_updated', {
+    hospitalId: targetToken.hospitalId || hospitalId,
+    doctorId: targetToken.doctorId,
+    date: targetToken.bookingDate || targetToken.date || targetToken.tokenDate || new Date().toISOString().split('T')[0],
+    session: targetToken.session,
+    currentTokenNumber: Number(targetToken.tokenNo || targetToken.tokenNumber || callPayload.tokenNo) || null,
+    status: targetToken.status || 'calling',
+  });
 
   // 4. Send High-Priority FCM Push Notification to wake Android device & sound call tone
   sendFcmCallingAlert(cleanPhone, targetToken.id, callPayload);
@@ -4788,6 +4796,63 @@ app.post('/api/hospitals/:hospitalId/tokens/:tokenId/call', requireHospitalAuth,
   console.log(`📡 [Socket.io] Emitted private token_called for Token #${callPayload.tokenNo} strictly to patient room patient_${cleanPhone} (${targetToken.patientName}). Demoted ${demotedTokens.length} other calling token(s) to late-coming.`);
 
   res.json({ success: true, callPayload, token: targetToken, demotedCount: demotedTokens.length });
+});
+
+// ─── Get Currently Serving Token for a Specific Hospital + Doctor + Date + Session ──
+app.get('/api/tokens/current-serving', async (req, res) => {
+  const { hospitalId, doctorId, date, session } = req.query;
+  if (!hospitalId || !doctorId) {
+    return res.status(400).json({ success: false, message: 'hospitalId and doctorId are required' });
+  }
+  const targetDate = String(date || new Date().toISOString().split('T')[0]);
+  const targetSession = session ? String(session).toLowerCase() : '';
+
+  if (isDbConnected) {
+    try {
+      const params = [String(hospitalId), String(doctorId), targetDate];
+      let sessionClause = '';
+      if (targetSession) {
+        params.push(targetSession);
+        sessionClause = `AND LOWER(COALESCE(session, '')) = $4`;
+      }
+      const dbRes = await query(
+        `SELECT token_number, status FROM tokens
+         WHERE hospital_id = $1 AND doctor_id = $2
+           AND (token_date::text = $3 OR data->>'bookingDate' = $3)
+           ${sessionClause}
+           AND LOWER(status) IN ('calling', 'called', 'consulting', 'in_progress', 'admitted', 'in-cabin')
+         ORDER BY updated_at DESC
+         LIMIT 1`,
+        params
+      );
+      if (dbRes.rows && dbRes.rows.length > 0) {
+        const row = dbRes.rows[0];
+        return res.json({
+          success: true,
+          currentTokenNumber: Number(row.token_number) || null,
+          status: row.status,
+        });
+      }
+      return res.json({ success: true, currentTokenNumber: null, status: null });
+    } catch (err) {
+      console.warn('Error querying current-serving token:', err.message);
+    }
+  }
+
+  // Fallback to in-memory store
+  const activeStatuses = new Set(['calling', 'called', 'consulting', 'in_progress', 'admitted', 'in-cabin']);
+  const match = store.tokens.find(t =>
+    t.hospitalId === String(hospitalId) &&
+    t.doctorId === String(doctorId) &&
+    (t.bookingDate === targetDate || t.date === targetDate || t.tokenDate === targetDate) &&
+    (!targetSession || String(t.session || '').toLowerCase() === targetSession) &&
+    activeStatuses.has(String(t.status || '').toLowerCase())
+  );
+  return res.json({
+    success: true,
+    currentTokenNumber: match ? (Number(match.tokenNo || match.tokenNumber) || null) : null,
+    status: match ? match.status : null,
+  });
 });
 
 // ─── Register FCM Push Token for Patient / Device ────────────────────────────
