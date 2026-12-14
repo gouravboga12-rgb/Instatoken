@@ -342,6 +342,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
   };
 
   const handleMarkVisitedSingle = async (tok: TokenRecord) => {
+    void handleShiftSession;
     const tokLabel = tok.tokenNo ? `Token #${tok.tokenNo}` : tok.patientName;
     const ok = await confirm({
       title: 'Mark Token as Visited?',
@@ -1207,7 +1208,6 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                   const isOnHold = ['late-coming', 'skipped'].includes(tok.status);
                   const isNotVisited = ['not-visited', 'unvisited'].includes(tok.status);
                   const isCompleted = tok.status === 'completed';
-                  const otherSessions = doctorSessions.filter(s => s.name.toLowerCase() !== (tok.session || 'morning').toLowerCase());
 
                   return (
                     <tr
