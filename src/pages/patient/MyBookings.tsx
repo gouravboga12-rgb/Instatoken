@@ -306,33 +306,41 @@ export const MyBookings: React.FC = () => {
                   const ahead = liveCurrent && myNum ? myNum - liveCurrent : null;
                   const isNear = ahead !== null && ahead > 0 && ahead <= 3;
                   return (
-                    <div className="mt-2 space-y-1.5">
+                    <div className="mt-3 space-y-2 w-full">
                       {isNear && (
-                        <div className="bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 shadow-2xs">
-                          <div className="text-[11px] font-black text-amber-800 uppercase tracking-wide">
-                            🔔 Your Turn Is Coming!
+                        <div className="bg-amber-50 border-2 border-amber-400 rounded-2xl px-3.5 py-2.5 shadow-sm">
+                          <div className="text-xs font-black text-amber-900 uppercase tracking-wide flex items-center gap-1.5">
+                            <span>🔔</span>
+                            <span>Your Turn Is Coming!</span>
                           </div>
-                          <div className="text-[11px] font-semibold text-amber-900 mt-0.5">
+                          <div className="text-xs font-bold text-amber-800 mt-0.5">
                             Token No. {liveCurrent} is running now. Please be ready for your turn.
                           </div>
                         </div>
                       )}
-                      <div className="inline-flex items-center gap-2 flex-wrap bg-white/95 border border-blue-200/80 rounded-xl px-2.5 py-1.5 shadow-2xs">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                        <span className="text-[11px] font-bold text-slate-600">
-                          Current Token:{' '}
-                          <strong className="text-emerald-700 font-black">
-                            {liveCurrent ? `#${liveCurrent}` : 'Waiting to start'}
-                          </strong>
-                        </span>
-                        <span className="text-slate-300">|</span>
-                        <span className="text-[11px] font-bold text-slate-600">
-                          My Token: <strong className="text-blue-700 font-black">#{appt.tokenNumber}</strong>
-                        </span>
+                      <div className="bg-white border-2 border-blue-200 rounded-2xl overflow-hidden shadow-xs">
+                        <div className="grid grid-cols-2 divide-x divide-slate-200">
+                          <div className="p-2.5 sm:p-3 bg-emerald-50/70">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">Current Token</span>
+                            </div>
+                            <div className="text-xl sm:text-2xl font-black text-emerald-700 mt-0.5 leading-none">
+                              {liveCurrent ? `#${liveCurrent}` : <span className="text-xs sm:text-sm font-extrabold text-slate-500">Not Started</span>}
+                            </div>
+                          </div>
+                          <div className="p-2.5 sm:p-3 bg-blue-50/70">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-blue-800 block">My Token</span>
+                            <div className="text-xl sm:text-2xl font-black text-blue-700 mt-0.5 leading-none">
+                              #{appt.tokenNumber}
+                            </div>
+                          </div>
+                        </div>
                         {ahead !== null && ahead > 0 && (
-                          <span className="text-[10px] font-bold text-slate-500">
-                            ({ahead} {ahead === 1 ? 'token' : 'tokens'} ahead)
-                          </span>
+                          <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-200 text-[11px] font-extrabold text-slate-700 flex items-center justify-between">
+                            <span>⏳ {ahead} {ahead === 1 ? 'token' : 'tokens'} ahead of you</span>
+                            <span className="text-[10px] text-emerald-700 font-black uppercase">Live Queue</span>
+                          </div>
                         )}
                       </div>
                     </div>

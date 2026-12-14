@@ -5418,9 +5418,22 @@ app.patch('/api/appointments/:id/status', async (req, res) => {
     return a;
   });
 
-  // Also update corresponding token in store.tokens
+  // Also update corresponding token in store.tokens (strictly scoped by id/appointmentId OR hospital + doctor + token + date + session)
+  const matchedDate = matchedAppt ? (matchedAppt.date || matchedAppt.bookingDate || '') : '';
+  const matchedSess = matchedAppt ? String(matchedAppt.session || '').toLowerCase() : '';
   store.tokens = (store.tokens || []).map(t => {
-    if (t.id === id || (matchedAppt && t.hospitalId === matchedAppt.hospitalId && t.doctorId === matchedAppt.doctorId && (t.tokenNo === matchedAppt.tokenNumber || t.tokenNumber === matchedAppt.tokenNumber))) {
+    const tDate = t.bookingDate || t.date || t.tokenDate || '';
+    const tSess = String(t.session || '').toLowerCase();
+    const isExactMatch =
+      t.id === id ||
+      t.appointmentId === id ||
+      (matchedAppt &&
+        t.hospitalId === matchedAppt.hospitalId &&
+        t.doctorId === matchedAppt.doctorId &&
+        (t.tokenNo === matchedAppt.tokenNumber || t.tokenNumber === matchedAppt.tokenNumber) &&
+        (!matchedDate || !tDate || tDate === matchedDate) &&
+        (!matchedSess || !tSess || tSess === matchedSess));
+    if (isExactMatch) {
       return {
         ...t,
         status: status === 'cancelled' ? 'cancelled' : status === 'completed' ? 'completed' : status,
@@ -5446,15 +5459,18 @@ app.patch('/api/appointments/:id/status', async (req, res) => {
       );
       // Synchronously update tokens table in RDS so COALESCE(t.status, a.status) matches
       await query(
-        `UPDATE tokens SET status = $1::varchar, data = (COALESCE(data, '{}'::jsonb) || jsonb_build_object('status', $1::varchar)), updated_at = NOW() WHERE id = $2`,
+        `UPDATE tokens SET status = $1::varchar, data = (COALESCE(data, '{}'::jsonb) || jsonb_build_object('status', $1::varchar)), updated_at = NOW() WHERE id = $2 OR data->>'appointmentId' = $2`,
         [status, id]
       );
-      if (matchedAppt && (matchedAppt.tokenNumber || matchedAppt.tokenNo)) {
+      if (matchedAppt && (matchedAppt.tokenNumber || matchedAppt.tokenNo) && matchedDate) {
         const tokNum = String(matchedAppt.tokenNumber || matchedAppt.tokenNo);
         await query(
           `UPDATE tokens SET status = $1::varchar, data = (COALESCE(data, '{}'::jsonb) || jsonb_build_object('status', $1::varchar)), updated_at = NOW() 
-           WHERE hospital_id = $2 AND doctor_id = $3 AND (token_number = $4 OR data->>'tokenNumber' = $4 OR data->>'tokenNo' = $4)`,
-          [status, matchedAppt.hospitalId, matchedAppt.doctorId, tokNum]
+           WHERE hospital_id = $2 AND doctor_id = $3
+             AND (token_number = $4 OR data->>'tokenNumber' = $4 OR data->>'tokenNo' = $4)
+             AND (token_date::text = $5 OR data->>'bookingDate' = $5)
+             AND ($6 = '' OR LOWER(COALESCE(session, '')) = $6)`,
+          [status, matchedAppt.hospitalId, matchedAppt.doctorId, tokNum, matchedDate, matchedSess]
         );
       }
     } catch (e) {
@@ -5485,12 +5501,18 @@ app.delete('/api/appointments/:id', async (req, res) => {
   if (isDbConnected) {
     try {
       await query(`DELETE FROM appointments WHERE id = $1`, [id]);
-      await query(`DELETE FROM tokens WHERE id = $1`, [id]);
-      if (targetAppt && (targetAppt.tokenNumber || targetAppt.tokenNo)) {
+      await query(`DELETE FROM tokens WHERE id = $1 OR data->>'appointmentId' = $1`, [id]);
+      const delDate = targetAppt ? (targetAppt.date || targetAppt.bookingDate || '') : '';
+      const delSess = targetAppt ? String(targetAppt.session || '').toLowerCase() : '';
+      if (targetAppt && (targetAppt.tokenNumber || targetAppt.tokenNo) && delDate) {
         const tokNum = String(targetAppt.tokenNumber || targetAppt.tokenNo);
         await query(
-          `DELETE FROM tokens WHERE hospital_id = $1 AND doctor_id = $2 AND (token_number = $3 OR data->>'tokenNumber' = $3 OR data->>'tokenNo' = $3)`,
-          [targetAppt.hospitalId, targetAppt.doctorId, tokNum]
+          `DELETE FROM tokens
+           WHERE hospital_id = $1 AND doctor_id = $2
+             AND (token_number = $3 OR data->>'tokenNumber' = $3 OR data->>'tokenNo' = $3)
+             AND (token_date::text = $4 OR data->>'bookingDate' = $4)
+             AND ($5 = '' OR LOWER(COALESCE(session, '')) = $5)`,
+          [targetAppt.hospitalId, targetAppt.doctorId, tokNum, delDate, delSess]
         );
       }
     } catch (e) {

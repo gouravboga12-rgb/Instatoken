@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { Button } from '../../components/ui/Button';
 import { jsPDF } from 'jspdf';
+import { io } from 'socket.io-client';
+const CONFIRM_API_BASE = (import.meta as any).env?.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : '');
 import { 
   Calendar, Download, Share2, CheckCircle2, 
   Phone, Compass, Building2, User, CreditCard,
@@ -51,6 +53,7 @@ export const TokenConfirmation: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isDownloading, setIsDownloading] = useState<boolean>(false);
   const [copiedShare, setCopiedShare] = useState<boolean>(false);
+  const [liveCurrentToken, setLiveCurrentToken] = useState<number | null>(null);
 
   // Check local appointment cache first for instant synchronous resolution
   const savedLocalAppointment = React.useMemo(() => {
@@ -102,6 +105,39 @@ export const TokenConfirmation: React.FC = () => {
   // Look in React state first, then fallback to local cache, then fetched appointment
   const inMemoryAppointment = appointments.find(a => a.id === appointmentId) || (appointmentId ? null : appointments[0]);
   const appointment = inMemoryAppointment || savedLocalAppointment || fetchedAppointment;
+
+  useEffect(() => {
+    if (!appointment?.hospitalId || !appointment?.doctorId) return;
+    const dateStr = appointment.date || new Date().toISOString().split('T')[0];
+    const sessStr = String(appointment.session || '').toLowerCase();
+    const qs = new URLSearchParams({
+      hospitalId: String(appointment.hospitalId),
+      doctorId: String(appointment.doctorId),
+      date: dateStr,
+      ...(sessStr ? { session: sessStr } : {}),
+    });
+    fetch(`${CONFIRM_API_BASE}/api/tokens/current-serving?${qs.toString()}`)
+      .then(r => r.json())
+      .then(data => {
+        if (data?.success) setLiveCurrentToken(data.currentTokenNumber ?? null);
+      })
+      .catch(() => {});
+
+    const socket = io(CONFIRM_API_BASE, { transports: ['websocket', 'polling'] });
+    socket.on('current_token_updated', (payload: any) => {
+      if (
+        payload?.hospitalId === appointment.hospitalId &&
+        payload?.doctorId === appointment.doctorId &&
+        (!payload?.date || payload.date === dateStr) &&
+        (!sessStr || !payload?.session || String(payload.session).toLowerCase() === sessStr)
+      ) {
+        setLiveCurrentToken(payload.currentTokenNumber ? Number(payload.currentTokenNumber) : null);
+      }
+    });
+    return () => {
+      socket.disconnect();
+    };
+  }, [appointment?.hospitalId, appointment?.doctorId, appointment?.date, appointment?.session]);
 
   useEffect(() => {
     if (inMemoryAppointment || savedLocalAppointment) {
@@ -701,6 +737,54 @@ export const TokenConfirmation: React.FC = () => {
                 <span className="text-[8px] font-semibold text-slate-400 mt-1 block">{isPendingAssignment ? 'Awaiting Desk Token #' : 'Present at OPD Desk'}</span>
               </div>
             </div>
+
+            {!isPendingAssignment && appointment.status !== 'cancelled' && appointment.status !== 'completed' && (
+              (() => {
+                const myNum = Number(appointment.tokenNumber);
+                const ahead = liveCurrentToken && myNum ? myNum - liveCurrentToken : null;
+                const isNear = ahead !== null && ahead > 0 && ahead <= 3;
+                return (
+                  <div className="space-y-2">
+                    {isNear && (
+                      <div className="bg-amber-50 border-2 border-amber-400 rounded-2xl px-4 py-3 shadow-xs">
+                        <div className="text-xs font-black text-amber-900 uppercase tracking-wide flex items-center gap-1.5">
+                          <span>🔔</span>
+                          <span>Your Turn Is Coming!</span>
+                        </div>
+                        <div className="text-xs font-bold text-amber-800 mt-0.5">
+                          Token No. {liveCurrentToken} is running now. Please be ready for your turn.
+                        </div>
+                      </div>
+                    )}
+                    <div className="bg-white border-2 border-blue-200 rounded-2xl overflow-hidden shadow-xs">
+                      <div className="grid grid-cols-2 divide-x divide-slate-200">
+                        <div className="p-3.5 bg-emerald-50/70 text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">Current Token</span>
+                          </div>
+                          <div className="text-2xl sm:text-3xl font-black text-emerald-700 mt-1 leading-none">
+                            {liveCurrentToken ? `#${liveCurrentToken}` : <span className="text-sm font-extrabold text-slate-500">Not Started</span>}
+                          </div>
+                        </div>
+                        <div className="p-3.5 bg-blue-50/70 text-center">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-blue-800 block">My Token</span>
+                          <div className="text-2xl sm:text-3xl font-black text-blue-700 mt-1 leading-none">
+                            #{appointment.tokenNumber}
+                          </div>
+                        </div>
+                      </div>
+                      {ahead !== null && ahead > 0 && (
+                        <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 text-xs font-extrabold text-slate-700 flex items-center justify-between">
+                          <span>⏳ {ahead} {ahead === 1 ? 'token' : 'tokens'} ahead of you</span>
+                          <span className="text-[10px] text-emerald-700 font-black uppercase">Live Queue</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()
+            )}
 
             {isPendingAssignment && (
               <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3.5">

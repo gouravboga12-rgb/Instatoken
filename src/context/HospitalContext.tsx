@@ -1904,11 +1904,17 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const updated = prev.map(d => {
         if (d.id !== id) return d;
         const merged = { ...d, ...updates };
-        if (!merged.sessions || merged.sessions.length === 0 || updates.opdStartTime || updates.opdEndTime) {
+        if (!merged.sessions || merged.sessions.length === 0) {
           merged.sessions = [
             { id: `sess-${d.id}-1`, name: 'Morning', startTime: merged.opdStartTime || '09:00 AM', endTime: '01:00 PM', maxTokens: Math.round((Number(merged.maxTokensPerDay || 50) * 0.6)) || 30, consultationDuration: Number(merged.consultationDuration || 15), breakTime: 5, active: true },
             { id: `sess-${d.id}-2`, name: 'Evening', startTime: '05:00 PM', endTime: merged.opdEndTime || '09:00 PM', maxTokens: Math.round((Number(merged.maxTokensPerDay || 50) * 0.4)) || 20, consultationDuration: Number(merged.consultationDuration || 15), breakTime: 5, active: true }
           ];
+        } else if (!updates.sessions && merged.sessions.length === 1 && (updates.opdStartTime || updates.opdEndTime)) {
+          merged.sessions = [{
+            ...merged.sessions[0],
+            ...(updates.opdStartTime ? { startTime: updates.opdStartTime } : {}),
+            ...(updates.opdEndTime ? { endTime: updates.opdEndTime } : {}),
+          }];
         }
         return merged;
       });
