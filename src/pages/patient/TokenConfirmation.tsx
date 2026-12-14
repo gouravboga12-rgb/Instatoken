@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { Button } from '../../components/ui/Button';
 import { jsPDF } from 'jspdf';
-import { io } from 'socket.io-client';
+import { subscribeGlobalSync } from '../../utils/syncBus';
 const CONFIRM_API_BASE = (import.meta as any).env?.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : '');
 import { 
   Calendar, Download, Share2, CheckCircle2, 
@@ -123,19 +123,21 @@ export const TokenConfirmation: React.FC = () => {
       })
       .catch(() => {});
 
-    const socket = io(CONFIRM_API_BASE, { transports: ['websocket', 'polling'] });
-    socket.on('current_token_updated', (payload: any) => {
-      if (
-        payload?.hospitalId === appointment.hospitalId &&
-        payload?.doctorId === appointment.doctorId &&
-        (!payload?.date || payload.date === dateStr) &&
-        (!sessStr || !payload?.session || String(payload.session).toLowerCase() === sessStr)
-      ) {
-        setLiveCurrentToken(payload.currentTokenNumber ? Number(payload.currentTokenNumber) : null);
+    const unsubscribe = subscribeGlobalSync((event: any) => {
+      if (event?.type === 'CURRENT_TOKEN_UPDATED' && event?.payload) {
+        const payload = event.payload;
+        if (
+          payload?.hospitalId === appointment.hospitalId &&
+          payload?.doctorId === appointment.doctorId &&
+          (!payload?.date || payload.date === dateStr) &&
+          (!sessStr || !payload?.session || String(payload.session).toLowerCase() === sessStr)
+        ) {
+          setLiveCurrentToken(payload.currentTokenNumber ? Number(payload.currentTokenNumber) : null);
+        }
       }
     });
     return () => {
-      socket.disconnect();
+      unsubscribe();
     };
   }, [appointment?.hospitalId, appointment?.doctorId, appointment?.date, appointment?.session]);
 

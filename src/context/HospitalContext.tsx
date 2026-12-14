@@ -1046,7 +1046,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     let socket: Socket | null = null;
     try {
       socket = io(socketBackendUrl, {
-        transports: ['websocket', 'polling'],
+        transports: ['polling', 'websocket'],
         reconnection: true,
         reconnectionAttempts: Infinity,
         reconnectionDelay: 1500,

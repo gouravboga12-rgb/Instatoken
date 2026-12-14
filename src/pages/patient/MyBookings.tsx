@@ -8,7 +8,6 @@ import { Button } from '../../components/ui/Button';
 import { ArrowLeft, Clock, Calendar, CheckCircle2, XCircle, AlertCircle, Trash2, RotateCw } from 'lucide-react';
 import { subscribeGlobalSync } from '../../utils/syncBus';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
-import { io } from 'socket.io-client';
 const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : '');
 
 export const MyBookings: React.FC = () => {
@@ -39,21 +38,20 @@ export const MyBookings: React.FC = () => {
     }
   }, [isRefreshing, refreshAppointments]);
 
-  // Initial load on mount and listen to local cross-tab broadcast events (0 network polling)
+  // Initial load on mount and listen to local cross-tab broadcast events (0 duplicate sockets)
   React.useEffect(() => {
     refreshAppointments();
 
-    const socket = io(API_BASE_URL, { transports: ['websocket', 'polling'] });
-    socket.on('current_token_updated', (payload: any) => {
-      if (!payload?.hospitalId || !payload?.doctorId) return;
-      const key = `${payload.hospitalId}_${payload.doctorId}_${payload.date || new Date().toISOString().split('T')[0]}_${String(payload.session || '').toLowerCase()}`;
-      setCurrentServingMap(prev => ({
-        ...prev,
-        [key]: payload.currentTokenNumber ? Number(payload.currentTokenNumber) : null,
-      }));
-    });
-
-    const unsubscribe = subscribeGlobalSync((event) => {
+    const unsubscribe = subscribeGlobalSync((event: any) => {
+      if (event?.type === 'CURRENT_TOKEN_UPDATED' && event?.payload?.hospitalId && event?.payload?.doctorId) {
+        const p = event.payload;
+        const key = `${p.hospitalId}_${p.doctorId}_${p.date || new Date().toISOString().split('T')[0]}_${String(p.session || '').toLowerCase()}`;
+        setCurrentServingMap(prev => ({
+          ...prev,
+          [key]: p.currentTokenNumber ? Number(p.currentTokenNumber) : null,
+        }));
+        return;
+      }
       if (
         event?.type === 'APPOINTMENT_STATUS_UPDATED' ||
         event?.type === 'HOSPITAL_TOKENS_UPDATED' ||
@@ -66,7 +64,6 @@ export const MyBookings: React.FC = () => {
     });
 
     return () => {
-      socket.disconnect();
       unsubscribe();
     };
   }, [refreshAppointments]);

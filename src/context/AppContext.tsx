@@ -1547,10 +1547,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : (window.location.origin || 'https://instatoken.in');
 
       socket = io(socketBackendUrl, {
-        transports: ['websocket', 'polling'],
+        transports: ['polling', 'websocket'],
         reconnection: true,
-        reconnectionAttempts: 25,
-        reconnectionDelay: 2000
+        reconnectionAttempts: 10,
+        reconnectionDelay: 5000
+      });
+
+      socket.on('current_token_updated', (payload: any) => {
+        if (payload?.hospitalId && payload?.doctorId) {
+          broadcastGlobalSync({ type: 'CURRENT_TOKEN_UPDATED', payload });
+        }
       });
 
       let myPhone = (user?.phone || '').replace(/\D/g, '').slice(-10);
