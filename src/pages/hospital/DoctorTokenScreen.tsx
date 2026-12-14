@@ -368,7 +368,6 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
     });
     if (ok) {
       await markTokensUnvisited([id]);
-      navigate('/hospital/tokens/unvisited');
     }
   };
 

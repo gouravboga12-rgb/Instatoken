@@ -1895,7 +1895,6 @@ const TokenTable: React.FC<{
       });
       if (ok) {
         await markTokensUnvisited([tok.id]);
-        navigate('/hospital/tokens/unvisited');
       }
     };
 
