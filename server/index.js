@@ -6007,7 +6007,8 @@ app.post('/api/appointments', async (req, res) => {
     (Number(appt.totalFee || 0) > (Number(appt.fee || 0) + 5));
 
   const docConsultationFee = Number(appt.fee || 500);
-  const baseTokenFee = Number(appt.tokenFee || appt.tokenBaseFee || Math.max(1, Math.round(docConsultationFee * 0.05)));
+  const adminFeePct = Number(store.settings?.platformFeePercent ?? 5);
+  const baseTokenFee = Number(appt.tokenFee || appt.tokenBaseFee || Math.max(1, Math.round(docConsultationFee * (adminFeePct / 100))));
   const onlineSubtotal = isFullOnlineBooking ? (docConsultationFee + baseTokenFee) : baseTokenFee;
   const baseGatewayFee = Number(appt.gatewayFee || parseFloat((onlineSubtotal * 0.03).toFixed(2)));
 
