@@ -699,15 +699,15 @@ async function resolveDoctorSessionEndTime(hospitalId, doctorId, sessionName, st
   let doctor = null;
   if (isDbConnected && hospitalId && doctorId) {
     try {
-      const hospDb = await query(`SELECT data FROM hospitals WHERE id = $1`, [hospitalId]);
-      if (hospDb.rows?.length > 0) {
-        const hData = typeof hospDb.rows[0].data === 'string' ? JSON.parse(hospDb.rows[0].data) : hospDb.rows[0].data;
-        doctor = (hData?.doctors || []).find(d => d.id === doctorId);
+      const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1 OR doctor_id = $1`, [doctorId]);
+      if (docDb.rows?.length > 0) {
+        doctor = typeof docDb.rows[0].data === 'string' ? JSON.parse(docDb.rows[0].data) : docDb.rows[0].data;
       }
       if (!doctor) {
-        const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1 OR doctor_id = $1`, [doctorId]);
-        if (docDb.rows?.length > 0) {
-          doctor = typeof docDb.rows[0].data === 'string' ? JSON.parse(docDb.rows[0].data) : docDb.rows[0].data;
+        const hospDb = await query(`SELECT data FROM hospitals WHERE id = $1`, [hospitalId]);
+        if (hospDb.rows?.length > 0) {
+          const hData = typeof hospDb.rows[0].data === 'string' ? JSON.parse(hospDb.rows[0].data) : hospDb.rows[0].data;
+          doctor = (hData?.doctors || []).find(d => d.id === doctorId);
         }
       }
     } catch (e) {}
@@ -4319,19 +4319,19 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
     });
   }
 
-  // Validate session against doctor's configured IST schedule
+  // Validate session against doctor's configured IST schedule (prioritize hospital_doctors / store.hospitalDoctors)
   let docObj = null;
   if (isDbConnected && tokenData.doctorId) {
     try {
-      const hospDb = await query(`SELECT data FROM hospitals WHERE id = $1`, [hospitalId]);
-      if (hospDb.rows?.length > 0) {
-        const hData = typeof hospDb.rows[0].data === 'string' ? JSON.parse(hospDb.rows[0].data) : hospDb.rows[0].data;
-        docObj = (hData?.doctors || []).find(d => d.id === tokenData.doctorId);
+      const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1 OR doctor_id = $1`, [tokenData.doctorId]);
+      if (docDb.rows?.length > 0) {
+        docObj = typeof docDb.rows[0].data === 'string' ? JSON.parse(docDb.rows[0].data) : docDb.rows[0].data;
       }
       if (!docObj) {
-        const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1 OR doctor_id = $1`, [tokenData.doctorId]);
-        if (docDb.rows?.length > 0) {
-          docObj = typeof docDb.rows[0].data === 'string' ? JSON.parse(docDb.rows[0].data) : docDb.rows[0].data;
+        const hospDb = await query(`SELECT data FROM hospitals WHERE id = $1`, [hospitalId]);
+        if (hospDb.rows?.length > 0) {
+          const hData = typeof hospDb.rows[0].data === 'string' ? JSON.parse(hospDb.rows[0].data) : hospDb.rows[0].data;
+          docObj = (hData?.doctors || []).find(d => d.id === tokenData.doctorId);
         }
       }
     } catch (e) {}
