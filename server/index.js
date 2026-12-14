@@ -4308,15 +4308,15 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
     const maxExisting = existingDocTokens.reduce((max, t) => Math.max(max, Number(t.tokenNo || t.tokenNumber || 0)), 0);
     const isTaken = existingDocTokens.some(t => Number(t.tokenNo || t.tokenNumber) === assignedTokenNumber);
 
-    if (!assignedTokenNumber || assignedTokenNumber <= maxExisting || isTaken) {
-      assignedTokenNumber = maxExisting + 1;
-    }
+    // Always compute authoritative next token number from existing tokens (isolated by hospital + doctor + date + session)
+    const maxExisting = existingDocTokens.reduce((max, t) => Math.max(max, Number(t.tokenNo || t.tokenNumber || 0)), 0);
+    assignedTokenNumber = maxExisting + 1;
 
     if (isDbConnected) {
       try {
         const maxDbRes = await query(
-          `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
-          [docId, apptDate, apptSession, newToken.id]
+          `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE hospital_id = $5 AND doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
+          [docId, apptDate, apptSession, newToken.id, hospitalId]
         );
         if (maxDbRes.rows && maxDbRes.rows.length > 0 && Number(maxDbRes.rows[0].max_tok) >= assignedTokenNumber) {
           assignedTokenNumber = Number(maxDbRes.rows[0].max_tok) + 1;
@@ -5891,9 +5891,9 @@ app.post('/api/appointments', async (req, res) => {
 
   let assignedTokenNumber = null;
   if (!isMethod2) {
-    // Method 1: Find max existing token number for this doctor on this date & session
-    assignedTokenNumber = Number(appt.tokenNumber || 0);
+    // Method 1: Always compute authoritative next token number for this hospital + doctor + date + session
     const existingDocTokens = (store.tokens || []).filter(t =>
+      t.hospitalId === appt.hospitalId &&
       t.doctorId === appt.doctorId &&
       (t.bookingDate === apptDate || t.date === apptDate) &&
       (t.session || 'morning').toLowerCase() === apptSession &&
@@ -5901,17 +5901,13 @@ app.post('/api/appointments', async (req, res) => {
       t.id !== appt.id
     );
     const maxExisting = existingDocTokens.reduce((max, t) => Math.max(max, Number(t.tokenNo || t.tokenNumber || 0)), 0);
-    const isTaken = existingDocTokens.some(t => Number(t.tokenNo || t.tokenNumber) === assignedTokenNumber);
-
-    if (!assignedTokenNumber || assignedTokenNumber <= maxExisting || isTaken) {
-      assignedTokenNumber = maxExisting + 1;
-    }
+    assignedTokenNumber = maxExisting + 1;
 
     if (isDbConnected) {
       try {
         const maxDbRes = await query(
-          `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
-          [appt.doctorId, apptDate, apptSession, appt.id]
+          `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE hospital_id = $5 AND doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
+          [appt.doctorId, apptDate, apptSession, appt.id, appt.hospitalId]
         );
         if (maxDbRes.rows && maxDbRes.rows.length > 0 && Number(maxDbRes.rows[0].max_tok) >= assignedTokenNumber) {
           assignedTokenNumber = Number(maxDbRes.rows[0].max_tok) + 1;
