@@ -4305,9 +4305,6 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
       t.status !== 'cancelled' &&
       t.id !== newToken.id
     );
-    const maxExisting = existingDocTokens.reduce((max, t) => Math.max(max, Number(t.tokenNo || t.tokenNumber || 0)), 0);
-    const isTaken = existingDocTokens.some(t => Number(t.tokenNo || t.tokenNumber) === assignedTokenNumber);
-
     // Always compute authoritative next token number from existing tokens (isolated by hospital + doctor + date + session)
     const maxExisting = existingDocTokens.reduce((max, t) => Math.max(max, Number(t.tokenNo || t.tokenNumber || 0)), 0);
     assignedTokenNumber = maxExisting + 1;

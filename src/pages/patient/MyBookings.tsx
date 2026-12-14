@@ -216,7 +216,7 @@ export const MyBookings: React.FC = () => {
             <div className="flex items-center gap-1.5 flex-wrap">
               <Badge 
                 variant={currentStatus === 'completed' ? 'green' : currentStatus === 'cancelled' ? 'red' : currentStatus === 'calling' || currentStatus === 'pending_assignment' || currentStatus === 'in-cabin' || currentStatus === 'checked-in' ? 'orange' : 'green'} 
-                className={`text-[9.5px] px-2.5 py-0.5 rounded-full uppercase font-black ${currentStatus === 'calling' ? 'animate-pulse bg-amber-500 text-white' : ''}`}
+                className={`text-[9.5px] px-2.5 py-0.5 rounded-full uppercase font-black ${currentStatus === 'calling' ? 'animate-pulse !bg-amber-500 !text-white' : ''}`}
               >
                 {currentStatus === 'calling' ? '🔔 CALLED • PROCEED TO CABIN' : currentStatus === 'pending_assignment' ? '⏳ Pending Token #' : currentStatus === 'in-cabin' ? 'In Consultation' : currentStatus === 'checked-in' ? 'Checked In' : currentStatus === 'booked' ? 'Confirmed' : currentStatus.toUpperCase()}
               </Badge>
