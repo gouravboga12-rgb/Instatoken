@@ -94,14 +94,20 @@ export const BookToken: React.FC = () => {
   }, []);
 
   // Fetch real-time payment mode directly from backend on mount and sync changes
+  const [liveTokenMode, setLiveTokenMode] = useState<'method1' | 'method2'>(
+    ((hospital as any)?.token_mode || (hospital as any)?.tokenMode) === 'method2' ? 'method2' : 'method1'
+  );
   useEffect(() => {
     if (!hospitalId) return;
     let isMounted = true;
     fetch(`/api/hospitals/${hospitalId}/public-payment-settings`)
       .then(res => res.json())
       .then(data => {
-        if (isMounted && data.success && data.payment_mode) {
-          setLivePaymentMode(data.payment_mode);
+        if (isMounted && data.success) {
+          if (data.payment_mode) setLivePaymentMode(data.payment_mode);
+          if (data.token_mode === 'method1' || data.token_mode === 'method2') {
+            setLiveTokenMode(data.token_mode);
+          }
         }
       })
       .catch(() => {});
@@ -912,7 +918,7 @@ export const BookToken: React.FC = () => {
 
         <div className="flex items-center gap-1 text-blue-600 bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-full text-[9.5px] font-extrabold shrink-0">
           <ShieldCheck size={13} />
-          <span>100% Guaranteed Spot</span>
+          <span>{liveTokenMode === 'method2' ? 'Manual Token Desk' : '100% Guaranteed Spot'}</span>
         </div>
       </div>
 

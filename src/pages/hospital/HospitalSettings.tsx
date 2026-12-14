@@ -165,6 +165,7 @@ export const HospitalSettings: React.FC = () => {
         setPayoutSuccess('Payment & Token Mode settings saved successfully! Changes are live for new bookings.');
         if (hospitalProfile?.id) {
           const updatedProf = { ...hospitalProfile, payment_mode: paymentMode, paymentMode, token_mode: tokenMode, tokenMode };
+          updateHospitalProfile({ payment_mode: paymentMode, paymentMode, token_mode: tokenMode, tokenMode });
           try {
             localStorage.setItem('insta_hospital_profile', JSON.stringify(updatedProf));
             localStorage.setItem(`insta_hospital_profile_${hospitalProfile.id}`, JSON.stringify(updatedProf));

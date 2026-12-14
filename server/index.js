@@ -4320,6 +4320,37 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
   }
 
   // Validate session against doctor's configured IST schedule
+  let docObj = null;
+  if (isDbConnected && tokenData.doctorId) {
+    try {
+      const hospDb = await query(`SELECT data FROM hospitals WHERE id = $1`, [hospitalId]);
+      if (hospDb.rows?.length > 0) {
+        const hData = typeof hospDb.rows[0].data === 'string' ? JSON.parse(hospDb.rows[0].data) : hospDb.rows[0].data;
+        docObj = (hData?.doctors || []).find(d => d.id === tokenData.doctorId);
+      }
+      if (!docObj) {
+        const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1 OR doctor_id = $1`, [tokenData.doctorId]);
+        if (docDb.rows?.length > 0) {
+          docObj = typeof docDb.rows[0].data === 'string' ? JSON.parse(docDb.rows[0].data) : docDb.rows[0].data;
+        }
+      }
+    } catch (e) {}
+  }
+  if (!docObj) {
+    const docList = store.hospitalDoctors?.[hospitalId] || (store.hospitals || []).find(h => h.id === hospitalId)?.doctors || [];
+    docObj = docList.find(d => d.id === tokenData.doctorId);
+  }
+  const activeDocSessions = (docObj?.sessions || []).filter(s => s.active !== false);
+  if (activeDocSessions.length > 0) {
+    const matchedDocSess = activeDocSessions.find(s => String(s.name || '').toLowerCase() === targetSession);
+    if (!matchedDocSess) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid OPD session "${tokenData.session || targetSession}" for this doctor. Active sessions: ${activeDocSessions.map(s => s.name).join(', ')}.`
+      });
+    }
+  }
+
   const docSessionEnd = await resolveDoctorSessionEndTime(hospitalId, tokenData.doctorId || '', targetSession, store);
   if (isSessionExpiredInIST(docSessionEnd, targetDate)) {
     return res.status(400).json({
@@ -7421,6 +7452,7 @@ app.get('/api/hospitals/:hospitalId/payout-summary', requireHospitalAuth, async 
     const isFullOnline = isFullOnlineToken(t);
     if (isFullOnline && t.status !== 'cancelled') {
       const docFee = getDoctorFee(t);
+      if (docFee <= 0) return;
       totalCollectedOnline += docFee;
       const sStatus = getSettlementStatus(t);
       if (sStatus === 'settled') {

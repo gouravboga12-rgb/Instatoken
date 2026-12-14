@@ -71,8 +71,13 @@ export const HospitalDashboard: React.FC = () => {
 
   // Operational metrics (100% dynamic)
   const totalTokensCount = todayTokens.length;
-  const offlineTokensCount = todayTokens.filter(t => t.type === 'offline').length;
-  const onlineTokensCount = todayTokens.filter(t => t.type === 'online').length;
+  const offlineTokensCount = todayTokens.filter(t =>
+    t.type === 'offline' ||
+    (t as any).token_type === 'offline' ||
+    String(t.type || '').toLowerCase() === 'walk-in' ||
+    String((t as any).paymentId || '').startsWith('OFFLINE-')
+  ).length;
+  const onlineTokensCount = Math.max(0, totalTokensCount - offlineTokensCount);
 
   const waitingTokens = todayTokens.filter(t => ['pending_assignment', 'waiting', 'booked'].includes(t.status as string));
   const inCabinTokens = todayTokens.filter(t =>

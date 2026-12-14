@@ -230,6 +230,8 @@ export const HospitalPayoutsManagement: React.FC = () => {
               <span className="text-amber-400 font-bold">
                 {hospitals.filter(h => h.pendingRequests && h.pendingRequests.length > 0).length} hospital requesting {totalPendingRequests > 1 ? `(${totalPendingRequests}x)` : ''}
               </span>
+            ) : totalDue > 0 ? (
+              'No pending requests'
             ) : (
               'All settled'
             )}

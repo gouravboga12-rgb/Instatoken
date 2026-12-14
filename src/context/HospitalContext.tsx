@@ -75,7 +75,7 @@ export interface TokenRecord {
   doctorName: string;
   departmentId: string;
   departmentName: string;
-  session: 'morning' | 'afternoon' | 'evening' | 'night';
+  session: string;
   time: string;
   bookingDate: string;
   status: 'pending_assignment' | 'booked' | 'checked-in' | 'completed' | 'cancelled' | 'waiting' | 'skipped' | 'not-visited' | 'unvisited' | 'calling' | 'late-coming' | 'arrived' | 'in-consultation';
@@ -307,7 +307,7 @@ interface HospitalContextType {
     address?: string;
     departmentId: string;
     doctorId: string;
-    session: 'morning' | 'afternoon' | 'evening';
+    session: string;
     isRevisit?: boolean;
     isExisting?: boolean;
     doctorReference?: { name: string; phone: string; place?: string } | null;
@@ -1154,7 +1154,19 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       socket.on('token_status_changed', (updatedTok: any) => {
         if (!updatedTok) return;
         console.log('🔔 [Socket.io] Live token_status_changed received:', updatedTok);
-        setTokens(prev => prev.map(t => (t.id === updatedTok.id || ((t as any).appointmentId && (t as any).appointmentId === updatedTok.id) || (updatedTok.appointmentId && t.id === updatedTok.appointmentId)) ? { ...t, ...updatedTok } : t));
+        setTokens(prev => prev.map(t => {
+          if (t.id === updatedTok.id || ((t as any).appointmentId && (t as any).appointmentId === updatedTok.id) || (updatedTok.appointmentId && t.id === updatedTok.appointmentId)) {
+            return {
+              ...t,
+              ...updatedTok,
+              session: updatedTok.session || t.session,
+              type: updatedTok.type || t.type,
+              paymentStatus: updatedTok.paymentStatus || t.paymentStatus,
+              paymentMethod: updatedTok.paymentMethod || t.paymentMethod
+            };
+          }
+          return t;
+        }));
       });
 
       // 2b. Live Token Re-Admitted
@@ -2092,7 +2104,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     address?: string;
     departmentId: string;
     doctorId: string;
-    session: 'morning' | 'afternoon' | 'evening';
+    session: string;
     isRevisit?: boolean;
     isExisting?: boolean;
     doctorReference?: { name: string; phone: string; place?: string } | null;
@@ -2101,14 +2113,19 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     paymentMethod?: 'Online' | 'Cash' | string;
     notes?: string;
   }): TokenRecord => {
+    if ((hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2') {
+      throw new Error('Offline/walk-in token creation is disabled in Method 2 (Manual Token Assignment Mode).');
+    }
+
     const todayStr = getNowIST().dateStr;
     const timeStr = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true });
+    const normalizedSession = (form.session || 'morning').toLowerCase();
 
     // Scope strictly to target doctor, today's date, and shift session
     const docSessionTokens = tokens.filter(t =>
       t.doctorId === form.doctorId &&
       (t.bookingDate === todayStr || (t as any).date === todayStr || (!t.bookingDate && t.status !== 'not-visited')) &&
-      (t.session || 'morning').toLowerCase() === form.session.toLowerCase() &&
+      (t.session || 'morning').toLowerCase() === normalizedSession &&
       t.status !== 'cancelled'
     );
     const maxToken = docSessionTokens.length > 0
@@ -2117,7 +2134,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const doctor = doctors.find(d => d.id === form.doctorId);
     const dept = departments.find(d => d.id === form.departmentId);
-    const waitingInSession = tokens.filter(t => t.doctorId === form.doctorId && t.session === form.session && ['booked', 'waiting', 'checked-in'].includes(t.status)).length;
+    const waitingInSession = tokens.filter(t => t.doctorId === form.doctorId && (t.session || 'morning').toLowerCase() === normalizedSession && ['booked', 'waiting', 'checked-in'].includes(t.status)).length;
 
     const resolvedHospitalName = hospitalProfile?.name || hospitals.find(h => h.id === targetHospId)?.name || 'Hospital';
 
@@ -2162,7 +2179,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     localStorage.setItem('insta_hospital_tokens', JSON.stringify(updated));
     localStorage.setItem(`insta_hospital_tokens_${targetHospId}`, JSON.stringify(updated));
 
-    // Post token to backend and reconcile server-confirmed sequential tokenNo
+    // Post token to backend and reconcile server-confirmed sequential tokenNo before syncing appointment/patient
     fetch(`/api/hospitals/${targetHospId}/tokens`, {
       method: 'POST',
       headers: {
@@ -2171,124 +2188,136 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       },
       body: JSON.stringify(newToken)
     })
-      .then(res => res.json())
-      .then(data => {
-        const confirmedNo = data?.token?.tokenNo ?? data?.token?.tokenNumber;
-        if (data?.success && confirmedNo && Number(confirmedNo) !== Number(newToken.tokenNo)) {
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.success) {
+          // Roll back optimistic token if server rejected (e.g. Method 2 or expired session)
           setTokens(prev => {
-            const reconciled = prev.map(t => t.id === newToken.id ? { ...t, tokenNo: Number(confirmedNo) } : t);
+            const rolledBack = prev.filter(t => t.id !== newToken.id);
+            localStorage.setItem('insta_hospital_tokens', JSON.stringify(rolledBack));
+            localStorage.setItem(`insta_hospital_tokens_${targetHospId}`, JSON.stringify(rolledBack));
+            return rolledBack;
+          });
+          return;
+        }
+
+        const confirmedNo = Number(data?.token?.tokenNo ?? data?.token?.tokenNumber ?? newToken.tokenNo);
+        if (confirmedNo && confirmedNo !== Number(newToken.tokenNo)) {
+          setTokens(prev => {
+            const reconciled = prev.map(t => t.id === newToken.id ? { ...t, tokenNo: confirmedNo } : t);
             localStorage.setItem('insta_hospital_tokens', JSON.stringify(reconciled));
             localStorage.setItem(`insta_hospital_tokens_${targetHospId}`, JSON.stringify(reconciled));
             return reconciled;
           });
         }
+
+        // Automatically create / link patient customer account
+        if (getOrCreateCustomerAccount) {
+          getOrCreateCustomerAccount(form.patientName, form.patientPhone);
+        }
+
+        // Also sync as appointment into patient appointment store
+        try {
+          const savedAppts = localStorage.getItem('insta_appointments');
+          const curAppts = savedAppts ? JSON.parse(savedAppts) : [];
+          const newAppt = {
+            id: newToken.id,
+            tokenNumber: confirmedNo || newToken.tokenNo,
+            patientName: newToken.patientName,
+            age: newToken.patientAge,
+            ageDisplay: newToken.patientAgeDisplay || `${newToken.patientAge} Yrs`,
+            ageUnit: newToken.patientAgeUnit || 'Years',
+            gender: newToken.patientGender,
+            phone: newToken.patientPhone,
+            email: '',
+            address: form.address || '',
+            hospitalId: targetHospId,
+            hospitalName: resolvedHospitalName,
+            doctorId: newToken.doctorId,
+            doctorName: newToken.doctorName,
+            departmentName: newToken.departmentName,
+            date: todayStr,
+            time: timeStr,
+            fee: newToken.consultationFee,
+            status: 'booked' as const,
+            paymentId: `OFFLINE-${confirmedNo || newToken.tokenNo}`,
+            paymentMethod: 'Counter / Walk-in Cash',
+            estimatedWaitTime: newToken.estimatedWait,
+            isExisting: Boolean(newToken.isExisting),
+            doctorReference: ref,
+            rmpReference: ref,
+            createdAt: new Date().toISOString()
+          };
+          localStorage.setItem('insta_appointments', JSON.stringify([newAppt, ...curAppts]));
+
+          fetch('/api/appointments', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ appointment: newAppt })
+          }).catch(() => { });
+
+          broadcastGlobalSync('APPOINTMENT_ADDED', newAppt);
+        } catch (e) { }
+
+        // Register / update hospital patient record (Phase 20)
+        setPatients(prev => {
+          const exists = prev.some(p => p.phone === form.patientPhone);
+          if (exists) {
+            const updatedPatients = prev.map(p => p.phone === form.patientPhone ? {
+              ...p,
+              totalVisits: (p.totalVisits || 0) + 1,
+              lastVisit: todayStr,
+              tokenHistory: [newToken, ...(p.tokenHistory || [])],
+              doctorVisits: p.doctorVisits ? (
+                p.doctorVisits.some(d => d.doctorId === form.doctorId)
+                  ? p.doctorVisits.map(d => d.doctorId === form.doctorId ? { ...d, visitCount: d.visitCount + 1, lastVisitDate: todayStr } : d)
+                  : [...p.doctorVisits, { doctorId: form.doctorId, doctorName: doctor?.name || '', departmentName: dept?.name || '', visitCount: 1, lastVisitDate: todayStr }]
+              ) : [{ doctorId: form.doctorId, doctorName: doctor?.name || '', departmentName: dept?.name || '', visitCount: 1, lastVisitDate: todayStr }]
+            } : p);
+            localStorage.setItem(`insta_hospital_patients_${targetHospId}`, JSON.stringify(updatedPatients));
+            localStorage.setItem('insta_hospital_patients', JSON.stringify(updatedPatients));
+            return updatedPatients;
+          }
+          const uhid = `APS${String(prev.length + 1001).padStart(6, '0')}`;
+          const newPat: PatientRecord = {
+            id: `pat-${Date.now()}`,
+            uhid,
+            hospitalId: targetHospId,
+            name: form.patientName,
+            phone: form.patientPhone,
+            email: '',
+            age: form.patientAge,
+            gender: form.patientGender,
+            bloodGroup: 'O+',
+            address: form.address || '',
+            city: hospitalProfile?.city || 'Bengaluru',
+            pinCode: hospitalProfile?.pinCode || '',
+            registeredOn: todayStr,
+            totalVisits: 1,
+            lastVisit: todayStr,
+            familyMembers: [],
+            medicalHistory: [],
+            allergies: [],
+            tokenHistory: [newToken],
+            doctorVisits: [{ doctorId: form.doctorId, doctorName: doctor?.name || '', departmentName: dept?.name || '', visitCount: 1, lastVisitDate: todayStr }]
+          };
+          const updatedPatients = [newPat, ...prev];
+          localStorage.setItem(`insta_hospital_patients_${targetHospId}`, JSON.stringify(updatedPatients));
+          localStorage.setItem('insta_hospital_patients', JSON.stringify(updatedPatients));
+
+          fetch(`/api/hospitals/${targetHospId}/patients`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
+            body: JSON.stringify(newPat)
+          }).catch(() => { });
+
+          return updatedPatients;
+        });
+
+        broadcastGlobalSync('HOSPITAL_TOKENS_UPDATED', updated);
       })
       .catch(() => { });
 
-    // Automatically create / link patient customer account
-    if (getOrCreateCustomerAccount) {
-      getOrCreateCustomerAccount(form.patientName, form.patientPhone);
-    }
-
-    // Also sync as appointment into patient appointment store
-    try {
-      const savedAppts = localStorage.getItem('insta_appointments');
-      const curAppts = savedAppts ? JSON.parse(savedAppts) : [];
-      const newAppt = {
-        id: newToken.id,
-        tokenNumber: newToken.tokenNo,
-        patientName: newToken.patientName,
-        age: newToken.patientAge,
-        ageDisplay: newToken.patientAgeDisplay || `${newToken.patientAge} Yrs`,
-        ageUnit: newToken.patientAgeUnit || 'Years',
-        gender: newToken.patientGender,
-        phone: newToken.patientPhone,
-        email: '',
-        address: form.address || '',
-        hospitalId: targetHospId,
-        hospitalName: resolvedHospitalName,
-        doctorId: newToken.doctorId,
-        doctorName: newToken.doctorName,
-        departmentName: newToken.departmentName,
-        date: todayStr,
-        time: timeStr,
-        fee: newToken.consultationFee,
-        status: 'booked' as const,
-        paymentId: `OFFLINE-${newToken.tokenNo}`,
-        paymentMethod: 'Counter / Walk-in Cash',
-        estimatedWaitTime: newToken.estimatedWait,
-        isExisting: Boolean(newToken.isExisting),
-        doctorReference: ref,
-        rmpReference: ref,
-        createdAt: new Date().toISOString()
-      };
-      localStorage.setItem('insta_appointments', JSON.stringify([newAppt, ...curAppts]));
-
-      fetch('/api/appointments', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ appointment: newAppt })
-      }).catch(() => { });
-
-      broadcastGlobalSync('APPOINTMENT_ADDED', newAppt);
-    } catch (e) { }
-
-    // Register / update hospital patient record (Phase 20)
-    setPatients(prev => {
-      const exists = prev.some(p => p.phone === form.patientPhone);
-      if (exists) {
-        const updatedPatients = prev.map(p => p.phone === form.patientPhone ? {
-          ...p,
-          totalVisits: (p.totalVisits || 0) + 1,
-          lastVisit: todayStr,
-          tokenHistory: [newToken, ...(p.tokenHistory || [])],
-          doctorVisits: p.doctorVisits ? (
-            p.doctorVisits.some(d => d.doctorId === form.doctorId)
-              ? p.doctorVisits.map(d => d.doctorId === form.doctorId ? { ...d, visitCount: d.visitCount + 1, lastVisitDate: todayStr } : d)
-              : [...p.doctorVisits, { doctorId: form.doctorId, doctorName: doctor?.name || '', departmentName: dept?.name || '', visitCount: 1, lastVisitDate: todayStr }]
-          ) : [{ doctorId: form.doctorId, doctorName: doctor?.name || '', departmentName: dept?.name || '', visitCount: 1, lastVisitDate: todayStr }]
-        } : p);
-        localStorage.setItem(`insta_hospital_patients_${targetHospId}`, JSON.stringify(updatedPatients));
-        localStorage.setItem('insta_hospital_patients', JSON.stringify(updatedPatients));
-        return updatedPatients;
-      }
-      const uhid = `APS${String(prev.length + 1001).padStart(6, '0')}`;
-      const newPat: PatientRecord = {
-        id: `pat-${Date.now()}`,
-        uhid,
-        hospitalId: targetHospId,
-        name: form.patientName,
-        phone: form.patientPhone,
-        email: '',
-        age: form.patientAge,
-        gender: form.patientGender,
-        bloodGroup: 'O+',
-        address: form.address || '',
-        city: hospitalProfile?.city || 'Bengaluru',
-        pinCode: hospitalProfile?.pinCode || '',
-        registeredOn: todayStr,
-        totalVisits: 1,
-        lastVisit: todayStr,
-        familyMembers: [],
-        medicalHistory: [],
-        allergies: [],
-        tokenHistory: [newToken],
-        doctorVisits: [{ doctorId: form.doctorId, doctorName: doctor?.name || '', departmentName: dept?.name || '', visitCount: 1, lastVisitDate: todayStr }]
-      };
-      const updatedPatients = [newPat, ...prev];
-      localStorage.setItem(`insta_hospital_patients_${targetHospId}`, JSON.stringify(updatedPatients));
-      localStorage.setItem('insta_hospital_patients', JSON.stringify(updatedPatients));
-
-      fetch(`/api/hospitals/${targetHospId}/patients`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
-        body: JSON.stringify(newPat)
-      }).catch(() => { });
-
-      return updatedPatients;
-    });
-
-    broadcastGlobalSync('HOSPITAL_TOKENS_UPDATED', updated);
     return newToken;
   };
 

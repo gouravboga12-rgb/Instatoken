@@ -310,6 +310,7 @@ const WalkInGenerator: React.FC<{
 
   const { dateStr: todayStr } = getNowIST();
   const initialDocSessions = (doctors.find(d => d.id === resolvedDocId)?.sessions || []).filter(s => s.active !== false);
+  const initialFirstActiveSession = initialDocSessions.find(s => !isSessionExpiredInIST(s.endTime || s.name, todayStr)) || initialDocSessions[0];
   const initialMorningEnd = initialDocSessions.find(s => s.name.toLowerCase().includes('morn'))?.endTime || '01:00 PM';
 
   const [form, setForm] = useState({
@@ -320,7 +321,7 @@ const WalkInGenerator: React.FC<{
     address: initialPatient?.address || '',
     departmentId: resolvedDeptId,
     doctorId: resolvedDocId,
-    session: (isSessionExpiredInIST(initialMorningEnd, todayStr) ? 'evening' : 'morning') as 'morning' | 'afternoon' | 'evening',
+    session: (initialFirstActiveSession?.name?.toLowerCase() || (isSessionExpiredInIST(initialMorningEnd, todayStr) ? 'evening' : 'morning')) as string,
     isRevisit: Boolean(initialPatient),
     selectedPatientUhid: initialPatient?.uhid || ''
   });
@@ -536,8 +537,26 @@ const WalkInGenerator: React.FC<{
     ];
   }, [selectedDoctor, scheduleConfig]);
 
+  // Keep form.session synced with the selected doctor's active, non-expired sessions
+  useEffect(() => {
+    if (!activeSessions || activeSessions.length === 0) return;
+    const currentValid = activeSessions.find(
+      s => s.name.toLowerCase() === (form.session || '').toLowerCase() && !isSessionExpiredInIST(s.endTime || s.name, todayStr)
+    );
+    if (!currentValid) {
+      const firstAvailable = activeSessions.find(s => !isSessionExpiredInIST(s.endTime || s.name, todayStr)) || activeSessions[0];
+      if (firstAvailable && firstAvailable.name.toLowerCase() !== (form.session || '').toLowerCase()) {
+        setForm(prev => ({ ...prev, session: firstAvailable.name.toLowerCase() }));
+      }
+    }
+  }, [form.doctorId, activeSessions, todayStr]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if ((hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2') {
+      setError('Offline / walk-in token creation is disabled in Method 2 (Manual Token Assignment Mode).');
+      return;
+    }
     if (!form.patientName.trim() || !form.patientPhone.trim() || !form.patientAge || !form.departmentId || !form.doctorId) {
       setError('Please fill in all mandatory fields.');
       return;
@@ -548,36 +567,44 @@ const WalkInGenerator: React.FC<{
       return;
     }
 
-    // Real-world IST session cutoff validation
+    // Real-world IST session cutoff & existence validation
     const chosenSessionObj = activeSessions.find(s => s.name.toLowerCase() === (form.session || '').toLowerCase());
-    if (chosenSessionObj && isSessionExpiredInIST(chosenSessionObj.endTime || chosenSessionObj.name, todayStr)) {
+    if (!chosenSessionObj) {
+      setError('Please select a valid active OPD session for this doctor.');
+      return;
+    }
+    if (isSessionExpiredInIST(chosenSessionObj.endTime || chosenSessionObj.name, todayStr)) {
       setError(`The ${chosenSessionObj.name} OPD session has already concluded for today (${chosenSessionObj.endTime || ''} IST). Please select an upcoming active session.`);
       return;
     }
 
     const ageNum = parseInt(form.patientAge, 10) || 0;
     const computedAgeDisplay = form.patientAge ? `${form.patientAge} ${patientAgeUnit}` : '25 Years';
-    const token = generateWalkInToken({
-      patientName: form.patientName.trim(),
-      patientPhone: form.patientPhone.trim(),
-      patientAge: ageNum,
-      patientAgeUnit,
-      patientAgeDisplay: computedAgeDisplay,
-      patientGender: form.patientGender,
-      address: form.address.trim(),
-      departmentId: form.departmentId,
-      doctorId: form.doctorId,
-      session: form.session,
-      isRevisit: Boolean(isExisting || form.isRevisit),
-      isExisting: Boolean(isExisting || form.isRevisit),
-      doctorReference: showRmpFields && rmpName.trim() ? { name: rmpName.trim(), phone: rmpPhone.trim(), place: rmpPlace.trim() || form.address.trim() || 'Adoni' } : null,
-      rmpReference: showRmpFields && rmpName.trim() ? { name: rmpName.trim(), phone: rmpPhone.trim(), place: rmpPlace.trim() || form.address.trim() || 'Adoni' } : null,
-      paymentStatus,
-      paymentMethod: paymentStatus === 'paid' ? (paymentMethod === 'Cash' ? 'Cash' : 'Online (UPI / Card / Net Banking)') : 'Unpaid / Pending'
-    });
-    setGenerated(token);
-    setError('');
-    if (onCreated) onCreated(token);
+    try {
+      const token = generateWalkInToken({
+        patientName: form.patientName.trim(),
+        patientPhone: form.patientPhone.trim(),
+        patientAge: ageNum,
+        patientAgeUnit,
+        patientAgeDisplay: computedAgeDisplay,
+        patientGender: form.patientGender,
+        address: form.address.trim(),
+        departmentId: form.departmentId,
+        doctorId: form.doctorId,
+        session: chosenSessionObj.name.toLowerCase(),
+        isRevisit: Boolean(isExisting || form.isRevisit),
+        isExisting: Boolean(isExisting || form.isRevisit),
+        doctorReference: showRmpFields && rmpName.trim() ? { name: rmpName.trim(), phone: rmpPhone.trim(), place: rmpPlace.trim() || form.address.trim() || 'Adoni' } : null,
+        rmpReference: showRmpFields && rmpName.trim() ? { name: rmpName.trim(), phone: rmpPhone.trim(), place: rmpPlace.trim() || form.address.trim() || 'Adoni' } : null,
+        paymentStatus,
+        paymentMethod: paymentStatus === 'paid' ? (paymentMethod === 'Cash' ? 'Cash' : 'Online (UPI / Card / Net Banking)') : 'Unpaid / Pending'
+      });
+      setGenerated(token);
+      setError('');
+      if (onCreated) onCreated(token);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to generate walk-in token.');
+    }
   };
 
   const handleReset = () => {
@@ -3007,6 +3034,7 @@ export const TokenManagement: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { tokens, hospitalProfile } = useHospital();
+  const isMethod2 = (hospitalProfile?.token_mode || hospitalProfile?.tokenMode) === 'method2';
   const [showWalkInModal, setShowWalkInModal] = useState(false);
   const [followUpPatient, setFollowUpPatient] = useState<any>(null);
   const [showCreateCustomerModal, setShowCreateCustomerModal] = useState(false);
@@ -3178,15 +3206,17 @@ export const TokenManagement: React.FC = () => {
           >
             <UserPlus size={14} className="text-blue-600" /> Create Customer Account
           </button>
-          <button
-            onClick={() => {
-              setFollowUpPatient(null);
-              setShowWalkInModal(true);
-            }}
-            className="flex-1 sm:flex-initial justify-center bg-blue-600 hover:bg-blue-700 text-white font-bold px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl cursor-pointer border-none flex items-center gap-2 text-xs shadow-md shadow-blue-500/20"
-          >
-            <Plus size={14} /> Add Walk-in Token
-          </button>
+          {!isMethod2 && (
+            <button
+              onClick={() => {
+                setFollowUpPatient(null);
+                setShowWalkInModal(true);
+              }}
+              className="flex-1 sm:flex-initial justify-center bg-blue-600 hover:bg-blue-700 text-white font-bold px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl cursor-pointer border-none flex items-center gap-2 text-xs shadow-md shadow-blue-500/20"
+            >
+              <Plus size={14} /> Add Walk-in Token
+            </button>
+          )}
         </div>
       </div>
 
@@ -3208,7 +3238,7 @@ export const TokenManagement: React.FC = () => {
         }}
       />
 
-      {showWalkInModal && (
+      {!isMethod2 && showWalkInModal && (
         <WalkInModal
           initialPatient={followUpPatient}
           onClose={() => {

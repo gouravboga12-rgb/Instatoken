@@ -534,7 +534,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                 )}
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
                   }`}>
-                  {sStat.waiting}
+                  {sStat.total}
                 </span>
               </button>
             );

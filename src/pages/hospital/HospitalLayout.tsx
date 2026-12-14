@@ -104,9 +104,16 @@ const buildNav = (doctors: HospitalDoctor[], tokens: TokenRecord[], isMethod2: b
   ).length;
   const pendingAssignCount = tokens.filter(t => t.status === 'pending_assignment').length;
 
-  // Generate Doctor Screens dynamically based on active doctors
+  // Generate Doctor Screens dynamically based on active doctors (scoped to today IST)
   const doctorScreenItems: NavItem[] = activeDoctors.map(doc => {
-    const docActiveQueue = tokens.filter(t => t.doctorId === doc.id && ['pending_assignment', 'booked', 'waiting', 'checked-in'].includes(t.status)).length;
+    const docActiveQueue = tokens.filter(t => {
+      const tDate = t.bookingDate ? normalizeDateToIST(t.bookingDate) : todayStr;
+      return (
+        t.doctorId === doc.id &&
+        tDate === todayStr &&
+        ['pending_assignment', 'booked', 'waiting', 'calling', 'checked-in', 'in-consultation', 'arrived'].includes(t.status)
+      );
+    }).length;
     return {
       id: `doc-screen-${doc.id}`,
       label: doc.name,

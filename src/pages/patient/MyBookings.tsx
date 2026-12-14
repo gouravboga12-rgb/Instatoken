@@ -68,18 +68,24 @@ export const MyBookings: React.FC = () => {
     };
   }, [refreshAppointments]);
 
-  // Fetch initial current-serving token for each active booking (strictly isolated by hospital + doctor + date + session)
+  // Fetch initial current-serving token for each active today/upcoming booking (strictly isolated & deduplicated)
+  const fetchedServingKeysRef = React.useRef<Set<string>>(new Set());
   React.useEffect(() => {
-    const active = appointments.filter(a => !['completed', 'cancelled', 'no-show'].includes(String(a.status || '').toLowerCase()));
+    const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const active = appointments.filter(a => {
+      const st = String(a.status || '').toLowerCase();
+      if (['completed', 'visited', 'cancelled', 'no-show', 'not-visited', 'unvisited'].includes(st)) return false;
+      const d = String(a.date || '').slice(0, 10);
+      return !d || d >= todayStr;
+    });
     if (active.length === 0) return;
-    const seen = new Set<string>();
     active.forEach(appt => {
       if (!appt.hospitalId || !appt.doctorId) return;
-      const dateStr = appt.date || new Date().toISOString().split('T')[0];
+      const dateStr = appt.date || todayStr;
       const sessStr = String(appt.session || '').toLowerCase();
       const key = `${appt.hospitalId}_${appt.doctorId}_${dateStr}_${sessStr}`;
-      if (seen.has(key)) return;
-      seen.add(key);
+      if (fetchedServingKeysRef.current.has(key)) return;
+      fetchedServingKeysRef.current.add(key);
       const qs = new URLSearchParams({
         hospitalId: String(appt.hospitalId),
         doctorId: String(appt.doctorId),

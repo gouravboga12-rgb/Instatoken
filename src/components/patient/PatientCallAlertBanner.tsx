@@ -20,7 +20,7 @@ interface CallAlertPayload {
 }
 
 export const PatientCallAlertBanner: React.FC = () => {
-  const { user } = useApp();
+  const { user, appointments } = useApp();
   const [activeCall, setActiveCall] = useState<CallAlertPayload | null>(null);
   const [bannerOffsetX, setBannerOffsetX] = useState(0);
   const [bannerDragging, setBannerDragging] = useState(false);
@@ -249,6 +249,14 @@ export const PatientCallAlertBanner: React.FC = () => {
           triggerAlertSequence(payload);
         }
       });
+
+      socket.on('token_status_changed', (updatedTok: any) => {
+        if (!updatedTok) return;
+        const st = String(updatedTok.status || '').toLowerCase();
+        if (['completed', 'visited', 'cancelled', 'not-visited', 'unvisited', 'late-coming'].includes(st)) {
+          setActiveCall(prev => (prev && (prev.tokenId === updatedTok.id || prev.tokenId === updatedTok.appointmentId) ? null : prev));
+        }
+      });
     } catch (err) {
       console.warn('Socket connection error in PatientCallAlertBanner:', err);
     }
@@ -259,6 +267,18 @@ export const PatientCallAlertBanner: React.FC = () => {
       if (socket) socket.disconnect();
     };
   }, [user?.phone]);
+
+  // Auto-dismiss banner if the called token is already completed/visited/cancelled
+  useEffect(() => {
+    if (!activeCall || !appointments?.length) return;
+    const matched = appointments.find(a => a.id === activeCall.tokenId || (a as any).tokenId === activeCall.tokenId);
+    if (matched) {
+      const st = String(matched.status || '').toLowerCase();
+      if (['completed', 'visited', 'cancelled', 'not-visited', 'unvisited'].includes(st)) {
+        setActiveCall(null);
+      }
+    }
+  }, [activeCall, appointments]);
 
   if (!activeCall) return null;
 

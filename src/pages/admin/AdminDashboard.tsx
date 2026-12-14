@@ -158,14 +158,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
       .then(res => res.json())
       .catch(err => console.warn('Could not fetch live revenue from server:', err));
 
-    fetch('/api/appointments')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && Array.isArray(data.appointments)) {
-          setLiveAppointments(data.appointments);
-        }
-      })
-      .catch(err => console.warn('Could not fetch appointments from server:', err));
+    Promise.all([
+      fetch('/api/appointments').then(res => res.json()).catch(() => null),
+      fetch('/api/hospitals').then(res => res.json()).catch(() => null)
+    ]).then(([apptRes, hospRes]) => {
+      const apptList = apptRes?.success && Array.isArray(apptRes.appointments) ? apptRes.appointments : [];
+      const storeTokens = Array.isArray(hospRes?.store?.tokens) ? hospRes.store.tokens : [];
+      const mergedMap = new Map<string, any>();
+      apptList.forEach((a: any) => {
+        if (a?.id) mergedMap.set(a.id, a);
+      });
+      storeTokens.forEach((t: any) => {
+        if (!t?.id) return;
+        const existing = mergedMap.get(t.id) || {};
+        mergedMap.set(t.id, {
+          ...existing,
+          ...t,
+          date: t.bookingDate || t.date || existing.date,
+          fee: t.consultationFee ?? t.fee ?? existing.fee ?? 0,
+          isWalkin: existing.isWalkin ?? (t.type === 'offline'),
+          tokenNumber: t.tokenNo ?? t.tokenNumber ?? existing.tokenNumber,
+        });
+      });
+      if (mergedMap.size > 0) {
+        setLiveAppointments(Array.from(mergedMap.values()));
+      }
+    }).catch(err => console.warn('Could not fetch appointments/tokens from server:', err));
   }, [revenueDateFilter, customStartDate, customEndDate]);
 
   // Calculate token revenue & consultation volume across mock customers & live appointments
@@ -174,8 +192,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
   const safeHospitals = hospitals || [];
 
   const now = new Date();
-  const todayStr = now.toISOString().split('T')[0];
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
+  const sevenDaysAgo = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000));
   const curMonth = todayStr.slice(0, 7);
 
   // Helper to filter appointment lists by date
@@ -1019,7 +1037,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
               {/* Mobile Recent Hospital Cards (< md) */}
               <div className="block md:hidden divide-y divide-slate-100 p-3 space-y-3">
                 {safeHospitals.slice(0, 5).map((hosp) => {
-                  const hospAppts = safeAppointments.filter(a => a.hospitalId === hosp.id || a.hospitalName === hosp.name);
+                  const hospAppts = todayAppointments.filter(a => a.hospitalId === hosp.id || a.hospitalName === hosp.name);
                   const rev = hospAppts.reduce((sum, a) => sum + (Number(a.fee) || 0), 0);
                   const displayTokens = hospAppts.length;
                   const isDisabled = hosp.status === 'disabled';
@@ -1091,7 +1109,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {safeHospitals.slice(0, 5).map((hosp) => {
-                      const hospAppts = safeAppointments.filter(a => a.hospitalId === hosp.id || a.hospitalName === hosp.name);
+                      const hospAppts = todayAppointments.filter(a => a.hospitalId === hosp.id || a.hospitalName === hosp.name);
                       const rev = hospAppts.reduce((sum, a) => sum + (Number(a.fee) || 0), 0);
                       const displayRev = rev;
                       const displayTokens = hospAppts.length;
