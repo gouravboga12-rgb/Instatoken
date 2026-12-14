@@ -604,13 +604,13 @@ export const HospitalLayout: React.FC = () => {
       {/* Main content area */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         <TopHeader onMenuToggle={() => setMobileSidebarOpen(true)} />
-        {hospitalProfile?.status === 'disabled' && (
+        {(hospitalProfile as any)?.status === 'disabled' && (
           <div className="bg-rose-600 text-white px-4 py-2.5 text-xs font-bold flex items-center justify-center gap-2 shadow-sm shrink-0 z-30">
             <span>🚫</span>
             <span>Disabled by InstaToken — Your hospital account is currently disabled. You can view your panel, but all actions are restricted.</span>
           </div>
         )}
-        <main className={`flex-1 overflow-y-auto overflow-x-hidden bg-slate-50 pt-3 pb-28 md:pb-0 ${hospitalProfile?.status === 'disabled' ? 'pointer-events-none opacity-60 select-none' : ''}`}>
+        <main className={`flex-1 overflow-y-auto overflow-x-hidden bg-slate-50 pt-3 pb-28 md:pb-0 ${(hospitalProfile as any)?.status === 'disabled' ? 'pointer-events-none opacity-60 select-none' : ''}`}>
           <ErrorBoundary fallbackTitle="Hospital Panel View Error">
             <Routes>
               <Route path="dashboard" element={<HospitalDashboard />} />
