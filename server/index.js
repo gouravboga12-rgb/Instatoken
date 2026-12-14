@@ -4877,14 +4877,25 @@ app.post('/api/hospitals/:hospitalId/tokens/:tokenId/call', requireHospitalAuth,
   }
   // 3. Notify hospital room of target token status change to 'calling'
   io.to(`hospital_${hospitalId}`).emit('token_status_changed', targetToken);
+  const callDate = targetToken.bookingDate || targetToken.date || targetToken.tokenDate || getNowIST().dateStr;
+  const callTokNum = Number(targetToken.tokenNo || targetToken.tokenNumber || callPayload.tokenNo) || null;
   io.emit('current_token_updated', {
     hospitalId: targetToken.hospitalId || hospitalId,
     doctorId: targetToken.doctorId,
-    date: targetToken.bookingDate || targetToken.date || targetToken.tokenDate || new Date().toISOString().split('T')[0],
+    date: callDate,
     session: targetToken.session,
-    currentTokenNumber: Number(targetToken.tokenNo || targetToken.tokenNumber || callPayload.tokenNo) || null,
+    currentTokenNumber: callTokNum,
     status: targetToken.status || 'calling',
   });
+  if (callTokNum) {
+    notifyUpcomingPatientsNearTurn(
+      targetToken.hospitalId || hospitalId,
+      targetToken.doctorId,
+      callDate,
+      targetToken.session,
+      callTokNum
+    );
+  }
 
   // 4. Send High-Priority FCM Push Notification to wake Android device & sound call tone
   sendFcmCallingAlert(cleanPhone, targetToken.id, callPayload);
@@ -5209,6 +5220,25 @@ app.post('/api/hospitals/:hospitalId/tokens/admit-cabin', requireHospitalAuth, a
 
   // Broadcast updates via Socket.io
   io.to(`hospital_${hospitalId}`).emit('token_status_changed', admittedToken);
+  const admitDate = admittedToken.bookingDate || admittedToken.date || admittedToken.tokenDate || getNowIST().dateStr;
+  const admitTokNum = Number(admittedToken.tokenNo || admittedToken.tokenNumber) || null;
+  io.emit('current_token_updated', {
+    hospitalId: admittedToken.hospitalId || hospitalId,
+    doctorId: admittedToken.doctorId,
+    date: admitDate,
+    session: admittedToken.session,
+    currentTokenNumber: admitTokNum,
+    status: 'in-consultation',
+  });
+  if (admitTokNum) {
+    notifyUpcomingPatientsNearTurn(
+      admittedToken.hospitalId || hospitalId,
+      admittedToken.doctorId,
+      admitDate,
+      admittedToken.session,
+      admitTokNum
+    );
+  }
   if (skippedTokenIds.length > 0) {
     io.to(`hospital_${hospitalId}`).emit('tokens_batch_status_changed', { ids: skippedTokenIds, status: 'late-coming' });
   }
