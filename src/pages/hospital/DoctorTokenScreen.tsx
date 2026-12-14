@@ -1135,7 +1135,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                           onClick={() => handleMarkVisitedSingle(tok)}
                           className="px-2 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1"
                         >
-                          <CheckCircle size={11} /> Visit
+                          <CheckCircle size={11} /> Visited
                         </button>
                         <button
                           onClick={() => handleMarkUnvisitedSingle(tok.id)}
@@ -1163,7 +1163,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                           onClick={() => handleMarkVisitedSingle(tok)}
                           className="px-2 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1"
                         >
-                          <CheckCircle size={11} /> Visit
+                          <CheckCircle size={11} /> Visited
                         </button>
                         <button
                           onClick={() => handleMarkUnvisitedSingle(tok.id)}
@@ -1172,29 +1172,6 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                           <UserX size={11} /> Unvisit
                         </button>
                       </>
-                    )}
-                    <button
-                      onClick={() => setPrintToken(tok)}
-                      className="p-1.5 bg-slate-100 text-slate-600 rounded-lg cursor-pointer border-none"
-                      title="Print Token Slip"
-                    >
-                      <Printer size={13} />
-                    </button>
-                    <button
-                      onClick={() => setViewToken(tok)}
-                      className="p-1.5 bg-slate-100 text-blue-600 rounded-lg cursor-pointer border-none"
-                      title="View Details"
-                    >
-                      <Eye size={13} />
-                    </button>
-                    {['booked', 'waiting'].includes(tok.status) && (
-                      <button
-                        onClick={() => handleCancelToken(tok.id)}
-                        className="p-1.5 bg-red-50 text-red-600 rounded-lg cursor-pointer border-none"
-                        title="Cancel Token"
-                      >
-                        <XCircle size={13} />
-                      </button>
                     )}
                   </div>
                 </div>
@@ -1463,6 +1440,13 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                                 <Clock size={11} /> Hold
                               </button>
                               <button
+                                onClick={() => handleMarkVisitedSingle(tok)}
+                                className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 transition-colors"
+                                title="Mark patient as visited"
+                              >
+                                <CheckCircle size={11} /> Visited
+                              </button>
+                              <button
                                 onClick={() => handleMarkUnvisitedSingle(tok.id)}
                                 className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 transition-colors"
                                 title="Mark patient as unvisited and move to Unvisited Directory"
@@ -1489,6 +1473,13 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                                 <Volume2 size={11} /> Call
                               </button>
                               <button
+                                onClick={() => handleMarkVisitedSingle(tok)}
+                                className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 transition-colors"
+                                title="Mark patient as visited"
+                              >
+                                <CheckCircle size={11} /> Visited
+                              </button>
+                              <button
                                 onClick={() => handleMarkUnvisitedSingle(tok.id)}
                                 className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 transition-colors"
                                 title="Mark patient as unvisited and move to Unvisited Directory"
@@ -1498,21 +1489,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                             </>
                           )}
 
-                          {/* Option to shift to another session with IST cutoff check */}
-                          {!isCompleted && otherSessions.map(os => {
-                            const isExpired = isSessionExpiredInIST(os.endTime || os.name, tok.bookingDate || todayStr);
-                            if (isExpired) return null;
-                            return (
-                              <button
-                                key={os.id}
-                                onClick={() => handleShiftSession(tok, os.name)}
-                                className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 transition-colors"
-                                title={`Shift to ${os.name} Session (${os.startTime} - ${os.endTime})`}
-                              >
-                                <Clock size={11} /> Shift {os.name}
-                              </button>
-                            );
-                          })}
+                          {/* Shift session buttons removed */}
 
                           <button
                             onClick={() => setPrintToken(tok)}
