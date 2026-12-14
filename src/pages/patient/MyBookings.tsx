@@ -9,7 +9,7 @@ import { ArrowLeft, Clock, Calendar, CheckCircle2, XCircle, AlertCircle, Trash2,
 import { subscribeGlobalSync } from '../../utils/syncBus';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { io } from 'socket.io-client';
-import { API_BASE_URL } from '../../config/api';
+const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : '');
 
 export const MyBookings: React.FC = () => {
   const { user, appointments, cancelAppointment, deleteAppointment, clearPastHistory, refreshAppointments } = useApp();
@@ -298,7 +298,7 @@ export const MyBookings: React.FC = () => {
                   {appt.collectionMode === 'full_online' || appt.paymentMethod?.toLowerCase().includes('full online') ? '✓ Fee Paid Online' : 'Pay at Desk'}
                 </span>
               </div>
-              {!isHistory && !isPendingAssign && (
+              {activeTab === 'active' && !isPendingAssign && (
                 (() => {
                   const key = `${appt.hospitalId}_${appt.doctorId}_${appt.date || new Date().toISOString().split('T')[0]}_${String(appt.session || '').toLowerCase()}`;
                   const liveCurrent = currentServingMap[key];
