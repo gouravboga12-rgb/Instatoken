@@ -1555,7 +1555,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       socket.on('current_token_updated', (payload: any) => {
         if (payload?.hospitalId && payload?.doctorId) {
-          broadcastGlobalSync({ type: 'CURRENT_TOKEN_UPDATED', payload });
+          broadcastGlobalSync('CURRENT_TOKEN_UPDATED', payload);
         }
       });
 
