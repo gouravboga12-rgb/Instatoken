@@ -231,6 +231,7 @@ export interface HospitalProfile {
   gallery: string[];
   timings: { day: string; open: string; close: string }[];
   brandColor: string;
+  status?: string;
   payment_mode?: 'token_only' | 'full_online' | string;
   paymentMode?: 'token_only' | 'full_online' | string;
   token_mode?: 'method1' | 'method2' | string;
@@ -2236,10 +2237,14 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             doctorId: newToken.doctorId,
             doctorName: newToken.doctorName,
             departmentName: newToken.departmentName,
+            session: newToken.session,
+            type: 'offline' as const,
+            isWalkin: true,
             date: todayStr,
             time: timeStr,
             fee: newToken.consultationFee,
             status: 'booked' as const,
+            paymentStatus: newToken.paymentStatus,
             paymentId: `OFFLINE-${confirmedNo || newToken.tokenNo}`,
             paymentMethod: 'Counter / Walk-in Cash',
             estimatedWaitTime: newToken.estimatedWait,

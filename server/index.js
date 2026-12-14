@@ -6074,14 +6074,23 @@ app.post('/api/appointments', async (req, res) => {
     }
   }
 
-  let assignedTokenNumber = null;
-  if (!isMethod2) {
+  const existingTokenInStore = (store.tokens || []).find(t => t.id === appt.id);
+  const isWalkinSync = Boolean(
+    existingTokenInStore?.type === 'offline' ||
+    appt.isWalkin ||
+    appt.type === 'offline' ||
+    String(appt.paymentId || '').startsWith('OFFLINE-')
+  );
+  const resolvedApptSession = existingTokenInStore?.session ? String(existingTokenInStore.session).toLowerCase() : apptSession;
+
+  let assignedTokenNumber = existingTokenInStore?.tokenNo ?? existingTokenInStore?.tokenNumber ?? null;
+  if (!isMethod2 && !existingTokenInStore) {
     // Method 1: Always compute authoritative next token number for this hospital + doctor + date + session
     const existingDocTokens = (store.tokens || []).filter(t =>
       t.hospitalId === appt.hospitalId &&
       t.doctorId === appt.doctorId &&
       (t.bookingDate === apptDate || t.date === apptDate) &&
-      (t.session || 'morning').toLowerCase() === apptSession &&
+      (t.session || 'morning').toLowerCase() === resolvedApptSession &&
       t.status !== 'cancelled' &&
       t.id !== appt.id
     );
@@ -6092,7 +6101,7 @@ app.post('/api/appointments', async (req, res) => {
       try {
         const maxDbRes = await query(
           `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE hospital_id = $5 AND doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
-          [appt.doctorId, apptDate, apptSession, appt.id, appt.hospitalId]
+          [appt.doctorId, apptDate, resolvedApptSession, appt.id, appt.hospitalId]
         );
         if (maxDbRes.rows && maxDbRes.rows.length > 0 && Number(maxDbRes.rows[0].max_tok) >= assignedTokenNumber) {
           assignedTokenNumber = Number(maxDbRes.rows[0].max_tok) + 1;
@@ -6104,23 +6113,32 @@ app.post('/api/appointments', async (req, res) => {
   }
 
   appt.tokenNumber = assignedTokenNumber;
+  appt.session = resolvedApptSession;
+  appt.type = isWalkinSync ? 'offline' : (appt.type || 'online');
+  appt.isWalkin = isWalkinSync;
   appt.tokenMode = hospTokenMode;
   appt.assignmentStatus = isMethod2 ? 'pending_assignment' : 'assigned';
   appt.manuallyAssigned = false;
-  if (isMethod2) {
+  if (isMethod2 && !isWalkinSync) {
     appt.status = 'pending_assignment';
   }
 
   store.appointments = [appt, ...store.appointments.filter(a => a.id !== appt.id)];
 
-  tokenRecord = {
+  tokenRecord = existingTokenInStore ? {
+    ...existingTokenInStore,
+    tokenNo: assignedTokenNumber,
+    tokenNumber: assignedTokenNumber,
+    type: isWalkinSync ? 'offline' : (existingTokenInStore.type || 'online'),
+    session: resolvedApptSession
+  } : {
     id: appt.id,
     tokenNo: appt.tokenNumber,
     tokenNumber: appt.tokenNumber,
     tokenMode: hospTokenMode,
     assignmentStatus: appt.assignmentStatus,
     manuallyAssigned: false,
-    type: appt.type || 'online',
+    type: isWalkinSync ? 'offline' : (appt.type || 'online'),
     patientName: appt.patientName,
     patientPhone: appt.phone,
     patientAge: appt.age,
@@ -6131,10 +6149,10 @@ app.post('/api/appointments', async (req, res) => {
     doctorId: appt.doctorId,
     doctorName: appt.doctorName,
     departmentName: appt.departmentName,
-    session: apptSession,
+    session: resolvedApptSession,
     time: appt.time,
     bookingDate: appt.date || new Date().toISOString().split('T')[0],
-    status: isMethod2 ? 'pending_assignment' : (appt.status || 'booked'),
+    status: (isMethod2 && !isWalkinSync) ? 'pending_assignment' : (appt.status || 'booked'),
     estimatedWait: appt.estimatedWaitTime || 15,
     consultationFee: docConsultationFee,
     tokenFee: baseTokenFee,
@@ -6142,8 +6160,8 @@ app.post('/api/appointments', async (req, res) => {
     gatewayFee: baseGatewayFee,
     gstFee: 0,
     totalFee: Number(appt.totalFee || appt.totalBookingCharges || (onlineSubtotal + baseGatewayFee)),
-    paymentStatus: isFullOnlineBooking ? 'paid' : 'pending',
-    paymentMethod: isFullOnlineBooking ? 'Razorpay (Full Online)' : (appt.paymentMethod || 'Pay at Hospital'),
+    paymentStatus: isWalkinSync ? (appt.paymentStatus || 'paid') : (isFullOnlineBooking ? 'paid' : 'pending'),
+    paymentMethod: isWalkinSync ? (appt.paymentMethod || 'Counter / Walk-in Cash') : (isFullOnlineBooking ? 'Razorpay (Full Online)' : (appt.paymentMethod || 'Pay at Hospital')),
     paymentCollection: {
       mode: isFullOnlineBooking ? 'full_online' : 'token_only',
       consultationFee: docConsultationFee,

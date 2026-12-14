@@ -39,8 +39,11 @@ export const MyBookings: React.FC = () => {
   }, [isRefreshing, refreshAppointments]);
 
   // Initial load on mount and listen to local cross-tab broadcast events (0 duplicate sockets)
+  const refreshApptsRef = React.useRef(refreshAppointments);
+  refreshApptsRef.current = refreshAppointments;
+
   React.useEffect(() => {
-    refreshAppointments();
+    refreshApptsRef.current();
 
     const unsubscribe = subscribeGlobalSync((event: any) => {
       if (event?.type === 'CURRENT_TOKEN_UPDATED' && event?.payload?.hospitalId && event?.payload?.doctorId) {
@@ -59,14 +62,14 @@ export const MyBookings: React.FC = () => {
         event?.type === 'TOKEN_READMITTED' ||
         event?.type === 'DATA_MUTATED'
       ) {
-        refreshAppointments();
+        refreshApptsRef.current();
       }
     });
 
     return () => {
       unsubscribe();
     };
-  }, [refreshAppointments]);
+  }, []);
 
   // Fetch initial current-serving token for each active today/upcoming booking (strictly isolated & deduplicated)
   const fetchedServingKeysRef = React.useRef<Set<string>>(new Set());
