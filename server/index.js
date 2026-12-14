@@ -6019,12 +6019,20 @@ app.post('/api/appointments', async (req, res) => {
   appt.collectionMode = isFullOnlineBooking ? 'full_online' : 'token_only';
 
   const apptDate = appt.date || getNowIST().dateStr;
+  const rawTimeLower = String(appt.time || '').toLowerCase();
   const parsedHour = appt.time ? parseInt(appt.time.split(':')[0], 10) : NaN;
-  const apptSession = (appt.session || (
-    !isNaN(parsedHour)
+  const inferredFromTime =
+    rawTimeLower.includes('full day') || rawTimeLower.includes('fullday') ? 'full day'
+    : rawTimeLower.includes('midnight') ? 'midnight'
+    : rawTimeLower.includes('midday') ? 'midday'
+    : rawTimeLower.includes('evening') ? 'evening'
+    : rawTimeLower.includes('afternoon') ? 'afternoon'
+    : rawTimeLower.includes('night') ? 'night'
+    : rawTimeLower.includes('morning') ? 'morning'
+    : (!isNaN(parsedHour)
       ? (parsedHour >= 20 ? 'night' : parsedHour >= 17 ? 'evening' : parsedHour >= 12 ? 'afternoon' : 'morning')
-      : 'morning'
-  )).toLowerCase();
+      : 'morning');
+  const apptSession = (appt.session || inferredFromTime).toLowerCase();
 
   // Determine hospital token_mode ('method1' automated vs 'method2' manual assignment)
   const targetHospProfile = store.hospitalProfiles?.[appt.hospitalId] || (store.hospitals || []).find(h => h.id === appt.hospitalId);

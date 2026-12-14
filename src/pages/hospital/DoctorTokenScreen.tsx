@@ -204,6 +204,20 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
     return String(maxAssigned + 1);
   };
 
+  // Dynamically resolve a token's display session against the doctor's configured sessions
+  const resolveTokenSession = (t: TokenRecord): string => {
+    const rawSess = String(t.session || '').trim().toLowerCase();
+    const rawTime = String(t.time || '').trim().toLowerCase();
+    if (doctorSessions.length > 0) {
+      const exactMatch = doctorSessions.find(s => s.name.toLowerCase() === rawSess);
+      if (exactMatch) return exactMatch.name.toLowerCase();
+      const timeMatch = doctorSessions.find(s => rawTime.includes(s.name.toLowerCase()));
+      if (timeMatch) return timeMatch.name.toLowerCase();
+      if (doctorSessions.length === 1) return doctorSessions[0].name.toLowerCase();
+    }
+    return rawSess || 'morning';
+  };
+
   // Live session statistics respecting the active date filter
   const sessionStats = useMemo(() => {
     const stats: Record<string, { waiting: number; inCabin: number; completed: number; total: number }> = {
@@ -225,7 +239,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
       if (['checked-in', 'in-consultation'].includes(t.status)) stats.all.inCabin++;
       if (t.status === 'completed') stats.all.completed++;
 
-      const sKey = (t.session || 'morning').toLowerCase();
+      const sKey = resolveTokenSession(t);
       if (!stats[sKey]) stats[sKey] = { waiting: 0, inCabin: 0, completed: 0, total: 0 };
       stats[sKey].total++;
       if (['booked', 'waiting', 'calling', 'arrived'].includes(t.status)) stats[sKey].waiting++;
@@ -242,12 +256,12 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
       const isActive = ['booked', 'waiting', 'checked-in', 'calling', 'in-consultation', 'arrived'].includes(t.status);
       if (!isActive) return false;
       if (selectedSessionFilter !== 'all') {
-        const sKey = (t.session || 'morning').toLowerCase();
+        const sKey = resolveTokenSession(t);
         if (sKey !== selectedSessionFilter.toLowerCase()) return false;
       }
       return true;
     });
-  }, [doctorTokens, dateFilter, customDate, selectedSessionFilter, todayStr, tomorrowStr, yesterdayStr]);
+  }, [doctorTokens, doctorSessions, dateFilter, customDate, selectedSessionFilter, todayStr, tomorrowStr, yesterdayStr]);
 
   const activelyCalling = activeQueue.find(t => t.status === 'calling');
   const inConsultation = activeQueue.find(t => t.status === 'checked-in' || t.status === 'in-consultation');
@@ -255,28 +269,28 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
   const completedToday = doctorTokens.filter(t => {
     if (!isDateMatching(t) || t.status !== 'completed') return false;
     if (selectedSessionFilter !== 'all') {
-      return (t.session || 'morning').toLowerCase() === selectedSessionFilter.toLowerCase();
+      return resolveTokenSession(t) === selectedSessionFilter.toLowerCase();
     }
     return true;
   });
   const onHoldToday = doctorTokens.filter(t => {
     if (!isDateMatching(t) || !['skipped', 'late-coming'].includes(t.status)) return false;
     if (selectedSessionFilter !== 'all') {
-      return (t.session || 'morning').toLowerCase() === selectedSessionFilter.toLowerCase();
+      return resolveTokenSession(t) === selectedSessionFilter.toLowerCase();
     }
     return true;
   });
   const cancelledToday = doctorTokens.filter(t => {
     if (!isDateMatching(t) || t.status !== 'cancelled') return false;
     if (selectedSessionFilter !== 'all') {
-      return (t.session || 'morning').toLowerCase() === selectedSessionFilter.toLowerCase();
+      return resolveTokenSession(t) === selectedSessionFilter.toLowerCase();
     }
     return true;
   });
   const totalSessionDoctorTokens = doctorTokens.filter(t => {
     if (!isDateMatching(t)) return false;
     if (selectedSessionFilter !== 'all') {
-      return (t.session || 'morning').toLowerCase() === selectedSessionFilter.toLowerCase();
+      return resolveTokenSession(t) === selectedSessionFilter.toLowerCase();
     }
     return true;
   });
@@ -1039,7 +1053,7 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
                   <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 uppercase">
-                        {tok.session || 'MORNING'}
+                        {resolveTokenSession(tok).toUpperCase()}
                       </span>
                       <span className="text-[10px] text-slate-500 font-semibold">{tok.time} · {tok.bookingDate}</span>
                     </div>
@@ -1277,14 +1291,14 @@ export const DoctorTokenScreen: React.FC<{ doctorIdProp?: string }> = ({ doctorI
 
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-1.5">
-                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${(tok.session || '').toLowerCase().includes('morn')
+                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${resolveTokenSession(tok).includes('morn')
                             ? 'bg-amber-50 text-amber-800 border-amber-200'
-                            : (tok.session || '').toLowerCase().includes('even')
+                            : resolveTokenSession(tok).includes('even')
                               ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
                               : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                             }`}>
-                            {(tok.session || '').toLowerCase().includes('morn') ? '🌅 ' : (tok.session || '').toLowerCase().includes('even') ? '🌙 ' : '☀️ '}
-                            {tok.session ? tok.session.toUpperCase() : 'MORNING'}
+                            {resolveTokenSession(tok).includes('morn') ? '🌅 ' : resolveTokenSession(tok).includes('even') ? '🌙 ' : '☀️ '}
+                            {resolveTokenSession(tok).toUpperCase()}
                           </span>
                         </div>
                         <span className="text-[10px] text-slate-400 block font-medium mt-0.5">{tok.time} · {tok.bookingDate}</span>
