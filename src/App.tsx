@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { Onboarding } from './pages/common/Onboarding';
-import { SplashScreen } from './components/common/SplashScreen';
 import { Login } from './pages/common/Login';
 import { Home } from './pages/patient/Home';
 import { SearchHospitals } from './pages/patient/SearchHospitals';
@@ -350,8 +349,6 @@ const AppContent: React.FC = () => {
   ) || isAdminRoute;
 
   // Splash Screen shows ONLY immediately after a patient logs in (never on notification/deep-link entry)
-  const [showSplash, setShowSplash] = useState<boolean>(false);
-
   // Onboarding completion state
   const [onboarded, setOnboarded] = useState<boolean>(() => {
     return localStorage.getItem('insta_onboarded') === 'true';
@@ -376,19 +373,6 @@ const AppContent: React.FC = () => {
     location.pathname.startsWith('/contact')
   );
 
-  // Always show Splash Screen for 4 seconds on customer app entry & login
-  if (showSplash && !isManagementRoute && !isConfirmationRoute && !isLegalRoute && !isAuthRoute && !location.pathname.startsWith('/payment')) {
-    return (
-      <SplashScreen 
-        duration={4000} 
-        onFinish={() => {
-          sessionStorage.setItem('insta_splash_viewed', 'true');
-          setShowSplash(false);
-        }} 
-      />
-    );
-  }
-
   if (!onboarded && !isManagementRoute && !isConfirmationRoute && !isLegalRoute && !isAuthRoute) {
     return <Onboarding onComplete={() => setOnboarded(true)} />;
   }
@@ -409,11 +393,7 @@ const AppContent: React.FC = () => {
   if (!user && !isManagementRoute && !isConfirmationRoute && !isLegalRoute && !isAuthRoute) {
     return (
       <Login 
-        onSuccess={(method) => {
-          if (method === 'otp') {
-            try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
-            setShowSplash(true);
-          }
+        onSuccess={() => {
           const params = new URLSearchParams(window.location.search);
           const redirectUrl = params.get('redirect') || '/';
           navigate(redirectUrl, { replace: true });
@@ -534,11 +514,7 @@ const AppContent: React.FC = () => {
             path="/signin" 
             element={
               <Login 
-                onSuccess={(method) => {
-                  if (method === 'otp') {
-                    try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
-                    setShowSplash(true);
-                  }
+                onSuccess={() => {
                   const params = new URLSearchParams(window.location.search);
                   const redirectUrl = params.get('redirect') || '/';
                   navigate(redirectUrl, { replace: true });
@@ -550,11 +526,7 @@ const AppContent: React.FC = () => {
             path="/login" 
             element={
               <Login 
-                onSuccess={(method) => {
-                  if (method === 'otp') {
-                    try { sessionStorage.removeItem('insta_splash_viewed'); } catch {}
-                    setShowSplash(true);
-                  }
+                onSuccess={() => {
                   const params = new URLSearchParams(window.location.search);
                   const redirectUrl = params.get('redirect') || '/';
                   navigate(redirectUrl, { replace: true });
