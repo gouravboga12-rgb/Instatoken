@@ -184,11 +184,11 @@ export const HospitalPayoutsManagement: React.FC = () => {
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
-            <Banknote className="text-emerald-400" size={22} />
+          <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+            <Banknote className="text-emerald-600" size={22} />
             <span>Hospital Full Online Payments & Settlements</span>
           </h2>
-          <p className="text-xs text-slate-400 font-medium mt-1">
+          <p className="text-xs text-slate-500 font-medium mt-1">
             Doctor consultation fees collected from patient advance bookings · Settle dues to hospital bank accounts
           </p>
         </div>
