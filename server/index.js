@@ -4630,6 +4630,21 @@ app.patch('/api/hospitals/:hospitalId/tokens/:tokenId/status', requireHospitalAu
   await saveUnifiedStore(store);
   if (targetToken && hospitalId) {
     io.to(`hospital_${hospitalId}`).emit('token_status_changed', targetToken);
+    computeCurrentServingToken(
+      targetToken.hospitalId || hospitalId,
+      targetToken.doctorId,
+      targetToken.bookingDate || targetToken.date || targetToken.tokenDate,
+      targetToken.session
+    ).then(cur => {
+      io.emit('current_token_updated', {
+        hospitalId: targetToken.hospitalId || hospitalId,
+        doctorId: targetToken.doctorId,
+        date: targetToken.bookingDate || targetToken.date || targetToken.tokenDate || new Date().toISOString().split('T')[0],
+        session: targetToken.session,
+        currentTokenNumber: cur.currentTokenNumber,
+        status: cur.status,
+      });
+    }).catch(() => {});
     console.log(`📡 [Socket.io] Emitted token_status_changed to hospital_${hospitalId} for token ${targetToken.id}: ${targetToken.status}`);
   }
   res.json({ success: true, hospitalId, tokenId, status, token: targetToken });
@@ -4795,12 +4810,7 @@ app.post('/api/hospitals/:hospitalId/tokens/:tokenId/call', requireHospitalAuth,
   res.json({ success: true, callPayload, token: targetToken, demotedCount: demotedTokens.length });
 });
 
-// ─── Get Currently Serving Token for a Specific Hospital + Doctor + Date + Session ──
-app.get('/api/tokens/current-serving', async (req, res) => {
-  const { hospitalId, doctorId, date, session } = req.query;
-  if (!hospitalId || !doctorId) {
-    return res.status(400).json({ success: false, message: 'hospitalId and doctorId are required' });
-  }
+async function computeCurrentServingToken(hospitalId, doctorId, date, session) {
   const targetDate = String(date || new Date().toISOString().split('T')[0]);
   const targetSession = session ? String(session).toLowerCase() : '';
 
@@ -4812,44 +4822,82 @@ app.get('/api/tokens/current-serving', async (req, res) => {
         params.push(targetSession);
         sessionClause = `AND LOWER(COALESCE(session, '')) = $4`;
       }
-      const dbRes = await query(
+      // 1. Currently active / calling / in-cabin token
+      const activeRes = await query(
         `SELECT token_number, status FROM tokens
          WHERE hospital_id = $1 AND doctor_id = $2
            AND (token_date::text = $3 OR data->>'bookingDate' = $3)
            ${sessionClause}
-           AND LOWER(status) IN ('calling', 'called', 'consulting', 'in_progress', 'admitted', 'in-cabin')
+           AND LOWER(status) IN ('calling', 'called', 'consulting', 'in-consultation', 'checked-in', 'in_progress', 'admitted', 'in-cabin')
          ORDER BY updated_at DESC
          LIMIT 1`,
         params
       );
-      if (dbRes.rows && dbRes.rows.length > 0) {
-        const row = dbRes.rows[0];
-        return res.json({
-          success: true,
-          currentTokenNumber: Number(row.token_number) || null,
-          status: row.status,
-        });
+      if (activeRes.rows && activeRes.rows.length > 0) {
+        return {
+          currentTokenNumber: Number(activeRes.rows[0].token_number) || null,
+          status: activeRes.rows[0].status,
+        };
       }
-      return res.json({ success: true, currentTokenNumber: null, status: null });
+      // 2. If queue has started (any completed / not-visited / skipped token exists), show next waiting token (or last completed)
+      const startedRes = await query(
+        `SELECT COUNT(*)::int as cnt FROM tokens
+         WHERE hospital_id = $1 AND doctor_id = $2
+           AND (token_date::text = $3 OR data->>'bookingDate' = $3)
+           ${sessionClause}
+           AND LOWER(status) IN ('completed', 'not-visited', 'unvisited', 'skipped', 'late-coming')`,
+        params
+      );
+      if ((startedRes.rows[0]?.cnt || 0) > 0) {
+        const nextRes = await query(
+          `SELECT token_number, status FROM tokens
+           WHERE hospital_id = $1 AND doctor_id = $2
+             AND (token_date::text = $3 OR data->>'bookingDate' = $3)
+             ${sessionClause}
+             AND LOWER(status) IN ('booked', 'waiting', 'arrived')
+           ORDER BY NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer ASC
+           LIMIT 1`,
+          params
+        );
+        if (nextRes.rows && nextRes.rows.length > 0) {
+          return {
+            currentTokenNumber: Number(nextRes.rows[0].token_number) || null,
+            status: nextRes.rows[0].status,
+          };
+        }
+        const lastDoneRes = await query(
+          `SELECT token_number, status FROM tokens
+           WHERE hospital_id = $1 AND doctor_id = $2
+             AND (token_date::text = $3 OR data->>'bookingDate' = $3)
+             ${sessionClause}
+             AND LOWER(status) = 'completed'
+           ORDER BY NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer DESC
+           LIMIT 1`,
+          params
+        );
+        if (lastDoneRes.rows && lastDoneRes.rows.length > 0) {
+          return {
+            currentTokenNumber: Number(lastDoneRes.rows[0].token_number) || null,
+            status: lastDoneRes.rows[0].status,
+          };
+        }
+      }
+      return { currentTokenNumber: null, status: null };
     } catch (err) {
       console.warn('Error querying current-serving token:', err.message);
     }
   }
+  return { currentTokenNumber: null, status: null };
+}
 
-  // Fallback to in-memory store
-  const activeStatuses = new Set(['calling', 'called', 'consulting', 'in_progress', 'admitted', 'in-cabin']);
-  const match = store.tokens.find(t =>
-    t.hospitalId === String(hospitalId) &&
-    t.doctorId === String(doctorId) &&
-    (t.bookingDate === targetDate || t.date === targetDate || t.tokenDate === targetDate) &&
-    (!targetSession || String(t.session || '').toLowerCase() === targetSession) &&
-    activeStatuses.has(String(t.status || '').toLowerCase())
-  );
-  return res.json({
-    success: true,
-    currentTokenNumber: match ? (Number(match.tokenNo || match.tokenNumber) || null) : null,
-    status: match ? match.status : null,
-  });
+// ─── Get Currently Serving Token for a Specific Hospital + Doctor + Date + Session ──
+app.get('/api/tokens/current-serving', async (req, res) => {
+  const { hospitalId, doctorId, date, session } = req.query;
+  if (!hospitalId || !doctorId) {
+    return res.status(400).json({ success: false, message: 'hospitalId and doctorId are required' });
+  }
+  const result = await computeCurrentServingToken(hospitalId, doctorId, date, session);
+  return res.json({ success: true, ...result });
 });
 
 // ─── Register FCM Push Token for Patient / Device ────────────────────────────
