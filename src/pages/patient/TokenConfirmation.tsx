@@ -110,18 +110,39 @@ export const TokenConfirmation: React.FC = () => {
     if (!appointment?.hospitalId || !appointment?.doctorId) return;
     const dateStr = appointment.date || new Date().toISOString().split('T')[0];
     const sessStr = String(appointment.session || '').toLowerCase();
-    const qs = new URLSearchParams({
-      hospitalId: String(appointment.hospitalId),
-      doctorId: String(appointment.doctorId),
-      date: dateStr,
-      ...(sessStr ? { session: sessStr } : {}),
-    });
-    fetch(`${CONFIRM_API_BASE}/api/tokens/current-serving?${qs.toString()}`)
-      .then(r => r.json())
-      .then(data => {
-        if (data?.success) setLiveCurrentToken(data.currentTokenNumber ?? null);
-      })
-      .catch(() => {});
+    const fetchLiveServing = () => {
+      const qs = new URLSearchParams({
+        hospitalId: String(appointment.hospitalId),
+        doctorId: String(appointment.doctorId),
+        date: dateStr,
+        ...(sessStr ? { session: sessStr } : {}),
+      });
+      fetch(`${CONFIRM_API_BASE}/api/tokens/current-serving?${qs.toString()}`)
+        .then(r => r.json())
+        .then(data => {
+          if (data?.success && data.currentTokenNumber !== null && data.currentTokenNumber !== undefined) {
+            setLiveCurrentToken(data.currentTokenNumber);
+          } else if (sessStr) {
+            // Fallback without session filter if doctor's session was renamed
+            const qsAll = new URLSearchParams({
+              hospitalId: String(appointment.hospitalId),
+              doctorId: String(appointment.doctorId),
+              date: dateStr,
+            });
+            fetch(`${CONFIRM_API_BASE}/api/tokens/current-serving?${qsAll.toString()}`)
+              .then(r2 => r2.json())
+              .then(d2 => {
+                if (d2?.success) setLiveCurrentToken(d2.currentTokenNumber ?? null);
+              })
+              .catch(() => {});
+          } else if (data?.success) {
+            setLiveCurrentToken(null);
+          }
+        })
+        .catch(() => {});
+    };
+    fetchLiveServing();
+    const pollTimer = setInterval(fetchLiveServing, 4000);
 
     const unsubscribe = subscribeGlobalSync((event: any) => {
       if (event?.type === 'CURRENT_TOKEN_UPDATED' && event?.payload) {
@@ -129,14 +150,14 @@ export const TokenConfirmation: React.FC = () => {
         if (
           payload?.hospitalId === appointment.hospitalId &&
           payload?.doctorId === appointment.doctorId &&
-          (!payload?.date || payload.date === dateStr) &&
-          (!sessStr || !payload?.session || String(payload.session).toLowerCase() === sessStr)
+          (!payload?.date || payload.date === dateStr)
         ) {
           setLiveCurrentToken(payload.currentTokenNumber ? Number(payload.currentTokenNumber) : null);
         }
       }
     });
     return () => {
+      clearInterval(pollTimer);
       unsubscribe();
     };
   }, [appointment?.hospitalId, appointment?.doctorId, appointment?.date, appointment?.session]);

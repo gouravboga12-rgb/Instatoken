@@ -73,7 +73,7 @@ export interface Appointment {
   totalFee?: number;
   collectionMode?: 'full_online' | 'token_only';
   status: 'pending_assignment' | 'booked' | 'waiting' | 'calling' | 'checked-in' | 'in-cabin' | 'completed' | 'cancelled';
-  session?: 'morning' | 'afternoon' | 'evening' | 'night';
+  session?: string;
   paymentId: string;
   paymentMethod: string;
   estimatedWaitTime: number; // in minutes
@@ -2448,10 +2448,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const lowerTime = (time || '').toLowerCase();
-    const resolvedSession: 'morning' | 'afternoon' | 'evening' = (() => {
+    const resolvedSession: string = (() => {
+      const explicitSess = String((patientDetails as any)?.session || '').trim().toLowerCase();
+      if (explicitSess) return explicitSess;
+      const docSessList = (targetDoc as any)?.sessions || [];
+      const matchedDocSess = docSessList.find((s: any) => s?.name && lowerTime.includes(String(s.name).toLowerCase()));
+      if (matchedDocSess) return String(matchedDocSess.name).toLowerCase();
+      if (lowerTime.includes('full day') || lowerTime.includes('fullday')) return 'full day';
+      if (lowerTime.includes('midnight')) return 'midnight';
+      if (lowerTime.includes('midday')) return 'midday';
       if (lowerTime.includes('morn')) return 'morning';
       if (lowerTime.includes('after') || lowerTime.includes('noon')) return 'afternoon';
       if (lowerTime.includes('eve') || lowerTime.includes('night')) return 'evening';
+      if (docSessList.length === 1 && docSessList[0]?.name) return String(docSessList[0].name).toLowerCase();
       const match = lowerTime.match(/(\d{1,2}):?(\d{2})?\s*(am|pm)?/);
       if (match) {
         let h = parseInt(match[1], 10);
