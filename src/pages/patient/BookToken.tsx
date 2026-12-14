@@ -1427,23 +1427,13 @@ export const BookToken: React.FC = () => {
                         </div>
                       </>
                     ) : (
-                      <>
-                        <div className="flex justify-between items-center text-slate-700 font-bold">
-                          <div className="flex items-center gap-1.5">
-                            <span>Token Fee</span>
-                            <Info size={12} className="text-slate-400" />
-                          </div>
-                          <span className="font-black text-slate-900">₹{tokenFee.toFixed(2)}</span>
+                      <div className="flex justify-between items-center text-slate-700 font-bold">
+                        <div className="flex items-center gap-1.5">
+                          <span>Platform Fee (incl. GST)</span>
+                          <Info size={12} className="text-slate-400" />
                         </div>
-
-                        <div className="flex justify-between items-center text-slate-700 font-bold">
-                          <div className="flex items-center gap-1.5">
-                            <span>Platform Fee (incl. GST)</span>
-                            <Info size={12} className="text-slate-400" />
-                          </div>
-                          <span className="font-black text-slate-900">₹{platformFee.toFixed(2)}</span>
-                        </div>
-                      </>
+                        <span className="font-black text-slate-900">₹{(tokenFee + platformFee).toFixed(2)}</span>
+                      </div>
                     )}
 
                     <div className="flex justify-between items-center border-t border-blue-200 pt-3">
@@ -1452,7 +1442,7 @@ export const BookToken: React.FC = () => {
                           {isFullOnline ? 'Total to be Paid Now' : 'Total Payable Now'}
                         </span>
                         <span className="text-[10px] text-slate-500 font-semibold">
-                          {isFullOnline ? '(Consultation + Convenience Fee)' : '(Token & Platform Charges Paid Online)'}
+                          {isFullOnline ? '(Consultation + Convenience Fee)' : '(Platform Charges Paid Online)'}
                         </span>
                       </div>
                       <span className="text-2xl font-black text-blue-700 font-heading">₹{totalPayable.toFixed(2)}</span>

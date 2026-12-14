@@ -413,16 +413,10 @@ export const Payment: React.FC = () => {
                   </div>
                 </>
               ) : (
-                <>
-                  <div className="flex justify-between text-slate-700 font-extrabold">
-                    <span>Token Fee</span>
-                    <span className="text-slate-900 font-black">₹{tokenFee.toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-700 font-extrabold">
-                    <span>Platform Fee (incl. GST)</span>
-                    <span className="text-slate-900 font-black">₹{platformFee.toFixed(2)}</span>
-                  </div>
-                </>
+                <div className="flex justify-between text-slate-700 font-extrabold">
+                  <span>Platform Fee (incl. GST)</span>
+                  <span className="text-slate-900 font-black">₹{(tokenFee + platformFee).toFixed(2)}</span>
+                </div>
               )}
               
               {!isFullOnlineBooking && patientDetails && docFee > 0 && (
@@ -440,7 +434,7 @@ export const Payment: React.FC = () => {
               <div>
                 <span>{isFullOnlineBooking ? 'Total to be Paid Now' : 'Total Payable Now'}</span>
                 <p className="text-[9.5px] text-slate-400 font-normal">
-                  {isFullOnlineBooking ? '(Consultation + Convenience Fee)' : 'Token & Platform Charges Paid Online'}
+                  {isFullOnlineBooking ? '(Consultation + Convenience Fee)' : 'Platform Charges Paid Online'}
                 </p>
               </div>
               <span className="text-blue-600 text-xl font-black font-heading">₹{totalAmount.toFixed(2)}</span>
