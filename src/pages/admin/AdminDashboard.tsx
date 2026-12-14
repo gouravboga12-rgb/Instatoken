@@ -213,15 +213,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab }) =>
     });
   };
 
-  // Dynamic Platform Fee & Full-Online Determination Helper
-  const getAppointmentPlatformFee = (a: any, feePercent: number = 5): number => {
-    const fee = Number(a?.fee) || 500;
-    const tokenVal = Number(a?.tokenFee || a?.tokenBaseFee);
-    if (tokenVal > 0) return tokenVal;
-    const platVal = Number(a?.platformFee);
-    const gwVal = Number(a?.gatewayFee);
+  // Historical Platform Fee Helper — never retroactively mutates past bookings when the slider changes
+  const getAppointmentPlatformFee = (a: any, _feePercent: number = 5): number => {
+    const isOfflineWalkin =
+      a?.type === 'offline' ||
+      a?.isWalkin === true ||
+      String(a?.paymentId || '').startsWith('OFFLINE-');
+    if (isOfflineWalkin) return 0;
+
+    const d = a?.data || {};
+    const pc = a?.paymentCollection || d?.paymentCollection || {};
+    const storedTokenVal = Number(
+      a?.tokenFee ?? a?.tokenBaseFee ?? d?.tokenFee ?? d?.tokenBaseFee ?? pc?.tokenFee ?? 0
+    );
+    if (storedTokenVal > 0) return storedTokenVal;
+
+    const platVal = Number(a?.platformFee ?? d?.platformFee ?? pc?.platformFee ?? 0);
+    const gwVal = Number(a?.gatewayFee ?? d?.gatewayFee ?? pc?.gatewayFee ?? 0);
     if (platVal > 0 && platVal !== gwVal) return platVal;
-    return Math.max(1, Math.round(fee * (feePercent / 100)));
+
+    const fee = Number(a?.fee ?? a?.consultationFee ?? d?.fee ?? d?.consultationFee) || 0;
+    if (fee <= 0) return 0;
+    const historicalPct = Number(a?.appliedPlatformFeePercent ?? d?.appliedPlatformFeePercent ?? 5);
+    return Math.max(1, Math.round(fee * (historicalPct / 100)));
   };
 
   const isAppointmentFullOnline = (a: any): boolean => {
