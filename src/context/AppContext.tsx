@@ -615,12 +615,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (e) {}
   }, []);
 
+  const extractLast10Phone = (val?: string | null) => String(val || '').replace(/\D/g, '').slice(-10);
+
+  const getLivePatientIdentity = (): { phone: string; userId: string } => {
+    try {
+      const rawU = localStorage.getItem('insta_user');
+      if (rawU) {
+        const u = JSON.parse(rawU);
+        return {
+          phone: extractLast10Phone(u?.phone),
+          userId: String(u?.id || '').trim()
+        };
+      }
+    } catch (e) {}
+    return { phone: '', userId: '' };
+  };
+
+  const getLivePatientPhone = () => getLivePatientIdentity().phone;
+
+  const socketRef = useRef<any>(null);
+  const joinedPatientPhoneRef = useRef<string>('');
+
   const [hospitals, setHospitals] = useState<Hospital[]>(() => getHydratedHospitals());
 
   const [articles] = useState<HealthArticle[]>(HEALTH_ARTICLES);
 
   const [appointments, setAppointments] = useState<Appointment[]>(() => {
-    const saved = localStorage.getItem('insta_appointments');
+    const { phone: activePhone, userId: activeUserId } = getLivePatientIdentity();
+    if (!activePhone && !activeUserId) {
+      try { localStorage.removeItem('insta_appointments'); } catch (e) {}
+      return [];
+    }
+    const scopedKey = `insta_appointments_${activePhone || activeUserId}`;
+    const saved = localStorage.getItem(scopedKey) || localStorage.getItem('insta_appointments');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
@@ -628,6 +655,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const map = new Map<string, Appointment>();
           parsed.forEach((a: any) => {
             if (!a || !a.id || a.id === 'tok-1001' || a.patientName === 'Guest Patient') return;
+            const aPhone = extractLast10Phone(a.phone || a.patientPhone);
+            const belongsToUser = (activePhone && aPhone === activePhone) || (activeUserId && a.userId && String(a.userId) === activeUserId);
+            if (!belongsToUser) return;
             const norm: Appointment = {
               ...a,
               status: (a.status || 'booked') as Appointment['status']
@@ -637,7 +667,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
           });
           const clean = Array.from(map.values());
-          localStorage.setItem('insta_appointments', JSON.stringify(clean));
+          localStorage.setItem(scopedKey, JSON.stringify(clean));
+          try { localStorage.removeItem('insta_appointments'); } catch (e) {}
           return clean;
         }
       } catch (e) {}
@@ -1075,64 +1106,75 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
       .catch(err => console.warn('Failed to fetch admin settings from server:', err));
 
-    // Fetch live customer appointments from AWS RDS
-    fetch('/api/appointments')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && Array.isArray(data.appointments) && data.appointments.length > 0) {
-          setAppointments(data.appointments);
-          localStorage.setItem('insta_appointments', JSON.stringify(data.appointments));
-
-          // If an appointment that belongs strictly to this user is currently in 'calling' status, surface alert
-          let myPhones: string[] = [];
-          if (user?.phone) myPhones.push(String(user.phone).replace(/\D/g, '').slice(-10));
-          try {
-            const rawU = localStorage.getItem('insta_user');
-            if (rawU) {
-              const u = JSON.parse(rawU);
-              if (u.phone) myPhones.push(String(u.phone).replace(/\D/g, '').slice(-10));
+    // Fetch live customer appointments from AWS RDS ONLY for the logged-in patient
+    const { phone: initPhone, userId: initUserId } = getLivePatientIdentity();
+    const isMgmtRouteInit = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
+    if ((initPhone || initUserId) && !isMgmtRouteInit) {
+      const qs = new URLSearchParams();
+      if (initPhone) qs.set('phone', initPhone);
+      if (initUserId) qs.set('userId', initUserId);
+      fetch(`/api/appointments?${qs.toString()}`)
+        .then(res => res.json())
+        .then(data => {
+          if (data.success && Array.isArray(data.appointments)) {
+            const { phone: curPhone, userId: curUserId } = getLivePatientIdentity();
+            if (!curPhone && !curUserId) {
+              setAppointments([]);
+              return;
             }
-          } catch (e) {}
+            const scopedAppts = data.appointments.filter((a: any) => {
+              const aPhone = extractLast10Phone(a?.phone || a?.patientPhone);
+              return (curPhone && aPhone === curPhone) || (curUserId && a?.userId && String(a.userId) === curUserId);
+            });
+            setAppointments(scopedAppts);
+            const scopedKey = `insta_appointments_${curPhone || curUserId}`;
+            localStorage.setItem(scopedKey, JSON.stringify(scopedAppts));
+            try { localStorage.removeItem('insta_appointments'); } catch (e) {}
 
-          const activeCalling = data.appointments.find((a: any) => {
-            if (a.status !== 'calling') return false;
-            const aPhone = String(a.phone || '').replace(/\D/g, '').slice(-10);
-            return myPhones.length > 0 && myPhones.includes(aPhone);
-          });
-
-          const isMgmtRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
-          if (activeCalling && !isMgmtRoute) {
-            const rawDoc = activeCalling.doctorName || 'Doctor';
-            const cleanDoc = rawDoc.replace(/^Dr\.?\s*/i, '');
-            const notifId = `notif-call-${activeCalling.id}`;
-            const newNotif: AppNotification = {
-              id: notifId,
-              title: `🔔 Token #${activeCalling.tokenNumber || activeCalling.tokenNo} Called!`,
-              message: `Dr. ${cleanDoc} at ${activeCalling.hospitalName || 'Hospital'} is calling Token #${activeCalling.tokenNumber || activeCalling.tokenNo} (${activeCalling.patientName}). Please proceed into the cabin immediately!`,
-              type: 'warning',
-              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              read: false
-            };
-            setNotifications(prev => {
-              const filtered = prev.filter(n => n.id !== notifId);
-              return [newNotif, ...filtered];
+            // If an appointment that belongs strictly to this user is currently in 'calling' status, surface alert
+            const activeCalling = scopedAppts.find((a: any) => {
+              if (a.status !== 'calling') return false;
+              const aPhone = extractLast10Phone(a.phone || a.patientPhone);
+              return Boolean(curPhone && aPhone === curPhone);
             });
 
-            broadcastGlobalSync('TOKEN_CALLED', {
-              tokenId: activeCalling.id,
-              tokenNo: activeCalling.tokenNumber || activeCalling.tokenNo,
-              patientName: activeCalling.patientName,
-              patientPhone: activeCalling.phone,
-              doctorId: activeCalling.doctorId,
-              doctorName: cleanDoc,
-              hospitalId: activeCalling.hospitalId,
-              hospitalName: activeCalling.hospitalName || 'Hospital OPD',
-              calledAt: activeCalling.lastCalledAt || new Date().toISOString()
-            });
+            const isMgmtRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
+            if (activeCalling && !isMgmtRoute) {
+              const rawDoc = activeCalling.doctorName || 'Doctor';
+              const cleanDoc = rawDoc.replace(/^Dr\.?\s*/i, '');
+              const notifId = `notif-call-${activeCalling.id}`;
+              const newNotif: AppNotification = {
+                id: notifId,
+                title: `🔔 Token #${activeCalling.tokenNumber || activeCalling.tokenNo} Called!`,
+                message: `Dr. ${cleanDoc} at ${activeCalling.hospitalName || 'Hospital'} is calling Token #${activeCalling.tokenNumber || activeCalling.tokenNo} (${activeCalling.patientName}). Please proceed into the cabin immediately!`,
+                type: 'warning',
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                read: false
+              };
+              setNotifications(prev => {
+                const filtered = prev.filter(n => n.id !== notifId);
+                return [newNotif, ...filtered];
+              });
+
+              broadcastGlobalSync('TOKEN_CALLED', {
+                tokenId: activeCalling.id,
+                tokenNo: activeCalling.tokenNumber || activeCalling.tokenNo,
+                patientName: activeCalling.patientName,
+                patientPhone: activeCalling.phone,
+                doctorId: activeCalling.doctorId,
+                doctorName: cleanDoc,
+                hospitalId: activeCalling.hospitalId,
+                hospitalName: activeCalling.hospitalName || 'Hospital OPD',
+                calledAt: activeCalling.lastCalledAt || new Date().toISOString()
+              });
+            }
           }
-        }
-      })
-      .catch(err => console.warn('Failed to fetch appointments from server:', err));
+        })
+        .catch(err => console.warn('Failed to fetch appointments from server:', err));
+    } else {
+      setAppointments([]);
+      try { localStorage.removeItem('insta_appointments'); } catch (e) {}
+    }
 
     // Fetch live registered customers from AWS RDS PostgreSQL and sync active user profile
     fetch('/api/customers')
@@ -1438,6 +1480,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
       } else if (event.type === 'HOSPITAL_COMMUNICATION_BROADCAST') {
+        const activePhone = getLivePatientPhone();
+        if (!activePhone) return; // Never leak hospital broadcasts to unlogged users
         const { id, message, hospitalName, type, sentAt } = event.data || {};
         if (message) {
           const notifId = id || `notif-${Date.now()}`;
@@ -1557,6 +1601,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         reconnectionAttempts: 10,
         reconnectionDelay: 5000
       });
+      socketRef.current = socket;
 
       socket.on('current_token_updated', (payload: any) => {
         if (payload?.hospitalId && payload?.doctorId) {
@@ -1577,6 +1622,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!payload?.tokenNo) return;
         const onManagementRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
         if (onManagementRoute) return;
+        const livePhone = getLivePatientPhone();
+        if (!livePhone) return;
+        if (payload.patientPhone && extractLast10Phone(payload.patientPhone) !== livePhone) return;
         const docName = (payload.doctorName || 'Doctor').replace(/^Dr\.?\s*/i, '');
         const hospName = payload.hospitalName || 'Hospital';
         const notifId = `notif-near-${payload.tokenId || payload.tokenNo}`;
@@ -1593,25 +1641,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       });
 
-      let myPhone = (user?.phone || '').replace(/\D/g, '').slice(-10);
-      if (!myPhone) {
-        try {
-          const rawU = localStorage.getItem('insta_user');
-          if (rawU) {
-            const u = JSON.parse(rawU);
-            myPhone = String(u.phone || '').replace(/\D/g, '').slice(-10);
-          }
-        } catch (e) {}
-      }
-
       socket.on('connect', () => {
         const onManagementRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
-        if (myPhone && !onManagementRoute) {
-          socket.emit('join_patient', { phone: myPhone });
+        const livePhone = getLivePatientPhone();
+        if (livePhone && !onManagementRoute) {
+          socket.emit('join_patient', { phone: livePhone });
+          joinedPatientPhoneRef.current = livePhone;
           try {
             (window as any).ReactNativeWebView?.postMessage(JSON.stringify({
               type: 'REGISTER_PUSH',
-              phone: myPhone,
+              phone: livePhone,
               role: 'patient'
             }));
           } catch (e) {}
@@ -1637,10 +1676,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'))) {
           return;
         }
-        const targetPhone = String(callPayload.patientPhone || '').replace(/\D/g, '').slice(-10);
+        const targetPhone = extractLast10Phone(callPayload.patientPhone);
+        const livePhone = getLivePatientPhone();
 
-        // Strict 1-to-1: ONLY trigger notification if this patient matches targetPhone
-        if (myPhone && targetPhone === myPhone) {
+        // Strict 1-to-1: ONLY trigger notification if this patient is logged in AND matches targetPhone
+        if (livePhone && targetPhone === livePhone) {
           const rawDoc = callPayload.doctorName || 'Doctor';
           const cleanDoc = rawDoc.replace(/^Dr\.?\s*/i, '');
           const notifId = `notif-call-${callPayload.tokenId || 'tok'}-${callPayload.calledAt || Date.now()}`;
@@ -1694,8 +1734,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       socket.on('token_readmitted', ({ tokenId, token: readmittedTok }: { tokenId: string; token: any }) => {
         if (!readmittedTok) return;
         const onManagementRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
-        const targetPhone = String(readmittedTok.patientPhone || readmittedTok.phone || '').replace(/\D/g, '').slice(-10);
-        const matchesUser = !onManagementRoute && Boolean(myPhone && targetPhone === myPhone);
+        const targetPhone = extractLast10Phone(readmittedTok.patientPhone || readmittedTok.phone);
+        const livePhone = getLivePatientPhone();
+        const matchesUser = !onManagementRoute && Boolean(livePhone && targetPhone === livePhone);
 
         setAppointments(prev => {
           let matched = false;
@@ -1792,8 +1833,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       socket.on('token_number_assigned', (payload: any) => {
         if (!payload || !payload.tokenId) return;
         const onManagementRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
-        const targetPhone = String(payload.patientPhone || '').replace(/\D/g, '').slice(-10);
-        const matchesUser = !onManagementRoute && Boolean(myPhone && targetPhone && targetPhone === myPhone);
+        const targetPhone = extractLast10Phone(payload.patientPhone);
+        const livePhone = getLivePatientPhone();
+        const matchesUser = !onManagementRoute && Boolean(livePhone && targetPhone && targetPhone === livePhone);
         const newTokNo = payload.tokenNumber ?? payload.tokenNo;
 
         setAppointments(prev => {
@@ -1923,8 +1965,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       unsubscribe();
       if (socket) socket.disconnect();
+      socketRef.current = null;
     };
   }, []);
+
+  // Re-scope socket patient room & appointments whenever logged-in user changes
+  useEffect(() => {
+    const cleanPhone = extractLast10Phone(user?.phone);
+    const prevPhone = joinedPatientPhoneRef.current;
+    const onManagementRoute = typeof window !== 'undefined' && (window.location.pathname.startsWith('/hospital') || window.location.pathname.startsWith('/admin'));
+
+    if (socketRef.current) {
+      if (prevPhone && prevPhone !== cleanPhone) {
+        socketRef.current.emit('leave_patient', { phone: prevPhone });
+      }
+      if (cleanPhone && !onManagementRoute) {
+        socketRef.current.emit('join_patient', { phone: cleanPhone });
+        joinedPatientPhoneRef.current = cleanPhone;
+      } else {
+        if (!cleanPhone) {
+          socketRef.current.emit('leave_patient', {});
+        }
+        joinedPatientPhoneRef.current = '';
+      }
+    }
+
+    if (cleanPhone || user?.id) {
+      refreshAppointments();
+    } else {
+      setAppointments([]);
+    }
+  }, [user?.phone, user?.id]);
 
   // --- Persistence Effects ---
   useEffect(() => {
@@ -2346,12 +2417,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logout = () => {
+    const oldPhone = extractLast10Phone(user?.phone) || getLivePatientPhone();
+    const oldUserId = String(user?.id || '').trim();
+    if (socketRef.current) {
+      try {
+        socketRef.current.emit('leave_patient', oldPhone ? { phone: oldPhone } : {});
+      } catch (e) {}
+    }
+    joinedPatientPhoneRef.current = '';
     setUser(null);
-    localStorage.removeItem('insta_user');
-    localStorage.removeItem('customer_token');
-    localStorage.removeItem('customer_user');
+    setAppointments([]);
     setNotifications([]);
-    addNotification("Logged Out", "You have successfully logged out of your account.", "info");
+    try {
+      localStorage.removeItem('insta_user');
+      localStorage.removeItem('customer_token');
+      localStorage.removeItem('customer_user');
+      localStorage.removeItem('insta_appointments');
+      if (oldPhone) localStorage.removeItem(`insta_appointments_${oldPhone}`);
+      if (oldUserId) localStorage.removeItem(`insta_appointments_${oldUserId}`);
+      localStorage.removeItem('insta_guest_token_id');
+      sessionStorage.removeItem('insta_guest_token_id');
+    } catch (e) {}
+    broadcastGlobalSync('USER_LOGGED_OUT', { phone: oldPhone });
     if (typeof window !== 'undefined' && (window as any).ReactNativeWebView) {
       try {
         (window as any).ReactNativeWebView.postMessage(JSON.stringify({ type: 'LOGOUT', role: 'patient' }));
@@ -3639,6 +3726,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshAppointments = async (): Promise<Appointment[]> => {
     try {
+      const { phone: activePhone, userId: activeUserId } = getLivePatientIdentity();
+      if (!activePhone && !activeUserId) {
+        setAppointments([]);
+        try { localStorage.removeItem('insta_appointments'); } catch (e) {}
+        return [];
+      }
+
       // 1. Read deleted IDs tombstone from localStorage
       let deletedIds: string[] = [];
       try {
@@ -3646,7 +3740,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } catch (e) {}
       const deletedSet = new Set(deletedIds);
 
-      const res = await fetch('/api/appointments');
+      const qs = new URLSearchParams();
+      if (activePhone) qs.set('phone', activePhone);
+      if (activeUserId) qs.set('userId', activeUserId);
+      const res = await fetch(`/api/appointments?${qs.toString()}`);
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.appointments)) {
@@ -3654,6 +3751,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           data.appointments.forEach((a: any) => {
             if (!a || !a.id || a.id === 'tok-1001' || a.patientName === 'Guest Patient') return;
             if (deletedSet.has(a.id)) return; // Exclude permanently deleted tokens
+            const aPhone = extractLast10Phone(a.phone || a.patientPhone);
+            const belongsToUser = (activePhone && aPhone === activePhone) || (activeUserId && a.userId && String(a.userId) === activeUserId);
+            if (!belongsToUser) return;
 
             const norm: Appointment = {
               ...a,
@@ -3665,7 +3765,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
           const clean = Array.from(map.values());
           setAppointments(clean);
-          localStorage.setItem('insta_appointments', JSON.stringify(clean));
+          localStorage.setItem(`insta_appointments_${activePhone || activeUserId}`, JSON.stringify(clean));
+          try { localStorage.removeItem('insta_appointments'); } catch (e) {}
           return clean;
         }
       }

@@ -203,9 +203,11 @@ export const PatientCallAlertBanner: React.FC = () => {
         return targetPhone === myPhone;
       }
 
-      // Guest fallback: only alert if the guest session holds this exact tokenId
+      // Guest fallback: only alert if on a confirmation/tracking pass page in this exact tab's sessionStorage
       try {
-        const activePass = sessionStorage.getItem('insta_guest_token_id') || localStorage.getItem('insta_guest_token_id');
+        const path = typeof window !== 'undefined' ? window.location.pathname : '';
+        const isGuestPassRoute = path.startsWith('/confirmation/') || path.startsWith('/track/');
+        const activePass = isGuestPassRoute ? sessionStorage.getItem('insta_guest_token_id') : null;
         if (activePass && activePass === payload.tokenId) {
           return true;
         }
@@ -216,6 +218,12 @@ export const PatientCallAlertBanner: React.FC = () => {
 
     // 1. Cross-tab & local sync listener (strictly filtered by isTargetPatient)
     const unsubscribeSync = subscribeGlobalSync((event) => {
+      if (event.type === 'USER_LOGGED_OUT') {
+        setActiveCall(null);
+        if (repeatTimerRef.current) clearTimeout(repeatTimerRef.current);
+        try { window.speechSynthesis?.cancel(); } catch (e) {}
+        return;
+      }
       if (event.type === 'TOKEN_CALLED' && event.data) {
         const payload = event.data as CallAlertPayload;
         if (isTargetPatient(payload)) {

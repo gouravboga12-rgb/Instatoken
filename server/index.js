@@ -296,6 +296,23 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('leave_patient', (data) => {
+    const rawPhone = typeof data === 'string' ? data : data?.phone;
+    if (rawPhone) {
+      const cleanPhone = String(rawPhone).replace(/\D/g, '').slice(-10);
+      if (cleanPhone) {
+        socket.leave(`patient_${cleanPhone}`);
+        console.log(`📡 Socket ${socket.id} left room patient_${cleanPhone}`);
+      }
+    } else {
+      for (const room of socket.rooms) {
+        if (typeof room === 'string' && room.startsWith('patient_')) {
+          socket.leave(room);
+        }
+      }
+    }
+  });
+
   socket.on('disconnect', () => {
     // client disconnected
   });
@@ -6712,8 +6729,18 @@ app.get(['/api/appointments/:id/download-pass', '/api/tokens/:id/download-pass']
   }
 });
 
-// GET all appointments
+// GET all appointments (supports ?phone= / ?userId= isolation filtering)
 app.get('/api/appointments', async (req, res) => {
+  const filterPhone = String(req.query.phone || '').replace(/\D/g, '').slice(-10);
+  const filterUserId = String(req.query.userId || '').trim();
+  const matchesFilter = (a) => {
+    if (!filterPhone && !filterUserId) return true;
+    const aPhone = String(a?.phone || a?.patientPhone || '').replace(/\D/g, '').slice(-10);
+    const phoneMatch = Boolean(filterPhone && aPhone && aPhone === filterPhone);
+    const userMatch = Boolean(filterUserId && a?.userId && String(a.userId) === filterUserId);
+    return phoneMatch || userMatch;
+  };
+
   if (isDbConnected) {
     try {
       const dbRes = await query(`
@@ -6732,7 +6759,7 @@ app.get('/api/appointments', async (req, res) => {
             id: r.id || dataObj.id,
             status: r.effective_status || dataObj.status || 'booked'
           };
-        }).filter(Boolean);
+        }).filter(a => a && matchesFilter(a));
         return res.json({ success: true, appointments: appts });
       }
     } catch (err) {
@@ -6741,7 +6768,8 @@ app.get('/api/appointments', async (req, res) => {
   }
 
   const store = await getUnifiedStore();
-  res.json({ success: true, appointments: store.appointments || [] });
+  const appts = (store.appointments || []).filter(matchesFilter);
+  res.json({ success: true, appointments: appts });
 });
 
 // ─── Customer Login & Lookup ─────────────────────────────────────────────────
