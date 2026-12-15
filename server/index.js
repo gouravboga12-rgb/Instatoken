@@ -8688,6 +8688,8 @@ app.post('/api/banners', async (req, res) => {
     }
 
     const finalImage = await resolveBannerImage(rawImage);
+    const finalMobileImage = bannerData.mobileImage ? await resolveBannerImage(bannerData.mobileImage) : null;
+    const finalTabletImage = bannerData.tabletImage ? await resolveBannerImage(bannerData.tabletImage) : null;
     const store = await getUnifiedStore();
     store.locationBanners = store.locationBanners || [];
 
@@ -8705,6 +8707,8 @@ app.post('/api/banners', async (req, res) => {
       description: bannerData.description || '',
       image: finalImage,
       imageUrl: finalImage,
+      mobileImage: finalMobileImage || null,
+      tabletImage: finalTabletImage || null,
       mediaType: isVideo ? 'video' : (bannerData.mediaType || 'image'),
       badge: bannerData.badge || 'LOCAL HEALTH UPDATE',
       linkUrl: bannerData.linkUrl || '/search',
@@ -8759,6 +8763,12 @@ app.put('/api/banners/:id', async (req, res) => {
     const existing = store.locationBanners[idx];
     const rawImage = updateData.image || updateData.imageUrl || existing.imageUrl || existing.image;
     const finalImage = await resolveBannerImage(rawImage);
+    const finalMobileImage = updateData.mobileImage !== undefined
+      ? (updateData.mobileImage ? await resolveBannerImage(updateData.mobileImage) : null)
+      : (existing.mobileImage || null);
+    const finalTabletImage = updateData.tabletImage !== undefined
+      ? (updateData.tabletImage ? await resolveBannerImage(updateData.tabletImage) : null)
+      : (existing.tabletImage || null);
     const nextStatus = updateData.status || (updateData.active !== undefined ? (updateData.active ? 'active' : 'inactive') : existing.status);
     const isVideo = updateData.mediaType === 'video' || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(finalImage || '');
 
@@ -8768,6 +8778,8 @@ app.put('/api/banners/:id', async (req, res) => {
       id,
       image: finalImage,
       imageUrl: finalImage,
+      mobileImage: finalMobileImage,
+      tabletImage: finalTabletImage,
       mediaType: isVideo ? 'video' : (updateData.mediaType || existing.mediaType || 'image'),
       displayPanels: updateData.displayPanels || existing.displayPanels || ['customer', 'hospital'],
       status: nextStatus,

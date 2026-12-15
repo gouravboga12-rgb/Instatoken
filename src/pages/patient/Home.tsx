@@ -224,6 +224,8 @@ export const Home: React.FC<HomeProps> = ({
           location: locLabel,
           description: b.description,
           image: b.image,
+          mobileImage: b.mobileImage || undefined,
+          tabletImage: b.tabletImage || undefined,
           mediaType: b.mediaType || (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(b.image || '') ? 'video' : 'image'),
           cta: b.ctaText || 'Explore',
           showCtaButton: b.showCtaButton !== false,
@@ -238,6 +240,8 @@ export const Home: React.FC<HomeProps> = ({
     }
     return featuredBanners.map(b => ({
       ...b,
+      mobileImage: undefined as string | undefined,
+      tabletImage: undefined as string | undefined,
       mediaType: 'image' as const,
       showCtaButton: true,
       showOverlayText: true,
@@ -1038,10 +1042,13 @@ export const Home: React.FC<HomeProps> = ({
         {displayBanners.length > 0 && (() => {
           const currentBanner = displayBanners[currentSlide] || displayBanners[0];
           const isUploadedFlyer = currentBanner.isLocationTargeted || /\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(currentBanner.image || '');
+          const tabletAspectClass = currentBanner.tabletImage
+            ? 'sm:aspect-[16/7] lg:aspect-[21/8]'
+            : 'sm:aspect-[21/8]';
 
           return (
             <div
-              className="relative rounded-3xl overflow-hidden shadow-xl text-white aspect-[16/9] sm:aspect-[16/7] md:aspect-[21/8] min-h-[230px] max-h-[440px] p-4 sm:p-6 md:p-8 flex flex-col justify-between transition-all duration-700 group cursor-pointer border border-slate-800/40 w-full"
+              className={`relative rounded-3xl overflow-hidden shadow-xl text-white aspect-[16/9] ${tabletAspectClass} min-h-[210px] max-h-[440px] p-4 sm:p-6 md:p-8 flex flex-col justify-between transition-all duration-700 group cursor-pointer border border-slate-800/40 w-full`}
               onClick={() => handleBannerClick(currentBanner)}
             >
               {/* Responsive Background Media: Blurred backdrop + crisp foreground image/video */}
@@ -1058,21 +1065,37 @@ export const Home: React.FC<HomeProps> = ({
                   />
                 ) : (
                   <>
-                    <img
-                      src={currentBanner.image}
-                      alt=""
-                      aria-hidden="true"
-                      className="absolute inset-0 w-full h-full object-cover blur-lg opacity-40 scale-110 pointer-events-none"
-                    />
-                    <img
-                      key={currentBanner.id}
-                      src={currentBanner.image}
-                      alt={currentBanner.title}
-                      className="relative w-full h-full object-cover md:object-cover sm:object-contain object-center group-hover:scale-102 transition-transform duration-700 ease-out"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = getHospitalSVGImage(currentBanner.title);
-                      }}
-                    />
+                    <picture className="absolute inset-0 w-full h-full pointer-events-none">
+                      {currentBanner.mobileImage && (
+                        <source media="(max-width: 639px)" srcSet={currentBanner.mobileImage} />
+                      )}
+                      {currentBanner.tabletImage && (
+                        <source media="(min-width: 640px) and (max-width: 1023px)" srcSet={currentBanner.tabletImage} />
+                      )}
+                      <img
+                        src={currentBanner.image}
+                        alt=""
+                        aria-hidden="true"
+                        className="w-full h-full object-cover blur-lg opacity-40 scale-110 pointer-events-none"
+                      />
+                    </picture>
+                    <picture className="relative block w-full h-full">
+                      {currentBanner.mobileImage && (
+                        <source media="(max-width: 639px)" srcSet={currentBanner.mobileImage} />
+                      )}
+                      {currentBanner.tabletImage && (
+                        <source media="(min-width: 640px) and (max-width: 1023px)" srcSet={currentBanner.tabletImage} />
+                      )}
+                      <img
+                        key={currentBanner.id}
+                        src={currentBanner.image}
+                        alt={currentBanner.title}
+                        className="relative w-full h-full object-cover object-center group-hover:scale-102 transition-transform duration-700 ease-out"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src = getHospitalSVGImage(currentBanner.title);
+                        }}
+                      />
+                    </picture>
                   </>
                 )}
               </div>

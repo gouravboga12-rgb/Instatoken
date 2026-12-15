@@ -27,6 +27,8 @@ export interface BannerRecord {
   title: string;
   description: string;
   image: string;
+  mobileImage?: string;
+  tabletImage?: string;
   mediaType?: 'image' | 'video'; // NEW: distinguishes image vs video banners
   badge?: string;
   linkUrl?: string;

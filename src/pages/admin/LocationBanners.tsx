@@ -43,6 +43,8 @@ export const LocationBanners: React.FC = () => {
     title: string;
     description: string;
     image: string;
+    mobileImage: string;
+    tabletImage: string;
     mediaType: 'image' | 'video';
     badge: string;
     ctaText: string;
@@ -66,6 +68,8 @@ export const LocationBanners: React.FC = () => {
     title: '',
     description: '',
     image: '',
+    mobileImage: '',
+    tabletImage: '',
     mediaType: 'image',
     badge: 'HEALTH CAMP',
     ctaText: 'Explore',
@@ -88,6 +92,7 @@ export const LocationBanners: React.FC = () => {
   });
 
   const [formError, setFormError] = useState<string | null>(null);
+  const [uploadingField, setUploadingField] = useState<'image' | 'mobileImage' | 'tabletImage' | null>(null);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
   // Optional tester/simulator collapsed by default (queries live backend /api/banners/active)
@@ -290,7 +295,10 @@ export const LocationBanners: React.FC = () => {
   };
 
   // Handle Image File Upload (compresses to small JPEG blob first, then uploads to S3 / server)
-  const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    targetField: 'image' | 'mobileImage' | 'tabletImage' = 'image'
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 15 * 1024 * 1024) {
@@ -301,10 +309,11 @@ export const LocationBanners: React.FC = () => {
 
     setFormError(null);
     setIsUploadingImage(true);
+    setUploadingField(targetField);
     try {
       // 1. Compress client-side first so upload stays ~80-200KB (passes Vercel 4.5MB & S3 reliably)
       const { dataUrl: compressedDataUrl, blob: compressedBlob } = await compressImageFile(file);
-      setFormData(prev => ({ ...prev, image: compressedDataUrl, mediaType: 'image' }));
+      setFormData(prev => ({ ...prev, [targetField]: compressedDataUrl, mediaType: 'image' }));
 
       // 2. Upload compressed JPEG (or original file if blob conversion unavailable) to S3/server
       const uploadData = new FormData();
@@ -323,7 +332,7 @@ export const LocationBanners: React.FC = () => {
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.url) {
-          setFormData(prev => ({ ...prev, image: data.url, mediaType: 'image' }));
+          setFormData(prev => ({ ...prev, [targetField]: data.url, mediaType: 'image' }));
         } else {
           setFormError(data?.message || 'Image uploaded using compressed inline fallback (cloud URL missing).');
         }
@@ -336,6 +345,7 @@ export const LocationBanners: React.FC = () => {
       setFormError(err?.message || 'Failed to process selected image. Please try another JPG/PNG image or URL.');
     } finally {
       setIsUploadingImage(false);
+      setUploadingField(null);
       e.target.value = '';
     }
   };
@@ -388,6 +398,8 @@ export const LocationBanners: React.FC = () => {
       title: '',
       description: '',
       image: '',
+      mobileImage: '',
+      tabletImage: '',
       mediaType: 'image',
       badge: 'HEALTH CAMP',
       ctaText: 'Explore',
@@ -426,6 +438,8 @@ export const LocationBanners: React.FC = () => {
       title: b.title || '',
       description: b.description || '',
       image: b.image || '',
+      mobileImage: b.mobileImage || '',
+      tabletImage: b.tabletImage || '',
       mediaType: isVid ? 'video' : (b.mediaType || 'image'),
       badge: b.badge || 'PROMOTION',
       ctaText: b.ctaText || 'Book OPD Token',
@@ -496,6 +510,8 @@ export const LocationBanners: React.FC = () => {
       title: titleTrimmed,
       description: formData.description.trim(),
       image: imageTrimmed,
+      mobileImage: (formData.mobileImage || '').trim() || null,
+      tabletImage: (formData.tabletImage || '').trim() || null,
       mediaType: isVid ? 'video' : 'image',
       badge: formData.badge.trim() || 'LOCAL HEALTH UPDATE',
       ctaText: formData.ctaText.trim() || 'Explore',
@@ -1149,41 +1165,92 @@ export const LocationBanners: React.FC = () => {
                   </div>
                 </div>
 
-                {/* IMAGE UPLOAD TAB */}
+                {/* IMAGE UPLOAD TAB — 3 Responsive Device Slots */}
                 {imageInputMode === 'upload' && (
-                  <div>
-                    <input id="banner-file-input" type="file" accept="image/*" onChange={handleImageFileUpload} className="hidden" />
-                    {isUploadingImage ? (
-                      <div className="border-2 border-dashed border-blue-300 bg-blue-50/60 rounded-2xl p-6 flex flex-col items-center justify-center text-center">
-                        <Loader2 size={26} className="text-blue-600 animate-spin mb-2" />
-                        <p className="text-xs font-black text-blue-900">Optimizing & Uploading Banner Image...</p>
-                        <p className="text-[10px] font-semibold text-blue-600 mt-0.5">Compressing image for instant delivery</p>
-                      </div>
-                    ) : !formData.image || formData.mediaType === 'video' ? (
-                      <label htmlFor="banner-file-input" className="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50/70 hover:bg-blue-50/30 rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer transition-all group">
-                        <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center mb-2.5 group-hover:scale-110 transition-transform">
-                          <UploadCloud size={24} />
-                        </div>
-                        <p className="text-xs font-black text-slate-800 group-hover:text-blue-600 transition-colors">Click to Browse or Drag & Drop Banner Image</p>
-                        <p className="text-[10px] font-semibold text-slate-400 mt-0.5">Supports PNG, JPG, JPEG, WEBP (Max 15MB · Auto-optimized)</p>
-                      </label>
-                    ) : (
-                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <img src={formData.image} alt="Uploaded Banner" className="w-16 h-12 rounded-xl object-cover border border-slate-200 shrink-0" />
-                          <div className="min-w-0">
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
-                              <CheckCircle2 size={10} /> Image Ready
-                            </span>
-                            <p className="text-xs font-bold text-slate-700 truncate mt-0.5">{formData.image.startsWith('http') ? 'Stored on Cloud CDN' : 'Optimized & compressed'}</p>
+                  <div className="space-y-3">
+                    {([
+                      {
+                        field: 'image' as const,
+                        inputId: 'banner-file-input',
+                        label: 'Desktop Banner (Required · Also used for Tablet if empty)',
+                        badge: '21:8 · 1920×730 px',
+                        required: true,
+                        hint: 'Supports PNG, JPG, JPEG, WEBP (Max 15MB · Auto-optimized)'
+                      },
+                      {
+                        field: 'mobileImage' as const,
+                        inputId: 'banner-mobile-file-input',
+                        label: 'Mobile Banner (Optional)',
+                        badge: '16:9 · 1200×675 px',
+                        required: false,
+                        hint: 'Shown on phones (<640px). Falls back to Desktop if empty.'
+                      },
+                      {
+                        field: 'tabletImage' as const,
+                        inputId: 'banner-tablet-file-input',
+                        label: 'Tablet Banner (Optional)',
+                        badge: '16:7 · 1440×630 px',
+                        required: false,
+                        hint: 'Shown on tablets (640–1023px). Falls back to Desktop if empty.'
+                      }
+                    ]).map(slot => {
+                      const val = formData[slot.field];
+                      const isThisUploading = isUploadingImage && uploadingField === slot.field;
+                      const isEmptyOrVideo = !val || (slot.field === 'image' && formData.mediaType === 'video');
+                      return (
+                        <div key={slot.field} className="rounded-2xl border border-slate-200 bg-white p-3">
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                            <span className="text-[11px] font-extrabold text-slate-700">{slot.label}</span>
+                            <span className="text-[10px] font-black text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100 shrink-0">{slot.badge}</span>
                           </div>
+                          <input
+                            id={slot.inputId}
+                            type="file"
+                            accept="image/*"
+                            onChange={e => handleImageFileUpload(e, slot.field)}
+                            className="hidden"
+                          />
+                          {isThisUploading ? (
+                            <div className="border-2 border-dashed border-blue-300 bg-blue-50/60 rounded-xl p-4 flex flex-col items-center justify-center text-center">
+                              <Loader2 size={22} className="text-blue-600 animate-spin mb-1.5" />
+                              <p className="text-xs font-black text-blue-900">Optimizing & Uploading...</p>
+                            </div>
+                          ) : isEmptyOrVideo ? (
+                            <label htmlFor={slot.inputId} className="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50/70 hover:bg-blue-50/30 rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer transition-all group">
+                              <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center mb-1.5 group-hover:scale-110 transition-transform">
+                                <UploadCloud size={18} />
+                              </div>
+                              <p className="text-xs font-black text-slate-800 group-hover:text-blue-600 transition-colors">
+                                Click to Upload {slot.field === 'image' ? 'Desktop' : slot.field === 'mobileImage' ? 'Mobile' : 'Tablet'} Image
+                              </p>
+                              <p className="text-[10px] font-semibold text-slate-400 mt-0.5 text-center">{slot.hint}</p>
+                            </label>
+                          ) : (
+                            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <img src={val} alt={slot.label} className="w-16 h-11 rounded-lg object-cover border border-slate-200 shrink-0" />
+                                <div className="min-w-0">
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
+                                    <CheckCircle2 size={10} /> Ready
+                                  </span>
+                                  <p className="text-[11px] font-bold text-slate-700 truncate mt-0.5">{val.startsWith('http') ? 'Stored on Cloud CDN' : 'Optimized & compressed'}</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <label htmlFor={slot.inputId} className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold cursor-pointer transition-colors">Change</label>
+                                <button
+                                  type="button"
+                                  onClick={() => setFormData(prev => ({ ...prev, [slot.field]: '', ...(slot.field === 'image' ? { mediaType: 'image' } : {}) }))}
+                                  className="px-2.5 py-1.5 bg-slate-200 hover:bg-red-50 hover:text-red-600 text-slate-600 rounded-lg text-[11px] font-bold cursor-pointer transition-colors"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <label htmlFor="banner-file-input" className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors shadow-xs">Change Image</label>
-                          <button type="button" onClick={() => setFormData(prev => ({ ...prev, image: '', mediaType: 'image' }))} className="px-2.5 py-1.5 bg-slate-200 hover:bg-red-50 hover:text-red-600 text-slate-600 rounded-xl text-xs font-bold cursor-pointer transition-colors">Remove</button>
-                        </div>
-                      </div>
-                    )}
+                      );
+                    })}
                   </div>
                 )}
 
@@ -1227,17 +1294,41 @@ export const LocationBanners: React.FC = () => {
 
                 {/* URL TAB */}
                 {imageInputMode === 'url' && (
-                  <div>
-                    <label className="block text-xs font-extrabold text-slate-700 mb-1">Image or Video URL *</label>
-                    <input
-                      type="url"
-                      required={!formData.image}
-                      value={formData.image}
-                      onChange={e => setFormData({ ...formData, image: e.target.value })}
-                      placeholder="https://..."
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-500"
-                    />
-                    <p className="text-[10px] text-slate-400 font-medium mt-1">Paste a direct image URL (JPG/PNG/WEBP) or video URL (MP4/WEBM)</p>
+                  <div className="space-y-2.5">
+                    <div>
+                      <label className="block text-xs font-extrabold text-slate-700 mb-1">Desktop Image / Video URL * <span className="text-[10px] font-semibold text-blue-600">(21:8 · 1920×730)</span></label>
+                      <input
+                        type="url"
+                        required={!formData.image}
+                        value={formData.image}
+                        onChange={e => setFormData({ ...formData, image: e.target.value })}
+                        placeholder="https://..."
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Mobile Image URL <span className="text-[10px] font-semibold text-slate-400">(Optional · 16:9)</span></label>
+                        <input
+                          type="url"
+                          value={formData.mobileImage}
+                          onChange={e => setFormData({ ...formData, mobileImage: e.target.value })}
+                          placeholder="https://... (optional)"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Tablet Image URL <span className="text-[10px] font-semibold text-slate-400">(Optional · 16:7)</span></label>
+                        <input
+                          type="url"
+                          value={formData.tabletImage}
+                          onChange={e => setFormData({ ...formData, tabletImage: e.target.value })}
+                          placeholder="https://... (optional)"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-500"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-slate-400 font-medium">Paste direct image URLs (JPG/PNG/WEBP) or a video URL (MP4/WEBM) for Desktop</p>
                   </div>
                 )}
 
