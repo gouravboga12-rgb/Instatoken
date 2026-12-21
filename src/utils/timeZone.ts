@@ -26,13 +26,14 @@ export function getNowIST(): ISTTimeInfo {
   // Format HH:mm (24h) in IST
   const timeFormatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Kolkata',
-    hour12: false,
+    hourCycle: 'h23',
     hour: '2-digit',
     minute: '2-digit'
   });
   
   const timeParts = timeFormatter.formatToParts(now);
-  const hour = parseInt(timeParts.find(p => p.type === 'hour')?.value || '0', 10);
+  const rawHour = parseInt(timeParts.find(p => p.type === 'hour')?.value || '0', 10);
+  const hour = rawHour % 24;
   const minute = parseInt(timeParts.find(p => p.type === 'minute')?.value || '0', 10);
   const totalMinutes = hour * 60 + minute;
   const time24 = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
