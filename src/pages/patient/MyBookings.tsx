@@ -48,7 +48,8 @@ export const MyBookings: React.FC = () => {
     const unsubscribe = subscribeGlobalSync((event: any) => {
       if (event?.type === 'CURRENT_TOKEN_UPDATED' && event?.payload?.hospitalId && event?.payload?.doctorId) {
         const p = event.payload;
-        const key = `${p.hospitalId}_${p.doctorId}_${p.date || new Date().toISOString().split('T')[0]}_${String(p.session || '').toLowerCase()}`;
+        const dStr = String(p.date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })).slice(0, 10);
+        const key = `${p.hospitalId}_${p.doctorId}_${dStr}`;
         setCurrentServingMap(prev => ({
           ...prev,
           [key]: p.currentTokenNumber ? Number(p.currentTokenNumber) : null,
@@ -71,8 +72,7 @@ export const MyBookings: React.FC = () => {
     };
   }, []);
 
-  // Fetch initial current-serving token for each active today/upcoming booking (strictly isolated & deduplicated)
-  const fetchedServingKeysRef = React.useRef<Set<string>>(new Set());
+  // Fetch live current-serving token for each active today/upcoming booking (and refresh every 6s)
   React.useEffect(() => {
     const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     const active = appointments.filter(a => {
@@ -82,28 +82,42 @@ export const MyBookings: React.FC = () => {
       return !d || d >= todayStr;
     });
     if (active.length === 0) return;
-    active.forEach(appt => {
-      if (!appt.hospitalId || !appt.doctorId) return;
-      const dateStr = appt.date || todayStr;
-      const sessStr = String(appt.session || '').toLowerCase();
-      const key = `${appt.hospitalId}_${appt.doctorId}_${dateStr}_${sessStr}`;
-      if (fetchedServingKeysRef.current.has(key)) return;
-      fetchedServingKeysRef.current.add(key);
-      const qs = new URLSearchParams({
-        hospitalId: String(appt.hospitalId),
-        doctorId: String(appt.doctorId),
-        date: dateStr,
-        ...(sessStr ? { session: sessStr } : {}),
-      });
-      fetch(`${API_BASE_URL}/api/tokens/current-serving?${qs.toString()}`)
-        .then(r => r.json())
-        .then(data => {
-          if (data?.success) {
-            setCurrentServingMap(prev => ({ ...prev, [key]: data.currentTokenNumber ?? null }));
-          }
-        })
-        .catch(() => {});
+
+    const seenKeys = new Set<string>();
+    const targets = active.filter(appt => {
+      if (!appt.hospitalId || !appt.doctorId) return false;
+      const dateStr = String(appt.date || todayStr).slice(0, 10);
+      const key = `${appt.hospitalId}_${appt.doctorId}_${dateStr}`;
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return true;
     });
+
+    const fetchAllServing = () => {
+      targets.forEach(appt => {
+        const dateStr = String(appt.date || todayStr).slice(0, 10);
+        const sessStr = String(appt.session || '').toLowerCase();
+        const key = `${appt.hospitalId}_${appt.doctorId}_${dateStr}`;
+        const qs = new URLSearchParams({
+          hospitalId: String(appt.hospitalId),
+          doctorId: String(appt.doctorId),
+          date: dateStr,
+          ...(sessStr ? { session: sessStr } : {}),
+        });
+        fetch(`${API_BASE_URL}/api/tokens/current-serving?${qs.toString()}`)
+          .then(r => r.json())
+          .then(data => {
+            if (data?.success) {
+              setCurrentServingMap(prev => ({ ...prev, [key]: data.currentTokenNumber ?? null }));
+            }
+          })
+          .catch(() => {});
+      });
+    };
+
+    fetchAllServing();
+    const timer = setInterval(fetchAllServing, 6000);
+    return () => clearInterval(timer);
   }, [appointments]);
 
   // Mobile Pull-to-Refresh Gesture Handlers
@@ -306,11 +320,12 @@ export const MyBookings: React.FC = () => {
               </div>
               {activeTab === 'active' && !isPendingAssign && (
                 (() => {
-                  const key = `${appt.hospitalId}_${appt.doctorId}_${appt.date || new Date().toISOString().split('T')[0]}_${String(appt.session || '').toLowerCase()}`;
+                  const dStr = String(appt.date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })).slice(0, 10);
+                  const key = `${appt.hospitalId}_${appt.doctorId}_${dStr}`;
                   const liveCurrent = currentServingMap[key];
                   const myNum = Number(appt.tokenNumber);
                   const ahead = liveCurrent && myNum ? myNum - liveCurrent : null;
-                  const isNear = ahead !== null && ahead > 0 && ahead <= 3;
+                  const isNear = ahead !== null && ahead > 0 && ahead <= 1;
                   return (
                     <div className="mt-3 space-y-2 w-full">
                       {isNear && (

@@ -1632,8 +1632,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (prev.some(n => n.id === notifId)) return prev;
           return [{
             id: notifId,
-            title: '🔔 Your Turn Is Coming!',
-            message: `Token No. ${payload.currentTokenNumber} is running now at ${hospName} (Dr. ${docName}). Your token #${payload.tokenNo} is 2 turns away—please be ready.`,
+            title: '🔔 Your Turn Is Next!',
+            message: `Token No. ${payload.currentTokenNumber} is running now at ${hospName} (Dr. ${docName}). Your token #${payload.tokenNo} is next—please be ready near the cabin.`,
             timestamp: new Date().toISOString(),
             read: false,
             type: 'info'

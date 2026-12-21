@@ -976,64 +976,75 @@ const WalkInGenerator: React.FC<{
                 </div>
               </div>
 
-              {/* Payment Method Radios */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 block">
-                  Payment Method *
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Online */}
-                  <div
-                    onClick={() => setPaymentMethod('Online')}
-                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentMethod === 'Online'
-                      ? 'border-blue-500 bg-blue-50/50 shadow-xs'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${paymentMethod === 'Online' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'
+              {/* Payment Method Radios (Only active when Paid is selected) */}
+              {paymentStatus === 'paid' ? (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700 block">
+                    Payment Method * <span className="text-[10px] font-semibold text-blue-600">(Recorded in Billing & Payments)</span>
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Online */}
+                    <div
+                      onClick={() => setPaymentMethod('Online')}
+                      className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentMethod === 'Online'
+                        ? 'border-blue-500 bg-blue-50/50 shadow-xs'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${paymentMethod === 'Online' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'
+                          }`}>
+                          <CreditCard size={15} />
+                        </div>
+                        <div>
+                          <span className={`text-xs font-black block leading-tight ${paymentMethod === 'Online' ? 'text-blue-950' : 'text-slate-700'}`}>
+                            Online (UPI / Card)
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-medium block">
+                            UPI, GPay, PhonePe, Card
+                          </span>
+                        </div>
+                      </div>
+                      <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${paymentMethod === 'Online' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
                         }`}>
-                        <CreditCard size={15} />
-                      </div>
-                      <div>
-                        <span className={`text-xs font-black block leading-tight ${paymentMethod === 'Online' ? 'text-blue-950' : 'text-slate-700'}`}>
-                          Online
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-medium block">
-                          (UPI / Card / Net Banking)
-                        </span>
+                        {paymentMethod === 'Online' && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
                       </div>
                     </div>
-                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${paymentMethod === 'Online' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
-                      }`}>
-                      {paymentMethod === 'Online' && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
-                    </div>
-                  </div>
 
-                  {/* Cash */}
-                  <div
-                    onClick={() => setPaymentMethod('Cash')}
-                    className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentMethod === 'Cash'
-                      ? 'border-blue-500 bg-blue-50/50 shadow-xs'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${paymentMethod === 'Cash' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'
-                        }`}>
-                        <Banknote size={16} />
+                    {/* Cash */}
+                    <div
+                      onClick={() => setPaymentMethod('Cash')}
+                      className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between ${paymentMethod === 'Cash'
+                        ? 'border-emerald-500 bg-emerald-50/50 shadow-xs'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${paymentMethod === 'Cash' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'
+                          }`}>
+                          <Banknote size={16} />
+                        </div>
+                        <div>
+                          <span className={`text-xs font-black block leading-tight ${paymentMethod === 'Cash' ? 'text-emerald-950' : 'text-slate-700'}`}>
+                            Cash
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-medium block">
+                            Collected at OPD Counter
+                          </span>
+                        </div>
                       </div>
-                      <span className={`text-xs font-black ${paymentMethod === 'Cash' ? 'text-blue-950' : 'text-slate-700'}`}>
-                        Cash
-                      </span>
-                    </div>
-                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${paymentMethod === 'Cash' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
-                      }`}>
-                      {paymentMethod === 'Cash' && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
+                      <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${paymentMethod === 'Cash' ? 'border-emerald-600 bg-emerald-600' : 'border-slate-300'
+                        }`}>
+                        {paymentMethod === 'Cash' && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800">
+                  Will be recorded as <strong>Unpaid / Pay at Desk</strong> until collected at the counter/cabin.
+                </div>
+              )}
             </div>
 
             {/* Existing Patient & Doctor Reference Checkboxes */}

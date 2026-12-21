@@ -6,13 +6,14 @@ export const BillingPayments: React.FC = () => {
   const { tokens } = useHospital();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [modeFilter, setModeFilter] = useState<'all' | 'online' | 'cash'>('all');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
   const dateFilteredTokens = tokens.filter(t => {
     if (dateFilter === 'all') return true;
-    const bDate = (t.bookingDate || '').split('T')[0];
+    const bDate = (t.bookingDate || (t as any).date || '').split('T')[0];
     if (dateFilter === 'today') return bDate === todayStr;
     const tokDate = new Date(bDate || todayStr);
     const now = new Date();
@@ -26,6 +27,16 @@ export const BillingPayments: React.FC = () => {
     }
     return true;
   });
+
+  const isOnlineMethod = (m?: string) => {
+    const s = (m || '').toLowerCase();
+    return s.includes('online') || s.includes('razorpay') || s.includes('upi') || s.includes('card') || s.includes('net banking');
+  };
+
+  const isCashMethod = (m?: string) => {
+    const s = (m || '').toLowerCase();
+    return s.includes('cash') || s.includes('counter');
+  };
 
   // Calculating dynamic finance metrics
   const totalRevenue = dateFilteredTokens
@@ -41,11 +52,11 @@ export const BillingPayments: React.FC = () => {
     .reduce((acc, curr) => acc + (Number(curr.consultationFee) || 0), 0);
 
   const onlineCollected = dateFilteredTokens
-    .filter(t => t.paymentStatus === 'paid' && (t.paymentMethod?.toLowerCase().includes('online') || t.paymentMethod?.toLowerCase().includes('razorpay') || t.paymentMethod?.toLowerCase().includes('upi')))
+    .filter(t => t.paymentStatus === 'paid' && isOnlineMethod(t.paymentMethod))
     .reduce((acc, curr) => acc + (Number(curr.consultationFee) || 0), 0);
 
   const cashCollected = dateFilteredTokens
-    .filter(t => t.paymentStatus === 'paid' && (t.paymentMethod?.toLowerCase().includes('cash') || !t.paymentMethod || t.paymentMethod?.toLowerCase().includes('counter')))
+    .filter(t => t.paymentStatus === 'paid' && isCashMethod(t.paymentMethod))
     .reduce((acc, curr) => acc + (Number(curr.consultationFee) || 0), 0);
 
   const filteredPayments = dateFilteredTokens.filter(t => {
@@ -56,7 +67,11 @@ export const BillingPayments: React.FC = () => {
       (t.id || '').includes(search) ||
       String(t.tokenNo).includes(search);
     const matchesStatus = statusFilter === 'All' || (t.paymentStatus || 'pending').toLowerCase() === statusFilter.toLowerCase();
-    return matchesSearch && matchesStatus;
+    const matchesMode =
+      modeFilter === 'all' ||
+      (modeFilter === 'online' && isOnlineMethod(t.paymentMethod)) ||
+      (modeFilter === 'cash' && isCashMethod(t.paymentMethod));
+    return matchesSearch && matchesStatus && matchesMode;
   });
 
   const paymentStatusColors: Record<string, string> = {
@@ -140,6 +155,23 @@ export const BillingPayments: React.FC = () => {
                 }`}
               >
                 {f}
+              </button>
+            ))}
+          </div>
+          <div className="flex bg-slate-100 rounded-xl p-1 shrink-0 overflow-x-auto">
+            {[
+              { id: 'all', label: 'All Modes' },
+              { id: 'cash', label: 'Cash' },
+              { id: 'online', label: 'Online / UPI' },
+            ].map(m => (
+              <button
+                key={m.id}
+                onClick={() => setModeFilter(m.id as any)}
+                className={`px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer transition-all border-none shrink-0 ${
+                  modeFilter === m.id ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {m.label}
               </button>
             ))}
           </div>

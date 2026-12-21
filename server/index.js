@@ -77,8 +77,8 @@ async function sendFcmNearTurnAlert(phone, tokenId, payload) {
     const message = {
       tokens: tokenList,
       notification: {
-        title: '🔔 Your Turn Is Coming!',
-        body: `Token No. ${payload.currentTokenNumber} is running now at ${hospName} (Dr. ${docName}). Your token #${payload.tokenNo} is 2 turns away—please be ready.`
+        title: '🔔 Your Turn Is Next!',
+        body: `Token No. ${payload.currentTokenNumber} is running now at ${hospName} (Dr. ${docName}). Your token #${payload.tokenNo} is next—please be ready near the cabin.`
       },
       data: {
         type: 'TURN_APPROACHING',
@@ -100,7 +100,7 @@ async function sendFcmNearTurnAlert(phone, tokenId, payload) {
       }
     };
     await admin.messaging().sendEachForMulticast(message);
-    console.log(`📲 [FCM] Sent 2-turns-away push to ${tokenList.length} device(s) for Token #${payload.tokenNo}`);
+    console.log(`📲 [FCM] Sent next-turn push to ${tokenList.length} device(s) for Token #${payload.tokenNo}`);
   } catch (err) {
     console.error('❌ [FCM] Near-turn push error:', err.message);
   }
@@ -4978,95 +4978,128 @@ app.post('/api/hospitals/:hospitalId/tokens/:tokenId/call', requireHospitalAuth,
 });
 
 async function computeCurrentServingToken(hospitalId, doctorId, date, session) {
-  const targetDate = String(date || new Date().toISOString().split('T')[0]);
-  const targetSession = session ? String(session).toLowerCase() : '';
+  const targetDate = String(date || getNowIST().dateStr).slice(0, 10);
+  const targetSession = session ? String(session).trim().toLowerCase() : '';
 
-  if (isDbConnected) {
-    try {
-      const params = [String(hospitalId), String(doctorId), targetDate];
-      let sessionClause = '';
-      if (targetSession) {
-        params.push(targetSession);
-        sessionClause = `AND LOWER(COALESCE(session, '')) = $4`;
-      }
-      // 1. Currently active / calling / in-cabin token
-      const activeRes = await query(
+  const runDbLookup = async (useSession) => {
+    const params = [String(hospitalId), String(doctorId), targetDate];
+    let sessionClause = '';
+    if (useSession && targetSession) {
+      params.push(targetSession);
+      sessionClause = `AND (LOWER(COALESCE(session, '')) = $4 OR LOWER(COALESCE(session, '')) LIKE $4 || '%' OR $4 LIKE LOWER(COALESCE(session, '')) || '%')`;
+    }
+    // 1. Currently active / calling / in-cabin token (latest updated wins)
+    const activeRes = await query(
+      `SELECT token_number, status FROM tokens
+       WHERE hospital_id = $1 AND doctor_id = $2
+         AND (token_date::text = $3 OR data->>'bookingDate' = $3)
+         ${sessionClause}
+         AND LOWER(status) IN ('calling', 'called', 'consulting', 'in-consultation', 'checked-in', 'in_progress', 'admitted', 'in-cabin')
+       ORDER BY updated_at DESC, NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer DESC
+       LIMIT 1`,
+      params
+    );
+    if (activeRes.rows && activeRes.rows.length > 0) {
+      return {
+        currentTokenNumber: Number(activeRes.rows[0].token_number) || null,
+        status: activeRes.rows[0].status,
+      };
+    }
+    // 2. If queue has started (any completed / missed / skipped / held token exists), advance to next waiting token (or last completed)
+    const startedRes = await query(
+      `SELECT COUNT(*)::int as cnt FROM tokens
+       WHERE hospital_id = $1 AND doctor_id = $2
+         AND (token_date::text = $3 OR data->>'bookingDate' = $3)
+         ${sessionClause}
+         AND LOWER(status) IN ('completed', 'visited', 'not-visited', 'unvisited', 'skipped', 'late-coming', 'hold', 'on-hold')`,
+      params
+    );
+    if ((startedRes.rows[0]?.cnt || 0) > 0) {
+      const nextRes = await query(
         `SELECT token_number, status FROM tokens
          WHERE hospital_id = $1 AND doctor_id = $2
            AND (token_date::text = $3 OR data->>'bookingDate' = $3)
            ${sessionClause}
-           AND LOWER(status) IN ('calling', 'called', 'consulting', 'in-consultation', 'checked-in', 'in_progress', 'admitted', 'in-cabin')
-         ORDER BY updated_at DESC
+           AND LOWER(status) IN ('booked', 'waiting', 'arrived')
+         ORDER BY NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer ASC
          LIMIT 1`,
         params
       );
-      if (activeRes.rows && activeRes.rows.length > 0) {
+      if (nextRes.rows && nextRes.rows.length > 0) {
         return {
-          currentTokenNumber: Number(activeRes.rows[0].token_number) || null,
-          status: activeRes.rows[0].status,
+          currentTokenNumber: Number(nextRes.rows[0].token_number) || null,
+          status: nextRes.rows[0].status,
         };
       }
-      // 2. If queue has started (any completed / not-visited / skipped token exists), show next waiting token (or last completed)
-      const startedRes = await query(
-        `SELECT COUNT(*)::int as cnt FROM tokens
+      const lastDoneRes = await query(
+        `SELECT token_number, status FROM tokens
          WHERE hospital_id = $1 AND doctor_id = $2
            AND (token_date::text = $3 OR data->>'bookingDate' = $3)
            ${sessionClause}
-           AND LOWER(status) IN ('completed', 'not-visited', 'unvisited', 'skipped', 'late-coming')`,
+           AND LOWER(status) IN ('completed', 'visited')
+         ORDER BY NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer DESC
+         LIMIT 1`,
         params
       );
-      if ((startedRes.rows[0]?.cnt || 0) > 0) {
-        const nextRes = await query(
-          `SELECT token_number, status FROM tokens
-           WHERE hospital_id = $1 AND doctor_id = $2
-             AND (token_date::text = $3 OR data->>'bookingDate' = $3)
-             ${sessionClause}
-             AND LOWER(status) IN ('booked', 'waiting', 'arrived')
-           ORDER BY NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer ASC
-           LIMIT 1`,
-          params
-        );
-        if (nextRes.rows && nextRes.rows.length > 0) {
-          return {
-            currentTokenNumber: Number(nextRes.rows[0].token_number) || null,
-            status: nextRes.rows[0].status,
-          };
-        }
-        const lastDoneRes = await query(
-          `SELECT token_number, status FROM tokens
-           WHERE hospital_id = $1 AND doctor_id = $2
-             AND (token_date::text = $3 OR data->>'bookingDate' = $3)
-             ${sessionClause}
-             AND LOWER(status) = 'completed'
-           ORDER BY NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer DESC
-           LIMIT 1`,
-          params
-        );
-        if (lastDoneRes.rows && lastDoneRes.rows.length > 0) {
-          return {
-            currentTokenNumber: Number(lastDoneRes.rows[0].token_number) || null,
-            status: lastDoneRes.rows[0].status,
-          };
-        }
+      if (lastDoneRes.rows && lastDoneRes.rows.length > 0) {
+        return {
+          currentTokenNumber: Number(lastDoneRes.rows[0].token_number) || null,
+          status: lastDoneRes.rows[0].status,
+        };
       }
-      return { currentTokenNumber: null, status: null };
+    }
+    return { currentTokenNumber: null, status: null };
+  };
+
+  if (isDbConnected) {
+    try {
+      const resWithSession = await runDbLookup(true);
+      if (resWithSession.currentTokenNumber !== null) return resWithSession;
+      if (targetSession) {
+        const resNoSession = await runDbLookup(false);
+        if (resNoSession.currentTokenNumber !== null) return resNoSession;
+      }
     } catch (err) {
       console.warn('Error querying current-serving token:', err.message);
     }
   }
+
+  // Fallback to in-memory unified store
+  try {
+    const store = await getUnifiedStore();
+    const docTokens = (store.tokens || []).filter(t =>
+      String(t.hospitalId) === String(hospitalId) &&
+      String(t.doctorId) === String(doctorId) &&
+      String(t.bookingDate || t.date || t.tokenDate || '').slice(0, 10) === targetDate
+    );
+    const activeStatuses = new Set(['calling', 'called', 'consulting', 'in-consultation', 'checked-in', 'in_progress', 'admitted', 'in-cabin']);
+    const activeTok = docTokens.find(t => activeStatuses.has(String(t.status || '').toLowerCase()));
+    if (activeTok) {
+      return { currentTokenNumber: Number(activeTok.tokenNo || activeTok.tokenNumber) || null, status: activeTok.status };
+    }
+    const startedStatuses = new Set(['completed', 'visited', 'not-visited', 'unvisited', 'skipped', 'late-coming', 'hold', 'on-hold']);
+    if (docTokens.some(t => startedStatuses.has(String(t.status || '').toLowerCase()))) {
+      const waiting = docTokens
+        .filter(t => ['booked', 'waiting', 'arrived'].includes(String(t.status || '').toLowerCase()))
+        .sort((a, b) => Number(a.tokenNo || a.tokenNumber || 0) - Number(b.tokenNo || b.tokenNumber || 0));
+      if (waiting.length > 0) {
+        return { currentTokenNumber: Number(waiting[0].tokenNo || waiting[0].tokenNumber) || null, status: waiting[0].status };
+      }
+    }
+  } catch (e) {}
   return { currentTokenNumber: null, status: null };
 }
 
 async function notifyUpcomingPatientsNearTurn(hospitalId, doctorId, date, session, currentTokenNumber) {
   if (!isDbConnected || !hospitalId || !doctorId || !currentTokenNumber) return;
   try {
-    const targetDate = String(date || new Date().toISOString().split('T')[0]);
-    const targetSession = session ? String(session).toLowerCase() : '';
+    const targetDate = String(date || getNowIST().dateStr).slice(0, 10);
+    const targetSession = session ? String(session).trim().toLowerCase() : '';
     const params = [String(hospitalId), String(doctorId), targetDate];
     let sessionClause = '';
     if (targetSession) {
       params.push(targetSession);
-      sessionClause = `AND LOWER(COALESCE(session, '')) = $4`;
+      sessionClause = `AND (LOWER(COALESCE(session, '')) = $4 OR LOWER(COALESCE(session, '')) LIKE $4 || '%' OR $4 LIKE LOWER(COALESCE(session, '')) || '%')`;
     }
     const res = await query(
       `SELECT id, token_number, patient_phone, patient_name, data FROM tokens
@@ -5074,17 +5107,14 @@ async function notifyUpcomingPatientsNearTurn(hospitalId, doctorId, date, sessio
          AND (token_date::text = $3 OR data->>'bookingDate' = $3)
          ${sessionClause}
          AND LOWER(status) IN ('booked', 'waiting', 'arrived')
-         AND NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer > $5
+         AND NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer > $${params.length + 1}
        ORDER BY NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer ASC
        LIMIT 3`,
       [...params, Number(currentTokenNumber)]
     );
-    // Notify only the patient who is 2nd in line (index 1 when currentTokenNumber is waiting, or tokenNo === currentTokenNumber + 2)
+    // Notify the immediate NEXT waiting patient in line (1 token before their turn; cascades automatically if skipped/held)
     const rows = res.rows || [];
-    const targetRow = rows.find((r, idx) => {
-      const tNum = Number(r.token_number);
-      return tNum === Number(currentTokenNumber) + 2 || idx === 1;
-    });
+    const targetRow = rows[0];
     if (!targetRow || targetRow.data?.nearTurnNotified) return;
 
     // Mark notified atomically before sending so no duplicate alerts ever fire
