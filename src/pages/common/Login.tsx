@@ -1458,7 +1458,7 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
                   <div className="w-5 h-5 rounded-full bg-[#dcfce7] flex items-center justify-center text-[#16a34a] shrink-0">
                     <Headphones className="w-3 h-3 text-[#16a34a]" />
                   </div>
-                  <span>Real-Time Live OPD Queue Tracking &amp; 24×7 Support</span>
+                  <span>Real-Time Live OPD Queue Tracking &amp; Patient Support</span>
                 </div>
               </div>
             </div>

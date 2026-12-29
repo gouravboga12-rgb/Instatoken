@@ -259,8 +259,11 @@ export const TokenConfirmation: React.FC = () => {
   const hospitalObj = hospitals.find(h => h.id === appointment?.hospitalId);
   const hospitalPhone = hospitalObj?.phone || (hospitalObj as any)?.emergencyNumber || (hospitalObj as any)?.emergencyContact || '6302970625';
   const hospitalAddress = hospitalObj?.address || appointment?.address || hospitalObj?.city || 'Hospital OPD Facility';
+  const hasHospCoords = Boolean(hospitalObj?.lat && hospitalObj?.lng && Number(hospitalObj.lat) !== 0 && Number(hospitalObj.lng) !== 0);
   const mapSearchQuery = encodeURIComponent(`${appointment?.hospitalName || hospitalObj?.name || 'Hospital'} ${hospitalAddress}`);
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${mapSearchQuery}`;
+  const mapsUrl = hasHospCoords
+    ? `https://www.google.com/maps/dir/?api=1&destination=${hospitalObj!.lat},${hospitalObj!.lng}`
+    : `https://www.google.com/maps/search/?api=1&query=${mapSearchQuery}`;
 
   const fee = Number(appointment.fee) || 250;
   const totalPaid = Number(appointment.totalFee || 0);

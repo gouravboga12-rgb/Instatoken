@@ -50,7 +50,7 @@ export const Home: React.FC<HomeProps> = ({
   const dismissPostLoginPrompt = () => {
     try {
       sessionStorage.removeItem('insta_post_login_location_prompt');
-    } catch {}
+    } catch { }
     setShowPostLoginLocationModal(false);
   };
   const [notified, setNotified] = useState<boolean>(() => {
@@ -353,7 +353,7 @@ export const Home: React.FC<HomeProps> = ({
     try {
       const key = `insta_waitlist_${(currentLocation || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30)}`;
       setNotified(localStorage.getItem(key) === '1');
-    } catch {}
+    } catch { }
   }, [currentLocation]);
 
   const handleNotifyMe = async () => {
@@ -371,12 +371,12 @@ export const Home: React.FC<HomeProps> = ({
           city: cityLabel,
           location: currentLocation
         })
-      }).catch(() => {});
+      }).catch(() => { });
 
       try {
         const key = `insta_waitlist_${(currentLocation || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30)}`;
         localStorage.setItem(key, '1');
-      } catch {}
+      } catch { }
 
       setNotified(true);
       addNotification(
@@ -486,200 +486,200 @@ export const Home: React.FC<HomeProps> = ({
   const locationSelectModal = (
     <>
       {showLocationSelect ? (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-slate-100">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-slate-100">
 
-        {/* Modal Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <MapPin size={17} />
-            </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-black text-slate-900">Select Your Location</h3>
-              <p className="text-[10px] text-slate-400 font-semibold">Browse nearby hospitals & OPD token slots</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setShowLocationSelect(false);
-              setLocationSearchQuery('');
-            }}
-            className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer border-none bg-transparent"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Modal Body */}
-        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
-          {/* Search Input Box */}
-          <div className="relative">
-            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            <input
-              type="text"
-              value={locationSearchQuery}
-              onChange={e => setLocationSearchQuery(e.target.value)}
-              placeholder="Search city, district, town, or pin code..."
-              autoFocus
-              className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-bold outline-none transition-all placeholder:text-slate-400"
-            />
-            {locationSearchQuery && (
+            {/* Modal Header */}
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                  <MapPin size={17} />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-black text-slate-900">Select Your Location</h3>
+                  <p className="text-[10px] text-slate-400 font-semibold">Browse nearby hospitals & OPD token slots</p>
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => setLocationSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer border-none bg-transparent"
+                onClick={() => {
+                  setShowLocationSelect(false);
+                  setLocationSearchQuery('');
+                }}
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer border-none bg-transparent"
               >
-                <X size={14} />
+                <X size={18} />
               </button>
-            )}
-          </div>
-
-          {/* GPS Location Button */}
-          <button
-            type="button"
-            onClick={async () => {
-              setLocating(true);
-              try {
-                await detectAndSetLocation();
-              } finally {
-                setLocating(false);
-                setShowLocationSelect(false);
-                setLocationSearchQuery('');
-              }
-            }}
-            disabled={locating}
-            className="w-full p-3 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border border-blue-200/80 text-blue-700 flex items-center justify-between cursor-pointer transition-all disabled:opacity-60 text-left"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-                {locating ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
-              </div>
-              <div>
-                <p className="text-xs font-extrabold text-blue-900 leading-tight">
-                  {locating ? 'Detecting exact GPS location...' : 'Use Current Device Location'}
-                </p>
-                <p className="text-[10px] text-blue-600/80 font-semibold">Enable GPS for exact distance to OPD clinics</p>
-              </div>
             </div>
-            <span className="text-xs font-black text-blue-600">GPS →</span>
-          </button>
 
-          {/* Structured Detected Address Breakdown (Zomato / Rapido style) */}
-          {userGeoHierarchy && (
-            userGeoHierarchy.houseNumber ||
-            userGeoHierarchy.street ||
-            userGeoHierarchy.area ||
-            userGeoHierarchy.nearbyArea ||
-            userGeoHierarchy.city ||
-            userGeoHierarchy.mandal ||
-            userGeoHierarchy.district ||
-            userGeoHierarchy.state ||
-            userGeoHierarchy.pinCode
-          ) && (
-            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Detected Address Details</p>
-                {userGeoHierarchy.pinCode && (
-                  <span className="text-[10px] font-black text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full">
-                    PIN {userGeoHierarchy.pinCode}
-                  </span>
+            {/* Modal Body */}
+            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+              {/* Search Input Box */}
+              <div className="relative">
+                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <input
+                  type="text"
+                  value={locationSearchQuery}
+                  onChange={e => setLocationSearchQuery(e.target.value)}
+                  placeholder="Search city, district, town, or pin code..."
+                  autoFocus
+                  className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-bold outline-none transition-all placeholder:text-slate-400"
+                />
+                {locationSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setLocationSearchQuery('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer border-none bg-transparent"
+                  >
+                    <X size={14} />
+                  </button>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
-                {userGeoHierarchy.houseNumber && (
-                  <div><span className="text-slate-400 font-semibold">House No:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.houseNumber}</span></div>
-                )}
-                {userGeoHierarchy.street && (
-                  <div><span className="text-slate-400 font-semibold">Street:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.street}</span></div>
-                )}
-                {userGeoHierarchy.area && (
-                  <div><span className="text-slate-400 font-semibold">Area:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.area}</span></div>
-                )}
-                {userGeoHierarchy.nearbyArea && (
-                  <div><span className="text-slate-400 font-semibold">Nearby:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.nearbyArea}</span></div>
-                )}
-                {userGeoHierarchy.city && (
-                  <div><span className="text-slate-400 font-semibold">City / Village:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.city}</span></div>
-                )}
-                {userGeoHierarchy.mandal && (
-                  <div><span className="text-slate-400 font-semibold">Mandal:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.mandal}</span></div>
-                )}
-                {userGeoHierarchy.district && (
-                  <div><span className="text-slate-400 font-semibold">District:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.district}</span></div>
-                )}
-                {userGeoHierarchy.state && (
-                  <div><span className="text-slate-400 font-semibold">State:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.state}</span></div>
-                )}
-              </div>
-            </div>
-          )}
 
-          {/* Dynamic Suggestions or Popular Cities */}
-          {locationSearchQuery.trim() ? (
-            <div className="space-y-1.5">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Search Results</p>
-              <div className="max-h-60 overflow-y-auto space-y-1">
-                {filteredLocationSuggestions.map((item, idx) => {
-                  const isSel = currentLocation.toLowerCase().includes(item.city.toLowerCase());
-                  return (
-                    <button
-                      type="button"
-                      key={idx}
-                      onClick={() => {
-                        setCurrentLocation(item.label);
-                        setShowLocationSelect(false);
-                        setLocationSearchQuery('');
-                      }}
-                      className={`w-full text-left p-2.5 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer border transition-colors ${isSel
-                        ? 'bg-blue-50 border-blue-200 text-blue-700'
-                        : 'bg-white hover:bg-slate-50 border-slate-100 text-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <MapPin size={13} className="text-blue-600 shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </div>
-                      {isSel && (
-                        <span className="text-[10px] font-black text-blue-600 bg-blue-100/60 px-2 py-0.5 rounded-full shrink-0">Selected</span>
+              {/* GPS Location Button */}
+              <button
+                type="button"
+                onClick={async () => {
+                  setLocating(true);
+                  try {
+                    await detectAndSetLocation();
+                  } finally {
+                    setLocating(false);
+                    setShowLocationSelect(false);
+                    setLocationSearchQuery('');
+                  }
+                }}
+                disabled={locating}
+                className="w-full p-3 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border border-blue-200/80 text-blue-700 flex items-center justify-between cursor-pointer transition-all disabled:opacity-60 text-left"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    {locating ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
+                  </div>
+                  <div>
+                    <p className="text-xs font-extrabold text-blue-900 leading-tight">
+                      {locating ? 'Detecting exact GPS location...' : 'Use Current Device Location'}
+                    </p>
+                    <p className="text-[10px] text-blue-600/80 font-semibold">Enable GPS for exact distance to OPD clinics</p>
+                  </div>
+                </div>
+                <span className="text-xs font-black text-blue-600">GPS →</span>
+              </button>
+
+              {/* Structured Detected Address Breakdown (Zomato / Rapido style) */}
+              {userGeoHierarchy && (
+                userGeoHierarchy.houseNumber ||
+                userGeoHierarchy.street ||
+                userGeoHierarchy.area ||
+                userGeoHierarchy.nearbyArea ||
+                userGeoHierarchy.city ||
+                userGeoHierarchy.mandal ||
+                userGeoHierarchy.district ||
+                userGeoHierarchy.state ||
+                userGeoHierarchy.pinCode
+              ) && (
+                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Detected Address Details</p>
+                      {userGeoHierarchy.pinCode && (
+                        <span className="text-[10px] font-black text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full">
+                          PIN {userGeoHierarchy.pinCode}
+                        </span>
                       )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Popular Cities & Districts</p>
-              <div className="grid grid-cols-2 gap-2">
-                {POPULAR_CITIES.map(cityItem => {
-                  const isSelected = currentLocation.toLowerCase().includes(cityItem.city.toLowerCase());
-                  return (
-                    <button
-                      type="button"
-                      key={cityItem.name}
-                      onClick={() => {
-                        setCurrentLocation(cityItem.name);
-                        setShowLocationSelect(false);
-                      }}
-                      className={`text-left p-2.5 rounded-xl text-xs font-bold cursor-pointer transition-all border flex items-center justify-between ${isSelected
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200/60'
-                      }`}
-                    >
-                      <span className="truncate">{cityItem.name}</span>
-                      {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0 ml-1" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                      {userGeoHierarchy.houseNumber && (
+                        <div><span className="text-slate-400 font-semibold">House No:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.houseNumber}</span></div>
+                      )}
+                      {userGeoHierarchy.street && (
+                        <div><span className="text-slate-400 font-semibold">Street:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.street}</span></div>
+                      )}
+                      {userGeoHierarchy.area && (
+                        <div><span className="text-slate-400 font-semibold">Area:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.area}</span></div>
+                      )}
+                      {userGeoHierarchy.nearbyArea && (
+                        <div><span className="text-slate-400 font-semibold">Nearby:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.nearbyArea}</span></div>
+                      )}
+                      {userGeoHierarchy.city && (
+                        <div><span className="text-slate-400 font-semibold">City / Village:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.city}</span></div>
+                      )}
+                      {userGeoHierarchy.mandal && (
+                        <div><span className="text-slate-400 font-semibold">Mandal:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.mandal}</span></div>
+                      )}
+                      {userGeoHierarchy.district && (
+                        <div><span className="text-slate-400 font-semibold">District:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.district}</span></div>
+                      )}
+                      {userGeoHierarchy.state && (
+                        <div><span className="text-slate-400 font-semibold">State:</span> <span className="font-bold text-slate-800">{userGeoHierarchy.state}</span></div>
+                      )}
+                    </div>
+                  </div>
+                )}
 
+              {/* Dynamic Suggestions or Popular Cities */}
+              {locationSearchQuery.trim() ? (
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Search Results</p>
+                  <div className="max-h-60 overflow-y-auto space-y-1">
+                    {filteredLocationSuggestions.map((item, idx) => {
+                      const isSel = currentLocation.toLowerCase().includes(item.city.toLowerCase());
+                      return (
+                        <button
+                          type="button"
+                          key={idx}
+                          onClick={() => {
+                            setCurrentLocation(item.label);
+                            setShowLocationSelect(false);
+                            setLocationSearchQuery('');
+                          }}
+                          className={`w-full text-left p-2.5 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer border transition-colors ${isSel
+                            ? 'bg-blue-50 border-blue-200 text-blue-700'
+                            : 'bg-white hover:bg-slate-50 border-slate-100 text-slate-700'
+                            }`}
+                        >
+                          <div className="flex items-center gap-2 truncate">
+                            <MapPin size={13} className="text-blue-600 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </div>
+                          {isSel && (
+                            <span className="text-[10px] font-black text-blue-600 bg-blue-100/60 px-2 py-0.5 rounded-full shrink-0">Selected</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Popular Cities & Districts</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {POPULAR_CITIES.map(cityItem => {
+                      const isSelected = currentLocation.toLowerCase().includes(cityItem.city.toLowerCase());
+                      return (
+                        <button
+                          type="button"
+                          key={cityItem.name}
+                          onClick={() => {
+                            setCurrentLocation(cityItem.name);
+                            setShowLocationSelect(false);
+                          }}
+                          className={`text-left p-2.5 rounded-xl text-xs font-bold cursor-pointer transition-all border flex items-center justify-between ${isSelected
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                            : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200/60'
+                            }`}
+                        >
+                          <span className="truncate">{cityItem.name}</span>
+                          {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0 ml-1" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
       ) : null}
       {postLoginLocationPromptModal}
     </>
@@ -1102,10 +1102,10 @@ export const Home: React.FC<HomeProps> = ({
 
               {/* Gradient Overlay: crisp poster view when overlay text is hidden */}
               <div className={`absolute inset-0 z-10 ${currentBanner.showOverlayText
-                  ? (isUploadedFlyer
-                      ? 'bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-black/20'
-                      : 'bg-gradient-to-r from-slate-950/90 via-slate-950/70 to-transparent md:bg-gradient-to-t md:from-slate-950/90 md:via-transparent')
-                  : 'bg-gradient-to-t from-slate-950/35 via-transparent to-transparent'
+                ? (isUploadedFlyer
+                  ? 'bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-black/20'
+                  : 'bg-gradient-to-r from-slate-950/90 via-slate-950/70 to-transparent md:bg-gradient-to-t md:from-slate-950/90 md:via-transparent')
+                : 'bg-gradient-to-t from-slate-950/35 via-transparent to-transparent'
                 }`} />
 
               {/* Left Arrow Navigation Button */}
@@ -1271,24 +1271,24 @@ export const Home: React.FC<HomeProps> = ({
           <div className="flex gap-2.5 overflow-x-auto no-scrollbar py-1">
             {(hospitalCategories && hospitalCategories.length > 0
               ? hospitalCategories
-                  .filter(c => c.active !== false)
-                  .map(c => ({ id: `cat-${c.value}`, name: c.label, icon: c.icon || '🏥' }))
+                .filter(c => c.active !== false)
+                .map(c => ({ id: `cat-${c.value}`, name: c.label, icon: c.icon || '🏥' }))
               : [
-                  { id: "dept-multi", name: "Multi Speciality", icon: "🏥" },
-                  { id: "dept-cardio", name: "Cardiology", icon: "❤️" },
-                  { id: "dept-neuro", name: "Neurology", icon: "🧠" },
-                  { id: "dept-ortho", name: "Orthopedics", icon: "🦴" },
-                  { id: "dept-pedia", name: "Pediatrics", icon: "👶" },
-                  { id: "dept-gynaec", name: "Gynecology", icon: "🌸" },
-                  { id: "dept-general", name: "General Medicine", icon: "🩺" },
-                  { id: "dept-eye", name: "Ophthalmology", icon: "👁️" },
-                  { id: "dept-dental", name: "Dental", icon: "🦷" },
-                  { id: "dept-derm", name: "Dermatology & Skin Clinic", icon: "✨" },
-                  { id: "dept-ent", name: "ENT Hospital", icon: "👂" },
-                  { id: "dept-gastro", name: "Gastroenterology", icon: "🩺" },
-                  { id: "dept-uro", name: "Urology & Nephrology", icon: "💧" },
-                  { id: "dept-ayush", name: "Ayurveda / Homeopathy (AYUSH)", icon: "🌿" }
-                ]
+                { id: "dept-multi", name: "Multi Speciality", icon: "🏥" },
+                { id: "dept-cardio", name: "Cardiology", icon: "❤️" },
+                { id: "dept-neuro", name: "Neurology", icon: "🧠" },
+                { id: "dept-ortho", name: "Orthopedics", icon: "🦴" },
+                { id: "dept-pedia", name: "Pediatrics", icon: "👶" },
+                { id: "dept-gynaec", name: "Gynecology", icon: "🌸" },
+                { id: "dept-general", name: "General Medicine", icon: "🩺" },
+                { id: "dept-eye", name: "Ophthalmology", icon: "👁️" },
+                { id: "dept-dental", name: "Dental", icon: "🦷" },
+                { id: "dept-derm", name: "Dermatology & Skin Clinic", icon: "✨" },
+                { id: "dept-ent", name: "ENT Hospital", icon: "👂" },
+                { id: "dept-gastro", name: "Gastroenterology", icon: "🩺" },
+                { id: "dept-uro", name: "Urology & Nephrology", icon: "💧" },
+                { id: "dept-ayush", name: "Ayurveda / Homeopathy (AYUSH)", icon: "🌿" }
+              ]
             ).map((spec) => (
               <button
                 key={spec.id}
@@ -1348,8 +1348,8 @@ export const Home: React.FC<HomeProps> = ({
               </div>
             </Card>
           ) : (
-          <div className="space-y-4">
-            {nearbyHospitals.slice(0, 3).map((hosp) => {
+            <div className="space-y-4">
+              {nearbyHospitals.slice(0, 3).map((hosp) => {
                 return (
                   <Card
                     key={hosp.id}
@@ -1443,7 +1443,7 @@ export const Home: React.FC<HomeProps> = ({
                   </Card>
                 );
               })}
-          </div>
+            </div>
           )}
         </div>
 
@@ -1538,8 +1538,8 @@ export const Home: React.FC<HomeProps> = ({
                         navigate(item.path);
                       }}
                       className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer text-left border-none ${isActive
-                          ? 'bg-blue-50 text-blue-600 font-black shadow-2xs'
-                          : 'text-slate-700 hover:bg-slate-50'
+                        ? 'bg-blue-50 text-blue-600 font-black shadow-2xs'
+                        : 'text-slate-700 hover:bg-slate-50'
                         }`}
                     >
                       {item.icon}
@@ -1563,7 +1563,7 @@ export const Home: React.FC<HomeProps> = ({
                 <LogOut size={15} />
                 <span>Account Login / Sign Up</span>
               </button>
-              <p className="text-[9px] text-slate-400 font-semibold text-center">InstaToken OPD App v2.4 • 24/7 Support</p>
+              <p className="text-[9px] text-slate-400 font-semibold text-center">InstaToken OPD App v2.4 • Patient Support</p>
             </div>
 
           </div>

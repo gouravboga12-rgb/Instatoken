@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
-  Phone, Mail, ShieldCheck, 
+  Mail, ShieldCheck, 
   CheckCircle2, FileText, Lock, RefreshCw, Headphones
 } from 'lucide-react';
 
@@ -108,21 +108,17 @@ export const Footer: React.FC = () => {
 
         {/* Contact & Helpline Column */}
         <div className="md:col-span-3 space-y-3">
-          <h4 className="text-xs font-black text-white uppercase tracking-wider">24/7 Patient Support</h4>
+          <h4 className="text-xs font-black text-white uppercase tracking-wider">Patient Support</h4>
           
           <div className="bg-slate-800/60 border border-slate-700 rounded-2xl p-4 space-y-2.5">
-            <div className="flex items-center gap-2.5 text-xs text-slate-200 font-extrabold">
-              <Phone size={16} className="text-emerald-400 shrink-0" />
-              <a href="tel:+918046688888" className="hover:underline">+91 80 4668 8888</a>
-            </div>
-            <div className="flex items-center gap-2.5 text-xs text-slate-400 font-semibold">
+            <div className="flex items-center gap-2.5 text-xs text-slate-200 font-semibold">
               <Mail size={16} className="text-blue-400 shrink-0" />
               <a href="mailto:token.in1999@gmail.com" className="hover:underline">token.in1999@gmail.com</a>
             </div>
           </div>
 
           <p className="text-[11px] text-slate-500 leading-snug">
-            Need hospital assistance or help booking your OPD token pass? Our desk is active 24×7.
+            Need hospital assistance or help booking your OPD token pass? Reach out to us via email.
           </p>
         </div>
 

@@ -330,27 +330,31 @@ export const BookToken: React.FC = () => {
     }
   }, [selectedDate, sessionOptions, selectedSession]);
   
-  // Patient details form
-  const [name, setName] = useState(user?.name || '');
+  // Patient details form (kept empty by default so user can type manually; fills only on explicit click)
+  const [name, setName] = useState('');
   const [age, setAge] = useState<string>('');
   const [ageUnit, setAgeUnit] = useState<'Years' | 'Months' | 'Days'>('Years');
   const [gender, setGender] = useState<string>('Male');
-  const [phone, setPhone] = useState(() => (user?.phone || '').replace(/\D/g, '').slice(-10));
-  const [place, setPlace] = useState(user?.address || user?.location || currentLocation || '');
+  const [phone, setPhone] = useState('');
+  const [place, setPlace] = useState('');
   const [isExisting, setIsExisting] = useState(false);
   const [showRmpFields, setShowRmpFields] = useState(false);
   const [rmpName, setRmpName] = useState('');
   const [rmpPhone, setRmpPhone] = useState('');
   const [rmpPlace, setRmpPlace] = useState('');
 
-  // Auto-sync form if user logs in or profile changes
-  useEffect(() => {
-    if (user) {
-      if (!name && user.name) setName(user.name);
-      if (!phone && user.phone) setPhone((user.phone || '').replace(/\D/g, '').slice(-10));
-      if (!place && (user.address || user.location)) setPlace(user.address || user.location || '');
-    }
-  }, [user]);
+  const handleAutoFillProfile = () => {
+    if (user?.name) setName(user.name);
+    if (user?.phone) setPhone((user.phone || '').replace(/\D/g, '').slice(-10));
+    const savedPlace = user?.address || user?.location || currentLocation || '';
+    if (savedPlace) setPlace(savedPlace);
+    setFieldErrors(prev => ({
+      ...prev,
+      ...(user?.name ? { name: false } : {}),
+      ...(user?.phone ? { phone: false } : {}),
+      ...(savedPlace ? { place: false } : {})
+    }));
+  };
   
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ name?: boolean; phone?: boolean; age?: boolean; place?: boolean }>({});
@@ -1181,10 +1185,21 @@ export const BookToken: React.FC = () => {
 
           {/* Patient Details Section matching Image 48 */}
           <div ref={patientDetailsRef} className="scroll-mt-16">
-            <h4 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5 mb-1.5">
-              <User size={14} className="text-blue-600" />
-              <span>Patient Details</span>
-            </h4>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <h4 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                <User size={14} className="text-blue-600" />
+                <span>Patient Details</span>
+              </h4>
+              {user && (
+                <button
+                  type="button"
+                  onClick={handleAutoFillProfile}
+                  className="text-[10px] font-extrabold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                >
+                  Auto-Fill My Details
+                </button>
+              )}
+            </div>
 
             <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs space-y-2.5">
               {/* Full Name */}

@@ -23,7 +23,7 @@ export const ContactUs: React.FC = () => {
             </div>
             <div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Contact Us</h1>
-              <p className="text-xs text-blue-100 mt-1">We're here to assist you 24×7 • InstaToken Support</p>
+              <p className="text-xs text-blue-100 mt-1">We're here to assist you • InstaToken Support</p>
             </div>
           </div>
         </div>
@@ -80,7 +80,7 @@ export const ContactUs: React.FC = () => {
               </div>
               <h3 className="text-sm font-bold text-slate-900">Operating Hours</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                <strong>Digital OPD Queue Service:</strong> 24×7 Available Online<br />
+                <strong>Digital OPD Queue Service:</strong> Online OPD Token Booking<br />
                 <strong>Customer Support Desk:</strong> Mon – Sat, 9:00 AM – 8:00 PM IST<br />
                 <strong>Hospital Emergency:</strong> Direct Hospital OPD Helpdesk
               </p>

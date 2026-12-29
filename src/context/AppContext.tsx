@@ -913,6 +913,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     refreshHospitalCategories();
+    // Silently refresh live GPS coordinates on startup if permission is already granted & user hasn't manually locked another city
+    try {
+      const isManualLock = localStorage.getItem('insta_manual_location_lock') === '1';
+      if (!isManualLock && typeof navigator !== 'undefined' && navigator.geolocation && navigator.permissions?.query) {
+        navigator.permissions.query({ name: 'geolocation' as PermissionName }).then(res => {
+          if (res.state === 'granted') {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                setUserCoords(coords);
+                localStorage.setItem('insta_user_coords', JSON.stringify(coords));
+              },
+              () => {},
+              { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+            );
+          }
+        }).catch(() => {});
+      }
+    } catch {}
   }, []);
   const userGeoHierarchyRef = useRef<GeoLocationDetails | null>(userGeoHierarchy);
   useEffect(() => {
@@ -965,6 +984,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setCurrentLocation = (loc: string) => {
     setCurrentLocationState(loc);
     localStorage.setItem('insta_location', loc);
+    try { localStorage.setItem('insta_manual_location_lock', '1'); } catch {}
 
     const parsed = parseLocationToHierarchy(loc);
     setUserGeoHierarchy(parsed);
@@ -3602,6 +3622,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const coords = { lat: latitude, lng: longitude };
     setUserCoords(coords);
     localStorage.setItem('insta_user_coords', JSON.stringify(coords));
+    try { localStorage.removeItem('insta_manual_location_lock'); } catch {}
 
     // Single reverse geocode call (prevents Nominatim duplicate-request throttling)
     const details = await reverseGeocodeAddressDetails(latitude, longitude);

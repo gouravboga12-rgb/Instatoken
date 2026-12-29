@@ -979,6 +979,22 @@ export const HospitalSettings: React.FC = () => {
                         <label className="text-[11px] font-extrabold text-slate-600 block mb-1">Longitude</label>
                         <input type="text" value={form.lng} onChange={e => setForm({ ...form, lng: e.target.value })} className={inputCls} />
                       </div>
+                      <div className="col-span-2">
+                        <label className="text-[11px] font-extrabold text-slate-600 block mb-1">Paste Google Maps Link (auto-extracts exact Lat / Lng)</label>
+                        <input
+                          type="url"
+                          placeholder="https://www.google.com/maps/@15.6279,77.2750,17z or ?q=15.6279,77.2750"
+                          onChange={e => {
+                            const val = e.target.value.trim();
+                            const m = val.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || val.match(/[?&](?:q|ll|destination)=(-?\d+\.\d+),(-?\d+\.\d+)/);
+                            if (m) {
+                              setForm(prev => ({ ...prev, lat: m[1], lng: m[2] }));
+                              setGeocodeNotice(`✓ Extracted exact coordinates: Lat ${m[1]}, Lng ${m[2]}`);
+                            }
+                          }}
+                          className={inputCls}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
