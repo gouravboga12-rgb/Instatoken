@@ -940,7 +940,7 @@ export const BookToken: React.FC = () => {
 
         <div className="flex items-center gap-1 text-blue-600 bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-full text-[9.5px] font-extrabold shrink-0">
           <ShieldCheck size={13} />
-          <span>{liveTokenMode === 'method2' ? 'Manual Token Desk' : '100% Guaranteed Spot'}</span>
+          <span>{liveTokenMode === 'method2' ? 'Manual Token Desk' : 'Confirmed OPD Token'}</span>
         </div>
       </div>
 
@@ -1507,20 +1507,20 @@ export const BookToken: React.FC = () => {
           <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/60 text-center">
             <div className="flex flex-col items-center">
               <ShieldCheck size={16} className="text-blue-600 mb-0.5" />
-              <span className="text-[9.5px] font-extrabold text-slate-800">100% Secure</span>
-              <span className="text-[8px] text-slate-400 font-medium">Your data is safe</span>
+              <span className="text-[9.5px] font-extrabold text-slate-800">Encrypted & Secure</span>
+              <span className="text-[8px] text-slate-400 font-medium">Your data is protected</span>
             </div>
 
             <div className="flex flex-col items-center border-x border-slate-200">
               <Zap size={16} className="text-blue-600 mb-0.5" />
-              <span className="text-[9.5px] font-extrabold text-slate-800">Ultra Fast</span>
-              <span className="text-[8px] text-slate-400 font-medium">Book in 30 seconds</span>
+              <span className="text-[9.5px] font-extrabold text-slate-800">Quick Booking</span>
+              <span className="text-[8px] text-slate-400 font-medium">Simple OPD flow</span>
             </div>
 
             <div className="flex flex-col items-center">
               <Users size={16} className="text-blue-600 mb-0.5" />
-              <span className="text-[9.5px] font-extrabold text-slate-800">Trusted by 1M+</span>
-              <span className="text-[8px] text-slate-400 font-medium">Happy patients</span>
+              <span className="text-[9.5px] font-extrabold text-slate-800">Live Queue</span>
+              <span className="text-[8px] text-slate-400 font-medium">Real-time token status</span>
             </div>
           </div>
 

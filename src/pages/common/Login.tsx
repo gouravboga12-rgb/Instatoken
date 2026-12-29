@@ -1334,13 +1334,13 @@ export const Login: React.FC<LoginProps> = ({ onSuccess }) => {
                 <div className="w-7 h-7 rounded-full bg-blue-50 flex items-center justify-center text-[#0c56db] mb-1.5">
                   <Users className="w-4 h-4 fill-[#0c56db] text-[#0c56db]" />
                 </div>
-                <span className="text-[10px] font-bold text-[#0b1846] leading-tight">Trusted by<br />Thousands</span>
+                <span className="text-[10px] font-bold text-[#0b1846] leading-tight">Live Queue<br />Updates</span>
               </div>
               <div className="flex flex-col items-center text-center px-1">
                 <div className="w-7 h-7 rounded-full bg-blue-50 flex items-center justify-center text-[#0c56db] mb-1.5">
                   <Lock className="w-4 h-4 fill-[#0c56db] text-white" />
                 </div>
-                <span className="text-[10px] font-bold text-[#0b1846] leading-tight">HIPAA-Grade<br />Data Security</span>
+                <span className="text-[10px] font-bold text-[#0b1846] leading-tight">Encrypted<br />Data Security</span>
               </div>
             </div>
           </div>

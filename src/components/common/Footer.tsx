@@ -21,13 +21,13 @@ export const Footer: React.FC = () => {
           </div>
 
           <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
-            InstaToken is India's leading digital OPD token management platform. We connect patients directly with verified hospitals and doctors, enabling queue tracking in real-time from anywhere.
+            InstaToken is a digital OPD token management platform. We connect patients directly with verified hospitals and doctors, enabling queue tracking in real-time from anywhere.
           </p>
 
           <div className="flex flex-wrap items-center gap-2.5 pt-2">
             <div className="flex items-center gap-1.5 bg-slate-800/80 border border-slate-700 text-slate-300 text-[11px] font-bold px-3 py-1.5 rounded-xl">
               <ShieldCheck size={14} className="text-emerald-400" />
-              <span>ISO 27001 Certified</span>
+              <span>Encrypted Connections</span>
             </div>
             <div className="flex items-center gap-1.5 bg-slate-800/80 border border-slate-700 text-slate-300 text-[11px] font-bold px-3 py-1.5 rounded-xl">
               <CheckCircle2 size={14} className="text-blue-400" />
