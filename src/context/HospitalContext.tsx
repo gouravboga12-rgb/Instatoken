@@ -1042,7 +1042,9 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const socketBackendUrl =
       window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
         ? 'http://localhost:5000'
-        : (window.location.origin || 'https://instatoken.in');
+        : window.location.hostname.endsWith('vercel.app')
+          ? 'https://instatoken.in'
+          : (window.location.origin || 'https://instatoken.in');
 
     let socket: Socket | null = null;
     try {
@@ -1262,12 +1264,18 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       console.warn('Socket.io connection initialization error:', err);
     }
 
-    // 7. Pure Socket.io real-time sync: refresh once only when returning to the app / tab focus
+    // 7. Real-time Socket.io + resilient 10s fallback sync so online bookings never miss the dashboard
     const handleVisibilityOrFocus = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         refreshHospitalData();
       }
     };
+
+    const syncInterval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        refreshHospitalData();
+      }
+    }, 10000);
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityOrFocus);
@@ -1277,6 +1285,7 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     return () => {
+      clearInterval(syncInterval);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       }
