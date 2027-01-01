@@ -717,7 +717,7 @@ async function resolveDoctorSessionEndTime(hospitalId, doctorId, sessionName, st
   let doctor = null;
   if (isDbConnected && hospitalId && doctorId) {
     try {
-      const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1 OR doctor_id = $1`, [doctorId]);
+      const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1`, [doctorId]);
       if (docDb.rows?.length > 0) {
         doctor = typeof docDb.rows[0].data === 'string' ? JSON.parse(docDb.rows[0].data) : docDb.rows[0].data;
       }
@@ -2799,7 +2799,7 @@ app.get('/api/hospitals/:id/doctors/:doctorId/session-capacity', async (req, res
           doctor = (hData?.doctors || []).find(d => d.id === doctorId);
         }
         if (!doctor) {
-          const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1 OR doctor_id = $1`, [doctorId]);
+          const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1`, [doctorId]);
           if (docDb.rows && docDb.rows.length > 0) {
             doctor = typeof docDb.rows[0].data === 'string' ? JSON.parse(docDb.rows[0].data) : docDb.rows[0].data;
           }
@@ -4396,7 +4396,7 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
   let docObj = null;
   if (isDbConnected && tokenData.doctorId) {
     try {
-      const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1 OR doctor_id = $1`, [tokenData.doctorId]);
+      const docDb = await query(`SELECT data FROM hospital_doctors WHERE id = $1`, [tokenData.doctorId]);
       if (docDb.rows?.length > 0) {
         docObj = typeof docDb.rows[0].data === 'string' ? JSON.parse(docDb.rows[0].data) : docDb.rows[0].data;
       }
