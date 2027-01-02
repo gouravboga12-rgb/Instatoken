@@ -4439,29 +4439,29 @@ app.post('/api/hospitals/:hospitalId/tokens', requireHospitalAuth, async (req, r
     hospitalId
   };
 
-  // Serialize sequential token allocation per (doctor, date, session)
+  // Serialize sequential token allocation per (hospital, doctor, date) across all sessions so online & walk-in never duplicate
   const docId = newToken.doctorId || '';
   const apptDate = targetDate;
   const apptSession = targetSession;
-  await withSessionLock(`${docId}_${apptDate}_${apptSession}`, async () => {
+  await withSessionLock(`${hospitalId}_${docId}_${apptDate}`, async () => {
     let assignedTokenNumber = Number(newToken.tokenNo || newToken.tokenNumber || 0);
 
     const existingDocTokens = (store.tokens || []).filter(t =>
+      (t.hospitalId || hospitalId) === hospitalId &&
       t.doctorId === docId &&
       (t.bookingDate === apptDate || t.date === apptDate) &&
-      (t.session || 'morning').toLowerCase() === apptSession &&
       t.status !== 'cancelled' &&
       t.id !== newToken.id
     );
-    // Always compute authoritative next token number from existing tokens (isolated by hospital + doctor + date + session)
+    // Always compute authoritative next daily token number across all sessions for this hospital + doctor + date
     const maxExisting = existingDocTokens.reduce((max, t) => Math.max(max, Number(t.tokenNo || t.tokenNumber || 0)), 0);
     assignedTokenNumber = maxExisting + 1;
 
     if (isDbConnected) {
       try {
         const maxDbRes = await query(
-          `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE hospital_id = $5 AND doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
-          [docId, apptDate, apptSession, newToken.id, hospitalId]
+          `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE hospital_id = $4 AND doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND status != 'cancelled' AND id != $3`,
+          [docId, apptDate, newToken.id, hospitalId]
         );
         if (maxDbRes.rows && maxDbRes.rows.length > 0 && Number(maxDbRes.rows[0].max_tok) >= assignedTokenNumber) {
           assignedTokenNumber = Number(maxDbRes.rows[0].max_tok) + 1;
@@ -6188,7 +6188,7 @@ app.post('/api/appointments', async (req, res) => {
 
   let capacityError = null;
   let tokenRecord = null;
-  await withSessionLock(`${appt.doctorId || ''}_${apptDate}_${apptSession}`, async () => {
+  await withSessionLock(`${appt.hospitalId || ''}_${appt.doctorId || ''}_${apptDate}`, async () => {
   // Enforce Online Session Hard-Cap
   const isOnline = appt.type !== 'offline' && (appt.type === 'online' || isFullOnlineBooking);
   if (isOnline && isDbConnected) {
@@ -6233,12 +6233,11 @@ app.post('/api/appointments', async (req, res) => {
 
   let assignedTokenNumber = existingTokenInStore?.tokenNo ?? existingTokenInStore?.tokenNumber ?? null;
   if (!isMethod2 && !existingTokenInStore) {
-    // Method 1: Always compute authoritative next token number for this hospital + doctor + date + session
+    // Method 1: Always compute authoritative next daily token number for this hospital + doctor + date (continuous across sessions & online/walk-in)
     const existingDocTokens = (store.tokens || []).filter(t =>
       t.hospitalId === appt.hospitalId &&
       t.doctorId === appt.doctorId &&
       (t.bookingDate === apptDate || t.date === apptDate) &&
-      (t.session || 'morning').toLowerCase() === resolvedApptSession &&
       t.status !== 'cancelled' &&
       t.id !== appt.id
     );
@@ -6248,8 +6247,8 @@ app.post('/api/appointments', async (req, res) => {
     if (isDbConnected) {
       try {
         const maxDbRes = await query(
-          `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE hospital_id = $5 AND doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND LOWER(session) = $3 AND status != 'cancelled' AND id != $4`,
-          [appt.doctorId, apptDate, resolvedApptSession, appt.id, appt.hospitalId]
+          `SELECT COALESCE(MAX(NULLIF(regexp_replace(token_number, '\\D', '', 'g'), '')::integer), 0) as max_tok FROM tokens WHERE hospital_id = $4 AND doctor_id = $1 AND (token_date::text = $2 OR data->>'bookingDate' = $2) AND status != 'cancelled' AND id != $3`,
+          [appt.doctorId, apptDate, appt.id, appt.hospitalId]
         );
         if (maxDbRes.rows && maxDbRes.rows.length > 0 && Number(maxDbRes.rows[0].max_tok) >= assignedTokenNumber) {
           assignedTokenNumber = Number(maxDbRes.rows[0].max_tok) + 1;
@@ -8355,17 +8354,11 @@ const CITY_COORDS_MAP = {
 };
 
 async function resolveHospitalCoords(city, address, state) {
-  const combined = `${address || ''} ${city || ''} ${state || ''}`.toLowerCase();
-  for (const [key, coords] of Object.entries(CITY_COORDS_MAP)) {
-    if (combined.includes(key)) {
-      return { lat: coords.lat, lng: coords.lng, state: state || coords.state };
-    }
-  }
   const q = [address, city, state, 'India'].filter(Boolean).join(', ').trim();
-  if (q && q !== 'India') {
+  if (q && q !== 'India' && address && address.trim().length > 4) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
       const nomRes = await fetch(
         `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1`,
         { headers: { 'User-Agent': 'InstaToken/1.0' }, signal: controller.signal }
@@ -8382,6 +8375,13 @@ async function resolveHospitalCoords(city, address, state) {
         }
       }
     } catch (e) {}
+  }
+
+  const combined = `${address || ''} ${city || ''} ${state || ''}`.toLowerCase();
+  for (const [key, coords] of Object.entries(CITY_COORDS_MAP)) {
+    if (combined.includes(key)) {
+      return { lat: coords.lat, lng: coords.lng, state: state || coords.state };
+    }
   }
   return { lat: null, lng: null, state: state || '' };
 }

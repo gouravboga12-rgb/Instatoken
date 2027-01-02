@@ -2149,11 +2149,10 @@ export const HospitalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const timeStr = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true });
     const normalizedSession = (form.session || 'morning').toLowerCase();
 
-    // Scope strictly to target doctor, today's date, and shift session
+    // Scope across target doctor & today's date (continuous sequence across sessions & online/walk-in)
     const docSessionTokens = tokens.filter(t =>
       t.doctorId === form.doctorId &&
       (t.bookingDate === todayStr || (t as any).date === todayStr || (!t.bookingDate && t.status !== 'not-visited')) &&
-      (t.session || 'morning').toLowerCase() === normalizedSession &&
       t.status !== 'cancelled'
     );
     const maxToken = docSessionTokens.length > 0
